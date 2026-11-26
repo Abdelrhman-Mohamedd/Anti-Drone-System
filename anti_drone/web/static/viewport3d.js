@@ -312,7 +312,7 @@
   uniform vec3 uSunDir;
   out vec4 fragColor;
   void main() {
-    float fovScale = tan(0.48);
+    float fovScale = tan(0.46);
     vec3 dir = normalize(uCamFwd + vUV.x * uAspect * fovScale * uCamRight + vUV.y * fovScale * uCamUp);
     float z = clamp(dir.z, -0.2, 1.0);
     vec3 zenith = vec3(0.24, 0.44, 0.68);
@@ -422,14 +422,15 @@
       float spec = pow(max(dot(N, H), 0.0), 140.0) * 1.35 + pow(max(dot(N, H), 0.0), 24.0) * 0.22;
       waterCol += vec3(1.0, 0.96, 0.88) * spec;
 
-      // White surf / ice foam along rocky shoreline (matching screenshot!)
+      // White surf / ice foam along rocky shoreline (smooth per-vertex depth)
       float foamNoise = fbm(wp * 0.35 + vec2(uTime * 0.18, -uTime * 0.12));
       float shoreMask = clamp(1.0 - depth / 2.2, 0.0, 1.0);
       float foam = smoothstep(0.32, 0.72, shoreMask + foamNoise * 0.42 * shoreMask);
       waterCol = mix(waterCol, vec3(0.90, 0.94, 0.97), foam * 0.88);
 
       waterCol = mix(waterCol, fogCol, fogFactor);
-      fragColor = vec4(waterCol, 0.92 * uGlobalAlpha);
+      float edgeAlpha = mix(0.92, 0.96, foam) * smoothstep(0.0, 0.28, depth + foam * 0.18);
+      fragColor = vec4(waterCol, edgeAlpha * uGlobalAlpha);
       return;
     }
 
@@ -482,6 +483,7 @@
 
     // Mat 0: Standard Lit 3D Objects (Shrouded Drone, Buildings, Pine Trees, Radar)
     vec3 N = normalize(vNormal);
+    if (!gl_FrontFacing) N = -N;
     float diff = max(dot(N, sun), 0.0);
     vec3 H = normalize(sun + V);
     float spec = pow(max(dot(N, H), 0.0), 42.0) * 0.35;
@@ -494,11 +496,12 @@
 
   // ---------- Main WebGL 2.0 Viewport Class ----------
   class Viewport3D {
-    constructor(canvas, onAddWaypoint) {
+    constructor(canvas, onAddWaypoint, onCameraModeChange = null) {
       this.canvas = canvas;
       this.onAddWaypoint = onAddWaypoint;
+      this.onCameraModeChange = onCameraModeChange;
       this.gl = canvas.getContext("webgl2", { antialias: true, alpha: false });
-      this.cameraMode = "chase"; // chase (matches reference screenshot!) | free | orbit | fpv | top
+      this.cameraMode = "chase"; // chase | free | orbit | fpv | top
       this.showGeofence = true;
       this.showGhost = true;
       this.wpPlaceMode = false;
@@ -507,6 +510,7 @@
       this.yaw = 0.62;
       this.pitch = 0.34;
       this.dist = 165.0;
+      this.chaseDist = 11.5;
       this.target = { x: -35, y: -25, z: 14 };
       this.freeEye = { x: -145, y: -108, z: 34 };
       this.freeYaw = 0.62;
@@ -520,7 +524,9 @@
       this._smoothRep = null;
       this._smoothAtt = null;
       this.mouseSteerEnabled = false;
-      this._pendingMouseYawRate = 0.0;
+      this._pendingMouseDeltaX = 0.0;
+      this._lastTrailKey = "";
+      this._lastWpKey = "";
 
       this.dragging = false;
       this.panning = false;
@@ -658,17 +664,19 @@
           tMesh.addTri([x0, y0, z00], [x1, y0, z10], [x1, y1, z11], col, 1.0, [n00, n10, n11]);
           tMesh.addTri([x0, y0, z00], [x1, y1, z11], [x0, y1, z01], col, 1.0, [n00, n11, n01]);
 
-          // Water quad wherever any corner is submerged
+          // Water quad with smooth per-vertex depth for seamless shoreline foam
           const minZ = Math.min(z00, z10, z11, z01);
-          if (minZ < WATER_LEVEL + 0.15) {
-            const avgZ = (z00 + z10 + z11 + z01) * 0.25;
-            const depth = Math.max(0.05, WATER_LEVEL - avgZ);
-            const wCol = [depth, 0.0, 0.0, 0.92];
-            wMesh.addQuad(
-              [x0, y0, WATER_LEVEL], [x1, y0, WATER_LEVEL],
-              [x1, y1, WATER_LEVEL], [x0, y1, WATER_LEVEL],
-              wCol, 2.0
-            );
+          if (minZ < WATER_LEVEL + 0.35) {
+            const d00 = Math.max(0.0, WATER_LEVEL - z00);
+            const d10 = Math.max(0.0, WATER_LEVEL - z10);
+            const d11 = Math.max(0.0, WATER_LEVEL - z11);
+            const d01 = Math.max(0.0, WATER_LEVEL - z01);
+            wMesh.pushVert(x0, y0, WATER_LEVEL, 0, 0, 1, d00, 0, 0, 0.92, 2.0);
+            wMesh.pushVert(x1, y0, WATER_LEVEL, 0, 0, 1, d10, 0, 0, 0.92, 2.0);
+            wMesh.pushVert(x1, y1, WATER_LEVEL, 0, 0, 1, d11, 0, 0, 0.92, 2.0);
+            wMesh.pushVert(x0, y0, WATER_LEVEL, 0, 0, 1, d00, 0, 0, 0.92, 2.0);
+            wMesh.pushVert(x1, y1, WATER_LEVEL, 0, 0, 1, d11, 0, 0, 0.92, 2.0);
+            wMesh.pushVert(x0, y1, WATER_LEVEL, 0, 0, 1, d01, 0, 0, 0.92, 2.0);
           }
         }
       }
@@ -759,18 +767,22 @@
       this.droneBodyMesh = this._uploadMesh(body);
       this.droneGhostMesh = this._uploadMesh(ghost);
 
-      // Build White Front Propeller & Red Rear Propeller meshes (centered at origin)
-      const makeProp = (colBlade, colDisc) => {
+      // Build White Front Propeller & Red Rear Propeller meshes (opaque blades + translucent blur discs)
+      const makePropBlades = (colBlade) => {
         const pm = new MeshBuilder();
-        // Two opposite twisted blades along X and Y
         pm.addBox(-0.50, 0.50, -0.065, 0.065, 0.02, 0.045, [...colBlade, 1.0], 0.0, true);
         pm.addBox(-0.065, 0.065, -0.50, 0.50, 0.02, 0.045, [...colBlade, 1.0], 0.0, true);
-        // Subtle motion-blur disc
-        pm.addCylinder(0, 0, 0.03, 0.035, 0.0, 0.51, 18, [...colDisc, 0.20], 0.0, true);
         return this._uploadMesh(pm);
       };
-      this.propWhiteMesh = makeProp([0.93, 0.95, 0.98], [0.90, 0.94, 1.0]);
-      this.propRedMesh = makeProp([0.92, 0.20, 0.18], [0.95, 0.28, 0.24]);
+      const makePropDisc = (colDisc) => {
+        const dm = new MeshBuilder();
+        dm.addCylinder(0, 0, 0.028, 0.036, 0.0, 0.51, 20, [...colDisc, 0.22], 0.0, true);
+        return this._uploadMesh(dm);
+      };
+      this.propWhiteMesh = makePropBlades([0.93, 0.95, 0.98]);
+      this.propRedMesh = makePropBlades([0.92, 0.20, 0.18]);
+      this.propDiscWhiteMesh = makePropDisc([0.90, 0.94, 1.0]);
+      this.propDiscRedMesh = makePropDisc([0.95, 0.28, 0.24]);
     }
 
     _ensureSiteMeshes(site, safety) {
@@ -851,96 +863,107 @@
     _updateDynamicTrailsAndWaypoints(state) {
       if (!this.gl || !state) return;
       const gl = this.gl;
-      const tm = new MeshBuilder();
       const hist = (state.history && state.history.telemetry) || [];
+      const latestT = state.latest ? state.latest.time_s : -1;
+      const trailKey = `${hist.length}:${latestT}:${state.latest ? state.latest.e_k.toFixed(1) : 0}:${this.showGhost}`;
 
-      // 1. Glowing Purple 3D Ribbon Trail behind drone (just like the reference screenshot!)
-      if (hist.length >= 2) {
-        const ribbonHalfW = 0.55;
-        for (let i = 1; i < hist.length; i++) {
-          const a = hist[i - 1].p_reference;
-          const b = hist[i].p_reference;
-          const dx = b.x - a.x, dy = b.y - a.y;
-          const dl = Math.hypot(dx, dy);
-          if (dl < 0.02) continue;
-          const nx = (-dy / dl) * ribbonHalfW, ny = (dx / dl) * ribbonHalfW;
-          const pCol = [0.76, 0.18, 0.96, 0.95]; // Vivid glowing magenta-purple!
-          tm.addQuad(
-            [a.x - nx, a.y - ny, a.z],
-            [a.x + nx, a.y + ny, a.z],
-            [b.x + nx, b.y + ny, b.z],
-            [b.x - nx, b.y - ny, b.z],
-            pCol, 4.0
-          );
-          // Vertical core fin so ribbon stays visible edge-on too
-          tm.addQuad(
-            [a.x, a.y, a.z - 0.25], [a.x, a.y, a.z + 0.25],
-            [b.x, b.y, b.z + 0.25], [b.x, b.y, b.z - 0.25],
-            [0.86, 0.38, 1.0, 0.92], 4.0
-          );
-        }
+      if (trailKey !== this._lastTrailKey) {
+        this._lastTrailKey = trailKey;
+        const tm = new MeshBuilder();
 
-        // Dashed Red Spoofed/Reported Trail when diverging
-        for (let i = 2; i < hist.length; i += 2) {
-          if (hist[i].e_k < 2.2) continue;
-          const a = hist[i - 1].p_reported;
-          const b = hist[i].p_reported;
-          const dx = b.x - a.x, dy = b.y - a.y;
-          const dl = Math.hypot(dx, dy);
-          if (dl < 0.02) continue;
-          const nx = (-dy / dl) * 0.32, ny = (dx / dl) * 0.32;
-          tm.addQuad(
-            [a.x - nx, a.y - ny, a.z], [a.x + nx, a.y + ny, a.z],
-            [b.x + nx, b.y + ny, b.z], [b.x - nx, b.y - ny, b.z],
-            [1.0, 0.30, 0.30, 0.85], 4.0
-          );
-        }
-      }
+        // 1. Glowing Purple 3D Ribbon Trail behind drone
+        if (hist.length >= 2) {
+          const ribbonHalfW = 0.55;
+          for (let i = 1; i < hist.length; i++) {
+            const a = hist[i - 1].p_reference;
+            const b = hist[i].p_reference;
+            const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+            const dl = Math.hypot(dx, dy);
+            const dl3 = Math.hypot(dx, dy, dz);
+            if (dl3 < 0.02) continue;
+            const nx = dl >= 0.02 ? (-dy / dl) * ribbonHalfW : ribbonHalfW;
+            const ny = dl >= 0.02 ? (dx / dl) * ribbonHalfW : 0.0;
+            const pCol = [0.76, 0.18, 0.96, 0.95]; // Vivid glowing magenta-purple!
+            tm.addQuad(
+              [a.x - nx, a.y - ny, a.z],
+              [a.x + nx, a.y + ny, a.z],
+              [b.x + nx, b.y + ny, b.z],
+              [b.x - nx, b.y - ny, b.z],
+              pCol, 4.0
+            );
+            // Vertical core fin so ribbon stays visible edge-on too
+            tm.addQuad(
+              [a.x, a.y, a.z - 0.25], [a.x, a.y, a.z + 0.25],
+              [b.x, b.y, b.z + 0.25], [b.x, b.y, b.z - 0.25],
+              [0.86, 0.38, 1.0, 0.92], 4.0
+            );
+          }
 
-      // Yellow e(k) tether beam between real drone and reported ghost drone
-      if (state.latest && state.latest.e_k > 2.5 && this.showGhost) {
-        const r = state.latest.p_reference, p = state.latest.p_reported;
-        tm.addQuad(
-          [r.x, r.y, r.z - 0.18], [r.x, r.y, r.z + 0.18],
-          [p.x, p.y, p.z + 0.18], [p.x, p.y, p.z - 0.18],
-          [1.0, 0.86, 0.15, 0.95], 4.0
-        );
-      }
-
-      gl.bindBuffer(gl.ARRAY_BUFFER, this.dynTrail.vbo);
-      const tArr = tm.toFloat32();
-      gl.bufferData(gl.ARRAY_BUFFER, tArr, gl.DYNAMIC_DRAW);
-      this.dynTrail.count = tArr.length / 11;
-
-      // 2. Planned Route & Waypoint Beacons
-      const wm = new MeshBuilder();
-      const s0 = state.config.site.default_start;
-      const wps = [{ x: s0[0], y: s0[1], z: s0[2] }, ...(state.waypoints || [])];
-      for (let i = 0; i < wps.length; i++) {
-        const w = wps[i];
-        if (i > 0) {
-          const col = i === wps.length - 1 ? [0.18, 0.92, 0.48, 0.85] : [0.22, 0.76, 0.98, 0.80];
-          wm.addRingDuct(w.x, w.y, w.z - 0.25, w.z + 0.25, 1.8, 2.3, 16, col, col, col);
-          // Thin ground drop stem
-          const gz = Math.max(WATER_LEVEL, terrainHeight(w.x, w.y));
-          wm.addBox(w.x - 0.08, w.x + 0.08, w.y - 0.08, w.y + 0.08, gz, w.z - 0.25, [col[0], col[1], col[2], 0.35], 4.0);
-        }
-        if (i < wps.length - 1) {
-          const n = wps[i + 1];
-          // Dashed route guide segments
-          const segs = 12;
-          for (let s = 0; s < segs; s += 2) {
-            const t0 = s / segs, t1 = (s + 1) / segs;
-            const ax = lerp(w.x, n.x, t0), ay = lerp(w.y, n.y, t0), az = lerp(w.z, n.z, t0);
-            const bx = lerp(w.x, n.x, t1), by = lerp(w.y, n.y, t1), bz = lerp(w.z, n.z, t1);
-            wm.addQuad([ax, ay, az - 0.12], [ax, ay, az + 0.12], [bx, by, bz + 0.12], [bx, by, bz - 0.12], [0.55, 0.78, 0.96, 0.55], 4.0);
+          // Dashed Red Spoofed/Reported Trail when diverging
+          for (let i = 2; i < hist.length; i += 2) {
+            if (hist[i].e_k < 2.2) continue;
+            const a = hist[i - 1].p_reported;
+            const b = hist[i].p_reported;
+            const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+            const dl = Math.hypot(dx, dy);
+            if (Math.hypot(dx, dy, dz) < 0.02) continue;
+            const nx = dl >= 0.02 ? (-dy / dl) * 0.32 : 0.32;
+            const ny = dl >= 0.02 ? (dx / dl) * 0.32 : 0.0;
+            tm.addQuad(
+              [a.x - nx, a.y - ny, a.z], [a.x + nx, a.y + ny, a.z],
+              [b.x + nx, b.y + ny, b.z], [b.x - nx, b.y - ny, b.z],
+              [1.0, 0.30, 0.30, 0.85], 4.0
+            );
           }
         }
+
+        // Yellow e(k) tether beam between real drone and reported ghost drone
+        if (state.latest && state.latest.e_k > 2.5 && this.showGhost) {
+          const r = state.latest.p_reference, p = state.latest.p_reported;
+          tm.addQuad(
+            [r.x, r.y, r.z - 0.18], [r.x, r.y, r.z + 0.18],
+            [p.x, p.y, p.z + 0.18], [p.x, p.y, p.z - 0.18],
+            [1.0, 0.86, 0.15, 0.95], 4.0
+          );
+        }
+
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.dynTrail.vbo);
+        const tArr = tm.toFloat32();
+        gl.bufferData(gl.ARRAY_BUFFER, tArr, gl.DYNAMIC_DRAW);
+        this.dynTrail.count = tArr.length / 11;
       }
-      gl.bindBuffer(gl.ARRAY_BUFFER, this.dynWaypoints.vbo);
-      const wArr = wm.toFloat32();
-      gl.bufferData(gl.ARRAY_BUFFER, wArr, gl.DYNAMIC_DRAW);
-      this.dynWaypoints.count = wArr.length / 11;
+
+      // 2. Planned Route & Waypoint Beacons (only rebuild when waypoints actually change)
+      const wpKey = JSON.stringify(state.waypoints || []);
+      if (wpKey !== this._lastWpKey) {
+        this._lastWpKey = wpKey;
+        const wm = new MeshBuilder();
+        const s0 = state.config.site.default_start;
+        const wps = [{ x: s0[0], y: s0[1], z: s0[2] }, ...(state.waypoints || [])];
+        for (let i = 0; i < wps.length; i++) {
+          const w = wps[i];
+          if (i > 0) {
+            const col = i === wps.length - 1 ? [0.18, 0.92, 0.48, 0.85] : [0.22, 0.76, 0.98, 0.80];
+            wm.addRingDuct(w.x, w.y, w.z - 0.25, w.z + 0.25, 1.8, 2.3, 16, col, col, col);
+            const gz = Math.max(WATER_LEVEL, terrainHeight(w.x, w.y));
+            wm.addBox(w.x - 0.08, w.x + 0.08, w.y - 0.08, w.y + 0.08, gz, w.z - 0.25, [col[0], col[1], col[2], 0.35], 4.0);
+          }
+          if (i < wps.length - 1) {
+            const n = wps[i + 1];
+            const segs = 12;
+            for (let s = 0; s < segs; s += 2) {
+              const t0 = s / segs, t1 = (s + 1) / segs;
+              const ax = lerp(w.x, n.x, t0), ay = lerp(w.y, n.y, t0), az = lerp(w.z, n.z, t0);
+              const bx = lerp(w.x, n.x, t1), by = lerp(w.y, n.y, t1), bz = lerp(w.z, n.z, t1);
+              wm.addQuad([ax, ay, az - 0.12], [ax, ay, az + 0.12], [bx, by, bz + 0.12], [bx, by, bz - 0.12], [0.55, 0.78, 0.96, 0.55], 4.0);
+            }
+          }
+        }
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.dynWaypoints.vbo);
+        const wArr = wm.toFloat32();
+        gl.bufferData(gl.ARRAY_BUFFER, wArr, gl.DYNAMIC_DRAW);
+        this.dynWaypoints.count = wArr.length / 11;
+      }
     }
 
     _bindEvents() {
@@ -961,7 +984,7 @@
       window.addEventListener("mouseup", () => { this.dragging = false; });
       window.addEventListener("mousemove", (e) => {
         if (document.pointerLockElement === this.canvas) {
-          this._pendingMouseYawRate = clamp(-e.movementX * 4.2, -120, 120);
+          this._pendingMouseDeltaX = clamp(this._pendingMouseDeltaX + e.movementX, -180, 180);
           this._chasePitchOffset = clamp(this._chasePitchOffset - e.movementY * 0.015, -4.0, 6.0);
           return;
         }
@@ -974,19 +997,22 @@
           this.freeYaw -= dx * 0.005;
           this.freePitch = clamp(this.freePitch - dy * 0.005, -1.42, 1.42);
         } else if (this.panning) {
-          if (this.cameraMode !== "orbit") this.cameraMode = "orbit";
+          if (this.cameraMode !== "orbit") {
+            this.cameraMode = "orbit";
+            if (this.onCameraModeChange) this.onCameraModeChange("orbit");
+          }
           const s = this.dist * 0.0018;
           this.target.x -= (-dx * Math.sin(this.yaw) + dy * Math.cos(this.yaw)) * s;
           this.target.y -= (dx * Math.cos(this.yaw) + dy * Math.sin(this.yaw)) * s;
         } else {
           if (this.cameraMode === "chase") {
-            // Allow orbiting around chase offset or switching cleanly to orbit
             this.cameraMode = "orbit";
             if (this.state && this.state.latest) {
               const p = this.state.latest.p_reference;
               this.target = { x: p.x, y: p.y, z: p.z };
               this.dist = 32.0;
             }
+            if (this.onCameraModeChange) this.onCameraModeChange("orbit");
           }
           this.yaw -= dx * 0.0065;
           this.pitch = clamp(this.pitch + dy * 0.0065, 0.06, 1.46);
@@ -995,12 +1021,8 @@
       this.canvas.addEventListener("wheel", (e) => {
         e.preventDefault();
         if (this.cameraMode === "chase") {
-          this.cameraMode = "orbit";
-          if (this.state && this.state.latest) {
-            const p = this.state.latest.p_reference;
-            this.target = { x: p.x, y: p.y, z: p.z };
-            this.dist = 24.0;
-          }
+          this.chaseDist = clamp(this.chaseDist * (e.deltaY > 0 ? 1.1 : 0.9), 7.0, 28.0);
+          return;
         }
         this.dist = clamp(this.dist * (e.deltaY > 0 ? 1.12 : 0.89), 8.0, 460.0);
       }, { passive: false });
@@ -1040,7 +1062,10 @@
 
     setCameraMode(mode) {
       this.cameraMode = mode;
-      if (mode === "free" && this.state && this.state.latest) {
+      if (mode === "chase") {
+        this._chaseEye = null;
+        this._chaseLook = null;
+      } else if (mode === "free" && this.state && this.state.latest) {
         const p = this.state.latest.p_reference;
         const yawR = (this.state.latest.attitude.yaw_deg * Math.PI) / 180;
         this.freeEye = { x: p.x - Math.cos(yawR) * 18, y: p.y - Math.sin(yawR) * 18, z: p.z + 8 };
@@ -1058,10 +1083,10 @@
     }
 
     consumeMouseYawRate() {
-      const r = this._pendingMouseYawRate;
-      this._pendingMouseYawRate *= 0.35;
-      if (Math.abs(this._pendingMouseYawRate) < 0.5) this._pendingMouseYawRate = 0;
-      return r;
+      const rate = clamp(-this._pendingMouseDeltaX * 3.4, -120, 120);
+      this._pendingMouseDeltaX *= 0.25;
+      if (Math.abs(this._pendingMouseDeltaX) < 0.25) this._pendingMouseDeltaX = 0;
+      return rate;
     }
 
     _stepSmoothPose(dt) {
@@ -1122,10 +1147,14 @@
       if (this.cameraMode === "chase" && pSmooth && attSmooth) {
         const p = pSmooth;
         const yawR = (attSmooth.yaw_deg * Math.PI) / 180;
+        const cd = this.chaseDist;
+        const ex = p.x - Math.cos(yawR) * cd + Math.sin(yawR) * (cd * 0.15);
+        const ey = p.y - Math.sin(yawR) * cd - Math.cos(yawR) * (cd * 0.15);
+        const minCamZ = Math.max(terrainHeight(ex, ey) + 2.6, terrainHeight(p.x, p.y) + 2.0, WATER_LEVEL + 2.0);
         const desiredEye = {
-          x: p.x - Math.cos(yawR) * 11.5 + Math.sin(yawR) * 1.8,
-          y: p.y - Math.sin(yawR) * 11.5 - Math.cos(yawR) * 1.8,
-          z: Math.max(terrainHeight(p.x, p.y) + 2.8, p.z + 4.8 + this._chasePitchOffset),
+          x: ex,
+          y: ey,
+          z: Math.max(minCamZ, p.z + cd * 0.42 + this._chasePitchOffset),
         };
         const desiredLook = {
           x: p.x + Math.cos(yawR) * 15.0,
@@ -1196,7 +1225,7 @@
       gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
     }
 
-    _drawDroneInstance(pos, att, rpms, scale, isGhost) {
+    _drawDroneInstance(pos, att, rpms, scale, isGhost, discsOnly = false) {
       const yawR = (att.yaw_deg * Math.PI) / 180;
       const pitchR = (att.pitch_deg * Math.PI) / 180;
       const rollR = (att.roll_deg * Math.PI) / 180;
@@ -1207,11 +1236,21 @@
       baseM = mat4Multiply(baseM, mat4RotateX(rollR));
       const bodyM = mat4Multiply(baseM, mat4Scale(scale, scale, scale));
 
+      const armD = 0.78;
+      const hubs = [[armD, armD], [armD, -armD], [-armD, -armD], [-armD, armD]];
+
+      if (discsOnly) {
+        for (let i = 0; i < 4; i++) {
+          const [hx, hy] = hubs[i];
+          const pm = mat4Multiply(bodyM, mat4Translate(hx, hy, 0.02));
+          this._drawMesh(i < 2 ? this.propDiscWhiteMesh : this.propDiscRedMesh, pm, 1.0);
+        }
+        return;
+      }
+
       this._drawMesh(isGhost ? this.droneGhostMesh : this.droneBodyMesh, bodyM, 1.0);
       if (isGhost) return;
 
-      const armD = 0.78;
-      const hubs = [[armD, armD], [armD, -armD], [-armD, -armD], [-armD, armD]];
       for (let i = 0; i < 4; i++) {
         const [hx, hy] = hubs[i];
         let pm = mat4Multiply(bodyM, mat4Translate(hx, hy, 0.02));
@@ -1232,7 +1271,7 @@
 
     _renderFrame(timeSec, dt) {
       const gl = this.gl;
-      if (!gl) return;
+      if (!gl || this.canvas.clientWidth === 0 || this.canvas.clientHeight === 0) return;
 
       // Match HiDPI display backing buffer
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -1307,20 +1346,27 @@
         this._propAngles[i] = (this._propAngles[i] + spinDirs[i] * (rpms[i] * 0.0045) * dt * 60) % (Math.PI * 2);
       }
 
-      if (l) {
+      let droneScale = 1.55;
+      const showOwnDrone = Boolean(l) && this.cameraMode !== "fpv";
+      if (showOwnDrone) {
         const pDraw = this._smoothRef || l.p_reference;
         const attDraw = this._smoothAtt || l.attitude;
         const dCam = Math.hypot(eye.x - pDraw.x, eye.y - pDraw.y, eye.z - pDraw.z);
-        const droneScale = clamp(1.55 + dCam * 0.008, 1.55, 3.8);
-        this._drawDroneInstance(pDraw, attDraw, rpms, droneScale, false);
+        droneScale = clamp(1.55 + dCam * 0.008, 1.55, 3.8);
+        this._drawDroneInstance(pDraw, attDraw, rpms, droneScale, false, false);
       }
 
-      // 3. Translucent & Emissive Pass (Water, Trails, Waypoints, Ghost Drone, Geofence)
+      // 3. Translucent & Emissive Pass (Water, Rotor Blur Discs, Trails, Waypoints, Ghost Drone, Geofence)
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       gl.depthMask(false);
 
       this._drawMesh(this.waterMesh, ident);
+      if (showOwnDrone) {
+        const pDraw = this._smoothRef || l.p_reference;
+        const attDraw = this._smoothAtt || l.attitude;
+        this._drawDroneInstance(pDraw, attDraw, rpms, droneScale, false, true);
+      }
       this._drawMesh(this.dynWaypoints, ident);
       this._drawMesh(this.dynTrail, ident);
 

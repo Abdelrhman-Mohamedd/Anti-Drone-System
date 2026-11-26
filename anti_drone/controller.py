@@ -114,7 +114,7 @@ class UAVNavigationAndGuidance:
             self.pilot_session = True
             self._pilot_hold_anchor = self.p_reported
 
-    def clear_attack_latches_for_pilot(self) -> None:
+    def clear_attack_latches_for_pilot(self, current_pos: Optional[Vec3] = None) -> None:
         """Restore pilot control when an active attack is manually stopped in game mode."""
         if self.pilot_session:
             self._rth_latched = False
@@ -123,7 +123,7 @@ class UAVNavigationAndGuidance:
             self._unauth_override_target = None
             self._unauth_override_mode = None
             self.flight_mode = "PILOT"
-            self._pilot_hold_anchor = self.p_reported
+            self._pilot_hold_anchor = current_pos if current_pos is not None else self.p_reported
 
     def set_manual_input(self, vx: float, vy: float, vz: float, yaw_rate: float = 0.0) -> None:
         """Raw world-frame manual input (preserved for direct safety/unit tests)."""

@@ -137,6 +137,10 @@ class ScenarioConfig:
     gnss_noise_std: float = 0.4
     benign_gnss_noise_std: float = 1.1
     benign_packet_drop: float = 0.05
+    benign_burst_start_s: float = 0.0
+    benign_burst_duration_s: float = 0.0
+    benign_multipath_bias_m: float = 0.0
+    benign_rf_fade_drop: float = 0.0
     site: SiteGeometry = field(default_factory=SiteGeometry)
     safety: SafetyLimits = field(default_factory=SafetyLimits)
     attack: AttackConfig = field(default_factory=AttackConfig)
@@ -150,6 +154,10 @@ class ScenarioConfig:
             "gnss_noise_std": self.gnss_noise_std,
             "benign_gnss_noise_std": self.benign_gnss_noise_std,
             "benign_packet_drop": self.benign_packet_drop,
+            "benign_burst_start_s": self.benign_burst_start_s,
+            "benign_burst_duration_s": self.benign_burst_duration_s,
+            "benign_multipath_bias_m": self.benign_multipath_bias_m,
+            "benign_rf_fade_drop": self.benign_rf_fade_drop,
             "site": self.site.to_dict(),
             "safety": self.safety.to_dict(),
             "attack": self.attack.to_dict(),

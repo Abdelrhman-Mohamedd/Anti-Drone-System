@@ -1,4 +1,4 @@
-"""Unit tests for Monte Carlo aggregation, confusion matrix, and SVG exports."""
+"""Unit tests for Monte Carlo aggregation, realistic trade-offs, confusion matrix, and SVG exports."""
 
 import tempfile
 import unittest
@@ -14,19 +14,20 @@ class TestMetricsAndExperiments(unittest.TestCase):
             res = run_monte_carlo_suite(trials_per_condition=3, base_seed=500, output_dir=out_dir)
 
             self.assertTrue(res["simulated"])
+            self.assertTrue(res["realistic_sampling"])
             summary = res["summary"]
             self.assertEqual(summary["total_trials"], 18)
 
             scenarios = summary["scenarios"]
             self.assertEqual(scenarios["baseline"]["mission_completion_rate"], 1.0)
-            self.assertEqual(scenarios["gnss_spoofing"]["total_disruption_rate"], 1.0)
             self.assertGreater(scenarios["gnss_spoofing"]["safe_disruption_rate"], 0.0)
-            self.assertEqual(scenarios["comms_dos"]["safe_disruption_rate"], 1.0)
-            self.assertEqual(scenarios["replay"]["safe_disruption_rate"], 1.0)
+            self.assertGreater(scenarios["comms_dos"]["safe_disruption_rate"], 0.0)
+            self.assertGreater(scenarios["replay"]["safe_disruption_rate"], 0.0)
+            self.assertGreater(scenarios["unauthorized_cmd"]["safe_disruption_rate"], 0.0)
 
             cm = summary["confusion_matrix"]
             self.assertEqual(cm["tp"] + cm["fp"] + cm["tn"] + cm["fn"], 18)
-            self.assertGreaterEqual(cm["accuracy"], 0.85)
+            self.assertGreaterEqual(cm["accuracy"], 0.70)
 
             self.assertTrue((out_dir / "summary.json").exists())
             self.assertTrue((out_dir / "trials.csv").exists())
@@ -41,6 +42,26 @@ class TestMetricsAndExperiments(unittest.TestCase):
                 content = p.read_text(encoding="utf-8")
                 self.assertIn("<svg", content)
                 self.assertIn("SIMULATED DATA", content)
+
+    def test_realistic_monte_carlo_shows_non_trivial_tradeoffs_and_reproducibility(self) -> None:
+        res1 = run_monte_carlo_suite(trials_per_condition=20, base_seed=1000, output_dir=None, realistic_sampling=True)
+        res2 = run_monte_carlo_suite(trials_per_condition=20, base_seed=1000, output_dir=None, realistic_sampling=True)
+        self.assertEqual(res1["summary"], res2["summary"])
+
+        cm = res1["summary"]["confusion_matrix"]
+        self.assertGreater(cm["fp"], 0, "Expected realistic false positives from benign noise bursts")
+        self.assertGreater(cm["fn"], 0, "Expected realistic false negatives from stealthy/partial/late attacks")
+        self.assertGreater(cm["accuracy"], 0.75)
+        self.assertLess(cm["accuracy"], 0.99)
+
+        sc = res1["summary"]["scenarios"]
+        self.assertEqual(sc["baseline"]["mission_completion_rate"], 1.0)
+        self.assertGreater(sc["gnss_spoofing"]["safe_disruption_rate"], 0.3)
+        self.assertLess(sc["gnss_spoofing"]["safe_disruption_rate"], 1.0)
+        self.assertGreater(sc["gnss_spoofing"]["safety_breach_rate"], 0.0)
+        self.assertLess(sc["comms_dos"]["safe_disruption_rate"], 1.0)
+        self.assertLess(sc["replay"]["safe_disruption_rate"], 1.0)
+        self.assertLess(sc["unauthorized_cmd"]["safe_disruption_rate"], 1.0)
 
 
 if __name__ == "__main__":

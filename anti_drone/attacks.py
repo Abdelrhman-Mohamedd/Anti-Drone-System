@@ -116,6 +116,15 @@ class CyberattackEffectSimulator:
             rng.gauss(0.0, sigma * 0.5),
         )
         bias = self.current_spoof_bias(time_s)
+        # Optional benign transient multipath reflection burst (non-attack industrial interference)
+        if (
+            self.atk.attack_type == "benign_noisy"
+            and self.cfg.benign_multipath_bias_m > 0.0
+            and self.cfg.benign_burst_duration_s > 0.0
+            and self.cfg.benign_burst_start_s <= time_s <= self.cfg.benign_burst_start_s + self.cfg.benign_burst_duration_s
+        ):
+            m = self.cfg.benign_multipath_bias_m
+            bias = Vec3(bias.x + m * 0.74, bias.y + m * 0.67, bias.z)
         return Vec3(
             p_true.x + noise.x + bias.x,
             p_true.y + noise.y + bias.y,
@@ -134,9 +143,16 @@ class CyberattackEffectSimulator:
 
         in_window = self.is_effect_window(time_s)
 
-        # Benign natural jitter / occasional drop
+        # Benign natural jitter / occasional drop + optional brief RF fade burst
         if self.atk.attack_type == "benign_noisy":
-            if rng.random() < self.cfg.benign_packet_drop:
+            drop_p = self.cfg.benign_packet_drop
+            if (
+                self.cfg.benign_rf_fade_drop > 0.0
+                and self.cfg.benign_burst_duration_s > 0.0
+                and self.cfg.benign_burst_start_s <= time_s <= self.cfg.benign_burst_start_s + self.cfg.benign_burst_duration_s
+            ):
+                drop_p = max(drop_p, self.cfg.benign_rf_fade_drop)
+            if rng.random() < drop_p:
                 return None, True
             return packet, False
 

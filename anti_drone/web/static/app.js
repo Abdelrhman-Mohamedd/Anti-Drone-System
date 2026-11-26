@@ -5,7 +5,14 @@
   let topoBgCanvas = null;
   const activeKeys = new Set();
   let padButtonOverride = null; // [fwd, right, up, yawRate] while holding on-screen D-pad
-  let lastSentPilotStr = "0,0,0,0";
+  let lastSentPilotStr = "0.0,0.0,0.0,0";
+  let pilotInputSentFromWindow = false;
+  let pollInFlight = false;
+  let lastAlertsKey = "";
+  let lastEventsKey = "";
+  let lastHistoryKey = "";
+  let lastEvalKey = "";
+  let loadedInitialEvalCharts = false;
 
   async function api(url, method = "GET", body = null) {
     const opts = { method, headers: {} };
@@ -40,6 +47,20 @@
     });
   }
 
+  function getTopoProjection(w, h, outerHalf) {
+    const span = outerHalf * 1.18;
+    const ppm = Math.min(w, h) / (2 * span); // uniform pixels per meter (squares stay square!)
+    const cx = w * 0.5, cy = h * 0.5;
+    return {
+      span,
+      ppm,
+      sx: (x) => cx + x * ppm,
+      sy: (y) => cy - y * ppm,
+      ix: (px) => (px - cx) / ppm,
+      iy: (py) => (cy - py) / ppm,
+    };
+  }
+
   function ensureTopoMapBackground(w, h, outerHalf) {
     if (topoBgCanvas && topoBgCanvas.width === w && topoBgCanvas.height === h) {
       return topoBgCanvas;
@@ -53,12 +74,12 @@
     const th = window.Viewport3D.terrainHeight;
     const rd = window.Viewport3D.roadDistance;
     const wl = window.Viewport3D.WATER_LEVEL;
-    const span = outerHalf * 1.18;
+    const proj = getTopoProjection(w, h, outerHalf);
 
     for (let py = 0; py < h; py++) {
-      const wy = span * (1 - (2 * py) / h);
+      const wy = proj.iy(py);
       for (let px = 0; px < w; px++) {
-        const wx = span * ((2 * px) / w - 1);
+        const wx = proj.ix(px);
         const z = th(wx, wy);
         let r, g, b;
         if (z < wl) {
@@ -96,9 +117,7 @@
     const w = c.width, h = c.height;
     const site = state.config.site;
     const half = site.outer_half_size;
-    const span = half * 1.18;
-    const sx = (x) => ((x / span) + 1) * 0.5 * w;
-    const sy = (y) => (1 - (y / span)) * 0.5 * h;
+    const { ppm, sx, sy } = getTopoProjection(w, h, half);
 
     ctx.drawImage(ensureTopoMapBackground(w, h, half), 0, 0);
 
@@ -106,7 +125,7 @@
     ctx.strokeStyle = "rgba(250, 204, 21, 0.40)";
     ctx.setLineDash([4, 4]);
     ctx.beginPath();
-    ctx.arc(sx(0), sy(0), (site.threat_detection_radius / (2 * span)) * w, 0, Math.PI * 2);
+    ctx.arc(sx(0), sy(0), site.threat_detection_radius * ppm, 0, Math.PI * 2);
     ctx.stroke();
 
     ctx.strokeStyle = "#38bdf8";
@@ -192,57 +211,75 @@
     await pollState();
   }
 
+  function numOr(el, fallback) {
+    const v = Number(el.value);
+    return Number.isFinite(v) && el.value.trim() !== "" ? v : fallback;
+  }
+
   function collectAttackFormPayload(action) {
     return {
       action,
       attack_type: $("t2-scenario").value,
       unauth_command: $("t2-unauth-cmd").value,
-      duration_s: Number($("t2-dur").value) || 45.0,
-      spoof_bias_x: Number($("t2-bx").value) || 45.0,
-      spoof_bias_y: Number($("t2-by").value) || -35.0,
-      dos_drop_rate: Number($("t2-drop").value) || 0.9,
+      duration_s: numOr($("t2-dur"), 45.0),
+      spoof_bias_x: numOr($("t2-bx"), 45.0),
+      spoof_bias_y: numOr($("t2-by"), -35.0),
+      dos_drop_rate: numOr($("t2-drop"), 0.9),
       dos_blackout: $("t2-dos-blackout").checked,
-      replay_window_s: Number($("t2-repwin").value) || 10.0,
+      replay_window_s: numOr($("t2-repwin"), 10.0),
       target_requires_auth: $("t2-reqauth").checked,
       auto_safety_abort: $("t2-autoabort").checked,
     };
   }
 
+  function highlightCamButton(mode) {
+    document.querySelectorAll(".cam-btn").forEach((x) => {
+      x.classList.toggle("primary", x.dataset.cam === mode);
+    });
+    $("hud-cam").textContent = mode.toUpperCase();
+  }
+
   function setupControls() {
     const canvas = $("canvas3d");
-    viewport = new window.Viewport3D(canvas, appendWaypoint);
+    viewport = new window.Viewport3D(canvas, appendWaypoint, highlightCamButton);
 
     const tmap = $("tactical-map");
     tmap.addEventListener("click", (e) => {
       if (!latestState) return;
       const rect = tmap.getBoundingClientRect();
-      const nx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-      const ny = 1 - ((e.clientY - rect.top) / rect.height) * 2;
-      const span = latestState.config.site.outer_half_size * 1.18;
-      const wx = Math.round(clampVal(nx * span, -142, 142));
-      const wy = Math.round(clampVal(ny * span, -142, 142));
+      const px = ((e.clientX - rect.left) / rect.width) * tmap.width;
+      const py = ((e.clientY - rect.top) / rect.height) * tmap.height;
+      const proj = getTopoProjection(tmap.width, tmap.height, latestState.config.site.outer_half_size);
+      const wx = Math.round(clampVal(proj.ix(px), -142, 142));
+      const wy = Math.round(clampVal(proj.iy(py), -142, 142));
       const wz = Math.round(Math.max(18, window.Viewport3D.terrainHeight(wx, wy) + 12));
       appendWaypoint([wx, wy, wz]);
     });
 
     document.querySelectorAll(".cam-btn").forEach((b) => {
       b.addEventListener("click", () => {
-        document.querySelectorAll(".cam-btn").forEach((x) => x.classList.remove("primary"));
-        b.classList.add("primary");
         viewport.setCameraMode(b.dataset.cam);
-        $("hud-cam").textContent = b.dataset.cam.toUpperCase();
+        highlightCamButton(b.dataset.cam);
       });
     });
 
+    const updateMouseSteerButton = () => {
+      const locked = document.pointerLockElement === canvas;
+      const label = !viewport.mouseSteerEnabled
+        ? "OFF"
+        : (locked ? "LOCKED (Esc)" : "ON (Click 3D)");
+      $("btn-mouse-steer").textContent = `Mouse-Steer (M): ${label}`;
+      $("btn-mouse-steer").classList.toggle("primary", viewport.mouseSteerEnabled);
+    };
     const toggleMouseSteer = () => {
       viewport.mouseSteerEnabled = !viewport.mouseSteerEnabled;
-      $("btn-mouse-steer").textContent = `Mouse-Steer (M): ${viewport.mouseSteerEnabled ? "ON (Click 3D)" : "OFF"}`;
-      $("btn-mouse-steer").classList.toggle("primary", viewport.mouseSteerEnabled);
       if (!viewport.mouseSteerEnabled && document.pointerLockElement === canvas) {
         document.exitPointerLock();
       }
+      updateMouseSteerButton();
     };
     $("btn-mouse-steer").addEventListener("click", toggleMouseSteer);
+    document.addEventListener("pointerlockchange", updateMouseSteerButton);
 
     $("btn-toggle-geo").addEventListener("click", () => {
       viewport.showGeofence = !viewport.showGeofence;
@@ -308,7 +345,7 @@
     window.addEventListener("keydown", (e) => {
       if (["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName)) return;
       const k = e.key.toLowerCase();
-      if (k === "m") {
+      if (k === "m" && document.getElementById("tab1").classList.contains("active")) {
         toggleMouseSteer();
         return;
       }
@@ -400,8 +437,14 @@
     }
 
     const sig = `${fwd.toFixed(1)},${right.toFixed(1)},${up.toFixed(1)},${yawRate.toFixed(0)}`;
-    if (sig !== lastSentPilotStr || sig !== "0.0,0.0,0.0,0") {
+    const isZero = sig === "0.0,0.0,0.0,0";
+    // Do not let an idle Tab-2 side window zero out live pilot inputs coming from Tab 1!
+    if (!inTab1 && isZero && !pilotInputSentFromWindow) {
+      return;
+    }
+    if (sig !== lastSentPilotStr || !isZero) {
       lastSentPilotStr = sig;
+      pilotInputSentFromWindow = !isZero;
       api("/api/control", "POST", { action: "pilot_input", fwd, right, up, yaw_rate: yawRate });
     }
   }
@@ -577,15 +620,27 @@
       el.querySelector(".t").textContent = done ? (idx === 5 ? val : `${val} s`) : "—";
     });
 
+    if (state.pilot_session && $("t1-mode").value !== "PILOT") {
+      $("t1-mode").value = "PILOT";
+    }
+
     const alerts = (state.history && state.history.alerts) || [];
-    $("alerts-list").innerHTML = alerts.slice().reverse().map((a) =>
-      `<div class="item-box ${a.severity}"><strong>[${a.time_s}s] ${a.code}</strong> — ${a.message}<br><span style="color:#94a3b8">${a.evidence}</span></div>`
-    ).join("") || `<div style="color:var(--muted)">No inconsistencies observed.</div>`;
+    const alertsKey = alerts.length ? `${alerts.length}:${alerts[alerts.length - 1].time_s}:${alerts[alerts.length - 1].code}` : "0";
+    if (alertsKey !== lastAlertsKey) {
+      lastAlertsKey = alertsKey;
+      $("alerts-list").innerHTML = alerts.slice().reverse().map((a) =>
+        `<div class="item-box ${a.severity}"><strong>[${a.time_s}s] ${a.code}</strong> — ${a.message}<br><span style="color:#94a3b8">${a.evidence}</span></div>`
+      ).join("") || `<div style="color:var(--muted)">No inconsistencies observed.</div>`;
+    }
 
     const events = (state.history && state.history.events) || [];
-    $("events-list").innerHTML = events.slice().reverse().map((e) =>
-      `<div class="item-box"><strong>[${e.time_s}s] ${e.event_type}</strong> (${e.phase})<br><span style="color:#94a3b8">${e.detail}</span></div>`
-    ).join("");
+    const eventsKey = events.length ? `${events.length}:${events[events.length - 1].time_s}:${events[events.length - 1].event_type}` : "0";
+    if (eventsKey !== lastEventsKey) {
+      lastEventsKey = eventsKey;
+      $("events-list").innerHTML = events.slice().reverse().map((e) =>
+        `<div class="item-box"><strong>[${e.time_s}s] ${e.event_type}</strong> (${e.phase})<br><span style="color:#94a3b8">${e.detail}</span></div>`
+      ).join("");
+    }
 
     const hist = (state.history && state.history.telemetry) || [];
     drawTacticalMap(state);
@@ -597,12 +652,21 @@
     ], 100, null, "Link Health % (Green) vs. Packet Loss % (Amber)");
 
     const rh = state.run_history || [];
-    $("run-history-list").innerHTML = rh.map((r) =>
-      `<div class="item-box"><strong>${r.scenario_label} (seed=${r.seed})</strong> → Outcome: <strong>${r.outcome}</strong> | Safe: ${!r.safety_breach} | Max e(k)=${r.max_ek_m}m | MaxDev=${r.max_path_deviation_m}m [SIMULATED]</div>`
-    ).join("") || `<div style="color:var(--muted)">Complete a scripted run or click Evaluate to populate history.</div>`;
+    const rhKey = rh.length ? `${rh.length}:${rh[0].scenario_label}:${rh[0].seed}:${rh[0].duration_s}` : "0";
+    if (rhKey !== lastHistoryKey) {
+      lastHistoryKey = rhKey;
+      $("run-history-list").innerHTML = rh.map((r) =>
+        `<div class="item-box"><strong>${r.scenario_label} (seed=${r.seed})</strong> → Outcome: <strong>${r.outcome}</strong> | Safe: ${!r.safety_breach} | Max e(k)=${r.max_ek_m}m | MaxDev=${r.max_path_deviation_m}m [SIMULATED]</div>`
+      ).join("") || `<div style="color:var(--muted)">Complete a scripted run or click Evaluate to populate history.</div>`;
+    }
 
     if (state.last_eval_summary) {
-      renderEvaluation(state.last_eval_summary, false);
+      const evKey = JSON.stringify(state.last_eval_summary.confusion_matrix || {}) + ":" + state.last_eval_summary.total_trials;
+      if (evKey !== lastEvalKey) {
+        lastEvalKey = evKey;
+        renderEvaluation(state.last_eval_summary, !loadedInitialEvalCharts);
+        loadedInitialEvalCharts = true;
+      }
     }
 
     viewport.render(state);
@@ -645,10 +709,15 @@
   }
 
   async function pollState() {
+    if (pollInFlight) return;
+    pollInFlight = true;
     try {
       const st = await api("/api/state");
       renderState(st);
-    } catch (_) {}
+    } catch (_) {
+    } finally {
+      pollInFlight = false;
+    }
   }
 
   window.addEventListener("DOMContentLoaded", () => {

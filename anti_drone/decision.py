@@ -91,7 +91,13 @@ class CounterUAVDecisionModule:
                         reason,
                     )
 
-            if self.authorized and not attack_sim.active and not attack_sim.manually_stopped and time_s >= self.cfg.attack.start_time_s:
+            if (
+                self.authorized
+                and self.timeline.attack_start_s is None
+                and not attack_sim.active
+                and not attack_sim.manually_stopped
+                and time_s >= self.cfg.attack.start_time_s
+            ):
                 attack_sim.launch(time_s)
                 self.gate_state = "ACTIVE"
                 self.timeline.attack_start_s = time_s

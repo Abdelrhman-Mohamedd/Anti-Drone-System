@@ -35,6 +35,14 @@ class SimulationControllerState:
         self.running: bool = start_live_pilot
         self.sim_speed: float = 1.0
         self.last_eval: Optional[Dict[str, Any]] = None
+        summary_file = self.results_dir / "summary.json"
+        if summary_file.exists():
+            try:
+                loaded = json.loads(summary_file.read_text(encoding="utf-8"))
+                if isinstance(loaded, dict) and "summary" in loaded:
+                    self.last_eval = loaded
+            except Exception:
+                self.last_eval = None
         self.run_history: List[Dict[str, Any]] = []
         self._recorded_current_finish: bool = False
         self._stop_event = threading.Event()
@@ -284,7 +292,7 @@ class SimulationControllerState:
 
             if action == "stop":
                 self.engine.attack_sim.stop(t_now)
-                self.engine.controller.clear_attack_latches_for_pilot()
+                self.engine.controller.clear_attack_latches_for_pilot(truth_pos)
                 self.engine.decision.gate_state = "IDLE"
                 self.engine.bus.record_event(
                     t_now,

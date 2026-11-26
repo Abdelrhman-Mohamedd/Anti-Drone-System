@@ -73,6 +73,45 @@ class TestWebAPI(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn(b"time_s,ref_x", csv_bytes)
 
+    def test_live_pilot_mid_flight_tab2_attack_and_restore(self) -> None:
+        # Switch to PILOT mode and feed live WASD input
+        status, st = self._post("/api/control", {"action": "set_mode", "mode": "PILOT"})
+        self.assertEqual(status, 200)
+        self.assertTrue(st["pilot_session"])
+
+        status, _ = self._post("/api/control", {"action": "pilot_input", "fwd": 8.0, "right": 0.0, "up": 0.0, "yaw_rate": 0.0})
+        self.assertEqual(status, 200)
+        for _ in range(15):
+            self._post("/api/control", {"action": "step"})
+
+        # Launch GNSS spoofing LIVE from Tab 2 with zero X bias (only Y bias) — should NOT reset drone!
+        status, pre_state = self._get("/api/state")
+        pre_time = json.loads(pre_state.decode("utf-8"))["latest"]["time_s"]
+        self.assertGreater(pre_time, 0.3)
+
+        status, launch_res = self._post(
+            "/api/attack",
+            {
+                "action": "launch",
+                "attack_type": "gnss_spoofing",
+                "spoof_bias_x": 0.0,
+                "spoof_bias_y": 40.0,
+                "duration_s": 30.0,
+            },
+        )
+        self.assertEqual(status, 200)
+        self.assertTrue(launch_res["ok"])
+        self.assertEqual(launch_res["state"]["config"]["attack"]["spoof_bias_xyz"][0], 0.0)
+        self.assertEqual(launch_res["state"]["config"]["attack"]["spoof_bias_xyz"][1], 40.0)
+        self.assertGreaterEqual(launch_res["state"]["latest"]["time_s"], pre_time)
+
+        # Stop attack -> restores clean pilot mode
+        status, stop_res = self._post("/api/attack", {"action": "stop"})
+        self.assertEqual(status, 200)
+        self.assertTrue(stop_res["ok"])
+        self.assertEqual(stop_res["state"]["gate_state"], "IDLE")
+        self.assertEqual(stop_res["state"]["latest"]["flight_mode"], "PILOT")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -151,6 +151,7 @@ def aggregate_trials(trials: List[TrialSummary]) -> Dict[str, Any]:
         anomalies = sum(1 for g in group if g.anomaly_detected)
         pre_delays = [g.pre_intervention_delay_s for g in group if g.pre_intervention_delay_s is not None]
         post_delays = [g.post_intervention_delay_s for g in group if g.post_intervention_delay_s is not None]
+        comp_times = [g.completion_time_s for g in group if g.completion_time_s is not None]
         outcome_counts = {
             "completed": sum(1 for g in group if g.outcome == "completed"),
             "interrupted": sum(1 for g in group if g.outcome == "interrupted"),
@@ -159,6 +160,7 @@ def aggregate_trials(trials: List[TrialSummary]) -> Dict[str, Any]:
         }
         scenario_stats[label] = {
             "trials": n,
+            "mean_completion_time_s": round(sum(comp_times) / len(comp_times), 3) if comp_times else None,
             "mission_completion_rate": round(completed / n, 4),
             "safe_disruption_rate": round(safe_disrupted / n, 4),
             "total_disruption_rate": round(total_disrupted / n, 4),
