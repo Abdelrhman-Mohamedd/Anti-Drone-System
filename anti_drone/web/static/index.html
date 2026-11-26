@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CCY4301 — Playable 3D Anti-Drone Game &amp; Cyber-Effect Console [SIMULATION ONLY]</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="sim-banner">
+    SIMULATION ONLY — OFFLINE 6-DoF CPS GAME &amp; CYBER-EFFECT CONSOLE (NO REAL UAVs, NO RF/GNSS TRANSMISSION)
+  </div>
+
+  <header class="topbar">
+    <div class="brand">
+      <h1>Cyberattack-Based Anti-Drone System (CCY4301)</h1>
+      <span>Live Playable 3D Drone Game + Real-Time Counter-UAV Attack Injection — Dr. Ashraf Samy</span>
+    </div>
+    <div class="header-pills">
+      <div class="pill">Sim: <strong id="hdr-sim-state">LIVE</strong></div>
+      <div class="pill">Effect: <strong id="hdr-scenario">baseline</strong></div>
+      <div class="pill">Mode: <strong id="hdr-mode">PILOT</strong></div>
+      <div class="pill">Time: <strong id="hdr-time">0.0 s</strong></div>
+      <div class="pill status-NOMINAL" id="hdr-sec-pill">Security: <strong id="hdr-sec-status">NOMINAL</strong></div>
+      <button id="btn-pop-attacker" class="warn" title="Open Tab 2 Attacker Console in a second window side-by-side while you fly!">
+        ↗ Open Attacker Tab (Side Window)
+      </button>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab-btn active" data-tab="tab1">Tab 1 — Playable 3D Drone &amp; Map</button>
+    <button class="tab-btn" data-tab="tab2">Tab 2 — Live Attacker / Counter-UAV Console</button>
+    <button class="tab-btn" data-tab="tab3">Tab 3 — Evaluation &amp; Logs</button>
+  </nav>
+
+  <!-- TAB 1: PLAYABLE 3D DRONE & MAP -->
+  <section id="tab1" class="tab-panel active">
+    <div class="grid-2col">
+      <div>
+        <div class="viewport-wrap">
+          <canvas id="canvas3d" width="980" height="540"></canvas>
+          <div class="viewport-hud" id="hud3d">
+            <strong>LIVE 3D FLIGHT</strong> | Cam: <span id="hud-cam">CHASE</span> |
+            <strong>W/S</strong> Fwd/Back • <strong>A/D</strong> Strafe • <strong>Q/E</strong> Turn • <strong>Space/Shift</strong> Up/Down
+          </div>
+          <div class="hud-attack-banner" id="hud-attack-banner" style="display:none;"></div>
+          <div class="hud-crosshair">+</div>
+          <div class="hud-mission-box" id="hud-mission-box">
+            <div id="hud-mission-label">Objective: Fly into Green Courtyard Helipad (0, 0) &amp; Hover 5s</div>
+            <div class="hud-bar-bg"><div class="hud-bar-fill" id="hud-mission-fill" style="width:0%"></div></div>
+          </div>
+          <div class="viewport-legend">
+            <span class="dot purple"></span>True Drone p_ref(k)
+            <span class="dot red"></span>Spoofed Ghost p_rep(k)
+            <span class="dot geofence"></span>Restricted Site (100×100m)
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:12px;">
+          <h2>Camera, Mouse-Steer &amp; Scene Overlays</h2>
+          <div class="btn-row">
+            <button data-cam="chase" class="cam-btn primary">Chase Cam</button>
+            <button data-cam="fpv" class="cam-btn">FPV Nose Cam</button>
+            <button data-cam="orbit" class="cam-btn">3D Orbit</button>
+            <button data-cam="free" class="cam-btn">Free Camera</button>
+            <button data-cam="top" class="cam-btn">Top-Down 3D</button>
+            <button id="btn-mouse-steer">Mouse-Steer (M): OFF</button>
+            <button id="btn-toggle-geo" class="primary">3D Geofence: ON</button>
+            <button id="btn-wp-place">Click-3D Waypoints: OFF</button>
+          </div>
+          <div style="color:var(--muted);font-size:11px;">
+            <strong>Tip:</strong> Fly with <strong>W / A / S / D</strong>, turn with <strong>Q / E</strong> (or press <strong>M</strong> &amp; click the 3D view for Mouse-Steer, <strong>Esc</strong> to unlock), climb/descend with <strong>Space / Shift</strong>. Open <strong>Tab 2</strong> (or click <em>Open Attacker Tab</em> above) to launch live GPS Spoofing, Jamming, Replay, or Hijack while flying!
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Live 6-DoF UAV Telemetry &amp; 4-Motor Actuation (Simulated)</h2>
+          <div class="kv-grid-4">
+            <div class="kv"><div class="k">Reference Pos (x, y, z)</div><div class="v" id="tel-ref">0, 0, 0</div></div>
+            <div class="kv"><div class="k">Reported Pos (x, y, z)</div><div class="v" id="tel-rep">0, 0, 0</div></div>
+            <div class="kv"><div class="k">Position Disagreement e(k)</div><div class="v" id="tel-ek">0.00 m</div></div>
+            <div class="kv"><div class="k">Path Deviation</div><div class="v" id="tel-dev">0.00 m</div></div>
+            <div class="kv"><div class="k">Speed / Altitude</div><div class="v" id="tel-spd">0.0 m/s | 0.0 m</div></div>
+            <div class="kv"><div class="k">Attitude (R / P / Y)</div><div class="v" id="tel-att">0° / 0° / 0°</div></div>
+            <div class="kv"><div class="k">Nav / Link Status</div><div class="v" id="tel-navlink">NOMINAL / NOMINAL</div></div>
+            <div class="kv"><div class="k">Target Hold / Rotors</div><div class="v" id="tel-prog">0% | 5200 RPM</div></div>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div class="card">
+          <h2>Interactive Topographic &amp; Geofence Map <span>Click Map to Add Waypoint</span></h2>
+          <canvas id="tactical-map" width="420" height="310" class="tactical-map-canvas"></canvas>
+        </div>
+
+        <div class="card">
+          <h2>Flight Mode &amp; Session Controls</h2>
+          <div class="btn-row">
+            <button id="btn-play" class="success">▶ Resume</button>
+            <button id="btn-pause" class="warn">⏸ Pause</button>
+            <button id="btn-step">Step</button>
+            <button id="btn-reset" class="danger">↺ Respawn Drone</button>
+            <button id="btn-wp-clear">Reset Route</button>
+          </div>
+          <div class="form-grid">
+            <label>Control Mode
+              <select id="t1-mode">
+                <option value="PILOT" selected>PILOT GAME (WASD / Mouse / Pad)</option>
+                <option value="SCRIPTED">AI WAYPOINT AUTOPILOT (Scripted)</option>
+                <option value="WAYPOINT">CUSTOM WAYPOINT AUTOPILOT</option>
+              </select>
+            </label>
+            <label>Sim Speed
+              <select id="t1-speed">
+                <option value="1">1× (Real-time Game)</option>
+                <option value="2">2× Fast</option>
+                <option value="4">4× Turbo</option>
+              </select>
+            </label>
+            <label>Scripted Benchmark Preset (Resets)
+              <select id="t1-scenario">
+                <option value="none">No-Action Baseline</option>
+                <option value="benign_noisy">Benign-Noisy Control (Authorized)</option>
+                <option value="gnss_spoofing">GNSS / GPS Spoofing</option>
+                <option value="comms_dos">Comms DoS / Jamming Effect</option>
+                <option value="replay">Replay Attack</option>
+                <option value="unauthorized_cmd">Unauthorized Command</option>
+              </select>
+            </label>
+            <label>Random Seed
+              <input id="t1-seed" type="number" value="42" />
+            </label>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>On-Screen Flight Pad &amp; Quick Actions</h2>
+          <div class="btn-row">
+            <button id="btn-takeoff">Climb</button>
+            <button id="btn-hold">Brake / Hold</button>
+            <button id="btn-land">Descend</button>
+            <button id="btn-abort" class="danger">Abort Mission</button>
+          </div>
+          <div class="dpad">
+            <button data-pilot="7,0,0,0">↑ Fwd (W)</button>
+            <button data-pilot="-7,0,0,0">↓ Back (S)</button>
+            <button data-pilot="0,-6,0,0">← Left (A)</button>
+            <button data-pilot="0,6,0,0">→ Right (D)</button>
+            <button data-pilot="0,0,0,65">↺ Yaw L (Q)</button>
+            <button data-pilot="0,0,0,-65">↻ Yaw R (E)</button>
+            <button data-pilot="0,0,3,0">▲ Up (Space)</button>
+            <button data-pilot="0,0,-3,0">▼ Down (Shift)</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 2: COUNTER-UAV CYBER-EFFECT DASHBOARD -->
+  <section id="tab2" class="tab-panel">
+    <div class="card">
+      <h2>Dual-Phase Decision &amp; Observation Timeline (PDF §6 &amp; §7)</h2>
+      <div class="timeline-steps">
+        <div class="tl-step" id="tl-1">1. Threat ID<span class="t">—</span></div>
+        <div class="tl-step" id="tl-2">2. Auth/Safety Check<span class="t">—</span></div>
+        <div class="tl-step" id="tl-3">3. Attack Start<span class="t">—</span></div>
+        <div class="tl-step" id="tl-4">4. Effect Observed<span class="t">—</span></div>
+        <div class="tl-step" id="tl-5">5. Decision<span class="t">—</span></div>
+        <div class="tl-step" id="tl-6">6. Final Outcome<span class="t">—</span></div>
+      </div>
+    </div>
+
+    <div class="grid-dash">
+      <div>
+        <div class="card">
+          <h2>Live Counter-UAV Cyber-Effect Injector <span>Hits Moving Drone Live!</span></h2>
+          <div class="kv-grid" style="margin-bottom:10px;">
+            <div class="kv"><div class="k">Actor / Target</div><div class="v" style="font-size:11px;">Anti-Drone → Live UAV</div></div>
+            <div class="kv"><div class="k">Auth / Safety Gate</div><div class="v" id="d2-gate">IDLE</div></div>
+            <div class="kv"><div class="k">Scope Constraint</div><div class="v" style="font-size:11px;">Software-Only / Offline</div></div>
+            <div class="kv"><div class="k">Effect Active</div><div class="v" id="d2-active">NO</div></div>
+          </div>
+          <div class="form-grid">
+            <label>Live Attack Type (No Reset!)
+              <select id="t2-scenario">
+                <option value="gnss_spoofing" selected>GNSS / GPS Spoofing (Phantom Pull)</option>
+                <option value="comms_dos">Comms DoS / Jamming (Drop Sticks / RTH)</option>
+                <option value="replay">Replay Attack (Ghost Past Inputs)</option>
+                <option value="unauthorized_cmd">Unauthorized Command Hijack</option>
+                <option value="none">None (Clean Channel)</option>
+              </select>
+            </label>
+            <label>Hijack Command (for Unauth Cmd)
+              <select id="t2-unauth-cmd">
+                <option value="RTH">Force Return-To-Home (RTH)</option>
+                <option value="DIVERT">Hijack Divert (-110, 95, 25)</option>
+                <option value="HOVER">Force Freeze / Hover</option>
+              </select>
+            </label>
+            <label>Duration (s)
+              <input id="t2-dur" type="number" step="1" value="45.0" />
+            </label>
+            <label>Spoof Bias X / Y (m)
+              <div style="display:flex;gap:4px;">
+                <input id="t2-bx" type="number" value="45" style="width:50%;" />
+                <input id="t2-by" type="number" value="-35" style="width:50%;" />
+              </div>
+            </label>
+            <label>DoS Drop Rate (0–1)
+              <input id="t2-drop" type="number" step="0.05" min="0" max="1" value="0.90" />
+            </label>
+            <label>Replay Window (s)
+              <input id="t2-repwin" type="number" step="1" min="1" value="10" />
+            </label>
+          </div>
+          <div class="btn-row">
+            <label style="display:flex;align-items:center;gap:5px;font-size:11px;">
+              <input type="checkbox" id="t2-dos-blackout" checked /> Full DoS Blackout
+            </label>
+            <label style="display:flex;align-items:center;gap:5px;font-size:11px;">
+              <input type="checkbox" id="t2-reqauth" /> Target Requires Auth
+            </label>
+            <label style="display:flex;align-items:center;gap:5px;font-size:11px;">
+              <input type="checkbox" id="t2-autoabort" checked /> Auto Safety Abort
+            </label>
+          </div>
+          <div class="btn-row" style="margin-top:6px;">
+            <button id="btn-arm" class="primary">1. Authorize &amp; Arm</button>
+            <button id="btn-launch" class="warn">2. 🔥 Launch Live Attack NOW</button>
+            <button id="btn-stop-eff" class="danger">⏹ Stop Attack (Restore Pilot)</button>
+          </div>
+          <div style="color:var(--muted);font-size:11px;">
+            Selecting or launching an attack here <strong>never resets the drone</strong>—it injects directly into the live flying UAV in Tab 1!
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Safety Indicators (Separated Boundaries)</h2>
+          <div class="kv-grid">
+            <div class="kv">
+              <div class="k">Protected Zone Intrusion (Security)</div>
+              <div class="v" id="d2-prot">CLEAR</div>
+            </div>
+            <div class="kv">
+              <div class="k">Physical Safety Envelope (Safety)</div>
+              <div class="v" id="d2-safe">NOMINAL</div>
+            </div>
+          </div>
+          <div id="d2-safe-reasons" style="margin-top:6px;font-size:11px;color:#fca5a5;"></div>
+        </div>
+      </div>
+
+      <div>
+        <div class="card">
+          <h2>Real-Time Operations &amp; Telemetry Charts</h2>
+          <canvas id="chart-route2d" class="mini-chart" width="420" height="200" style="height:200px;"></canvas>
+          <canvas id="chart-ek" class="mini-chart" width="420" height="140"></canvas>
+          <canvas id="chart-link" class="mini-chart" width="420" height="140"></canvas>
+        </div>
+      </div>
+
+      <div>
+        <div class="card">
+          <h2>UAV Security Status Monitoring</h2>
+          <div class="kv-grid">
+            <div class="kv"><div class="k">Security Status</div><div class="v" id="d2-sec">NOMINAL</div></div>
+            <div class="kv"><div class="k">Nav Consistency</div><div class="v" id="d2-nav">NOMINAL</div></div>
+            <div class="kv"><div class="k">Link Health / Loss</div><div class="v" id="d2-link">100% / 0%</div></div>
+            <div class="kv"><div class="k">Message Age (Freshness)</div><div class="v" id="d2-age">0.0 s</div></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Inconsistency Alerts (Monitoring Module)</h2>
+          <div class="scroll-list" id="alerts-list"></div>
+        </div>
+
+        <div class="card">
+          <h2>Shared Event Log</h2>
+          <div class="scroll-list" id="events-list"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 3: EVALUATION & LOGS -->
+  <section id="tab3" class="tab-panel">
+    <div class="card">
+      <h2>Batch Monte Carlo Evaluation &amp; Exports (All Values Simulated)</h2>
+      <div class="btn-row" style="align-items:center;">
+        <label style="font-size:12px;">Trials / Condition:
+          <input id="t3-trials" type="number" value="20" min="5" max="100" style="width:70px;" />
+        </label>
+        <button id="btn-run-eval" class="primary">Run Monte Carlo Evaluation</button>
+        <a href="/api/export/csv" target="_blank"><button>Export Current Telemetry CSV</button></a>
+        <a href="/api/export/json" target="_blank"><button>Export Live State JSON</button></a>
+        <span id="eval-status" style="color:var(--muted);font-size:12px;"></span>
+      </div>
+    </div>
+
+    <div class="grid-2col">
+      <div class="card">
+        <h2>PDF §8 Quantitative Performance Comparison (Simulated)</h2>
+        <div style="overflow-x:auto;">
+          <table class="metrics-table" id="eval-table">
+            <thead>
+              <tr>
+                <th>Scenario</th>
+                <th>Trials</th>
+                <th>Comp %</th>
+                <th>Safe Disr %</th>
+                <th>Safety Breach %</th>
+                <th>Max e(k)</th>
+                <th>Max Dev</th>
+                <th>Pre Delay</th>
+                <th>Post Delay</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Anomaly Detection Confusion Matrix (Simulated)</h2>
+        <div class="cm-grid" id="cm-grid">
+          <div class="cm-cell" style="background:rgba(20,83,45,0.45);"><div class="num" id="cm-tp">—</div><div>True Positive (TP)</div></div>
+          <div class="cm-cell" style="background:rgba(127,29,29,0.45);"><div class="num" id="cm-fn">—</div><div>False Negative (FN)</div></div>
+          <div class="cm-cell" style="background:rgba(120,53,15,0.45);"><div class="num" id="cm-fp">—</div><div>False Positive (FP)</div></div>
+          <div class="cm-cell" style="background:rgba(30,58,138,0.45);"><div class="num" id="cm-tn">—</div><div>True Negative (TN)</div></div>
+        </div>
+        <div class="kv-grid" style="margin-top:10px;" id="cm-metrics">
+          <div class="kv"><div class="k">Accuracy</div><div class="v" id="cm-acc">—</div></div>
+          <div class="kv"><div class="k">Precision</div><div class="v" id="cm-prec">—</div></div>
+          <div class="kv"><div class="k">Recall</div><div class="v" id="cm-rec">—</div></div>
+          <div class="kv"><div class="k">F1-Score / FPR</div><div class="v" id="cm-f1fpr">—</div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Generated Quantitative SVG Charts (Simulated)</h2>
+      <div class="svg-gallery" id="svg-gallery">
+        <img id="img-traj" alt="Run evaluation to generate trajectory chart" />
+        <img id="img-ek" alt="Run evaluation to generate e(k) chart" />
+        <img id="img-metrics" alt="Run evaluation to generate outcome metrics chart" />
+        <img id="img-cm" alt="Run evaluation to generate confusion matrix chart" />
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Interactive Run History</h2>
+      <div class="scroll-list" id="run-history-list"></div>
+    </div>
+  </section>
+
+  <script src="/viewport3d.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
