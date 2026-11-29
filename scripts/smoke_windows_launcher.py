@@ -121,10 +121,17 @@ def launch_and_check(project: Path, *, paired: bool = False, installed: bool = F
     job = None
     try:
         with log.open('wb') as output:
-            process = subprocess.Popen([str(windows / 'System32/cmd.exe'), '/d', '/c', launcher, '--no-browser'],
-                                       cwd=project, env=env, stdin=subprocess.DEVNULL,
+            # Wait before spawning CMD so no descendant can escape the job
+            # between Popen and AssignProcessToJobObject on a fast CI runner.
+            gate = ('import subprocess,sys; sys.stdin.buffer.read(1); '
+                    'sys.exit(subprocess.call(sys.argv[1:]))')
+            process = subprocess.Popen([sys.executable, '-I', '-c', gate,
+                                        str(windows / 'System32/cmd.exe'), '/d', '/c', launcher, '--no-browser'],
+                                       cwd=project, env=env, stdin=subprocess.PIPE,
                                        stdout=output, stderr=subprocess.STDOUT)
             job = LauncherJob(process)
+            process.stdin.write(b'1')
+            process.stdin.close()
             deadline = time.monotonic() + 45
             url = None
             while time.monotonic() < deadline:
@@ -155,7 +162,10 @@ def launch_and_check(project: Path, *, paired: bool = False, installed: bool = F
                 assert json.load(response)['lan_enabled'] is paired
             assert 'Downloading' not in content, 'Bundled startup must not download anything'
             if not installed:
-                assert str(project / '.runtime') in content, 'Expected a project-local Python runtime'
+                runtime = re.search(r'^Python: (.+)$', content, re.MULTILINE)
+                assert runtime, f'Expected a Python runtime path:\n{content}'
+                # GitHub Windows TEMP uses an 8.3 alias; PowerShell expands it.
+                assert Path(runtime.group(1).strip()).parents[1].samefile(project / '.runtime'), content
             return content
     finally:
         if job is not None:
