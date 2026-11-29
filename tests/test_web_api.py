@@ -5,6 +5,7 @@ import tempfile
 import threading
 import unittest
 import urllib.request
+import re
 from pathlib import Path
 
 from anti_drone.web.server import create_server
@@ -15,6 +16,7 @@ class TestWebAPI(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self.server, self.ctrl = create_server(host="127.0.0.1", port=0, results_dir=Path(self._tmp.name))
         self.port = self.server.server_address[1]
+        self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
 
@@ -25,7 +27,7 @@ class TestWebAPI(unittest.TestCase):
         self._tmp.cleanup()
 
     def _get(self, path: str) -> tuple[int, bytes]:
-        with urllib.request.urlopen(f"http://127.0.0.1:{self.port}{path}", timeout=5) as resp:
+        with self._opener.open(f"http://127.0.0.1:{self.port}{path}", timeout=5) as resp:
             return resp.status, resp.read()
 
     def _post(self, path: str, payload: dict) -> tuple[int, dict]:
@@ -35,7 +37,7 @@ class TestWebAPI(unittest.TestCase):
             headers={"Content-Type": "application/json"},
             method="POST",
         )
-        with urllib.request.urlopen(req, timeout=15) as resp:
+        with self._opener.open(req, timeout=15) as resp:
             return resp.status, json.loads(resp.read().decode("utf-8"))
 
     def test_static_and_api_endpoints(self) -> None:
@@ -73,6 +75,22 @@ class TestWebAPI(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn(b"time_s,ref_x", csv_bytes)
 
+    def test_frontend_bindings_and_local_visual_assets(self) -> None:
+        _, html_bytes = self._get("/")
+        html = html_bytes.decode("utf-8")
+        ids = re.findall(r'id="([^"]+)"', html)
+        self.assertEqual(len(ids), len(set(ids)), "Duplicate UI IDs break event bindings")
+        _, script_bytes = self._get("/app.js")
+        bound_ids = set(re.findall(r'\$\("([^"]+)"\)', script_bytes.decode("utf-8")))
+        self.assertFalse(bound_ids - set(ids), f"Missing UI elements: {bound_ids - set(ids)}")
+        for path in ("/map3d.js", "/assets/icons.svg"):
+            status, data = self._get(path)
+            self.assertEqual(status, 200)
+            self.assertTrue(data)
+        status, image = self._get("/assets/drone.png")
+        self.assertEqual(status, 200)
+        self.assertTrue(image.startswith(b"\x89PNG\r\n\x1a\n"))
+
     def test_live_pilot_mid_flight_tab2_attack_and_restore(self) -> None:
         # Switch to PILOT mode and feed live WASD input
         status, st = self._post("/api/control", {"action": "set_mode", "mode": "PILOT"})
@@ -84,21 +102,26 @@ class TestWebAPI(unittest.TestCase):
         for _ in range(15):
             self._post("/api/control", {"action": "step"})
 
-        # Launch GNSS spoofing LIVE from Tab 2 with zero X bias (only Y bias) — should NOT reset drone!
+        # Arm then launch GNSS spoofing LIVE with zero X bias (only Y bias) — should NOT reset drone!
         status, pre_state = self._get("/api/state")
         pre_time = json.loads(pre_state.decode("utf-8"))["latest"]["time_s"]
         self.assertGreater(pre_time, 0.3)
 
-        status, launch_res = self._post(
-            "/api/attack",
-            {
-                "action": "launch",
-                "attack_type": "gnss_spoofing",
-                "spoof_bias_x": 0.0,
-                "spoof_bias_y": 40.0,
-                "duration_s": 30.0,
-            },
-        )
+        attack_params = {
+            "attack_type": "gnss_spoofing",
+            "spoof_bias_x": 0.0,
+            "spoof_bias_y": 40.0,
+            "duration_s": 30.0,
+        }
+        status, unarmed_res = self._post("/api/attack", {"action": "launch", **attack_params})
+        self.assertEqual(status, 200)
+        self.assertFalse(unarmed_res["ok"])
+
+        status, arm_res = self._post("/api/attack", {"action": "authorize_arm", **attack_params})
+        self.assertEqual(status, 200)
+        self.assertTrue(arm_res["ok"])
+
+        status, launch_res = self._post("/api/attack", {"action": "launch", **attack_params})
         self.assertEqual(status, 200)
         self.assertTrue(launch_res["ok"])
         self.assertEqual(launch_res["state"]["config"]["attack"]["spoof_bias_xyz"][0], 0.0)

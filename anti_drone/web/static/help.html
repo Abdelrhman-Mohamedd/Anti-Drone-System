@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AERIS Classroom Simulator — Product Field Guide</title>
+  <link rel="stylesheet" href="/help.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="site-header">
+    <div class="wrap">
+      <p class="eyebrow">Offline Product Field Guide · SIMULATION ONLY</p>
+      <h1>AERIS — Port Said Flight &amp; Counter-UAV Lab</h1>
+      <p class="lede">Beginner-friendly guide for manual-first flight, controlled synthetic cyber-effect experiments, and scientific evaluation in AERIS (CCY4301).</p>
+      <nav aria-label="Quick links" class="quick-links">
+        <a href="/">01 Flight Studio</a>
+        <a href="/?tab=tab2">02 Attack Lab</a>
+        <a href="/?tab=tab3">03 Live Monitor</a>
+        <a href="/?tab=tab4">04 Results</a>
+        <a href="/?tab=tab5">05 Lab &amp; Settings</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main-content" class="wrap">
+    <section class="card">
+      <h2>1) Five Single-Purpose Workspaces</h2>
+      <ul>
+        <li><strong>01 Flight Studio:</strong> Realistic 3D Port Said flight scene paired with an always-visible 3D tracking map, explicit launch-point picker, and keyboard/gamepad pilot controls. All trails, geofences, and ghost overlays are OFF by default.</li>
+        <li><strong>02 Attack Lab:</strong> Focused solely on configuring, arming, applying, and stopping the three core synthetic effects (GPS Spoofing, Communication Loss / DoS, Replay Attack).</li>
+        <li><strong>03 Live Monitor:</strong> 6-step dual-phase intervention timeline, separated Inner Protected Zone vs. Outer Physical Safety Envelope indicators, live response charts, alerts, and event log.</li>
+        <li><strong>04 Results:</strong> Fixed-seed Monte Carlo evaluation distinguishing Mission Completed, Mission Disrupted (total), Safe Disruption (defender success), and Safety Breach, plus 2×2 confusion matrix and CSV/JSON/SVG exports.</li>
+        <li><strong>05 Lab &amp; Settings:</strong> Paired second-device classroom lab controls, reproducible CCY4301 scripted benchmarks, and geographic modeling assumptions.</li>
+      </ul>
+    </section>
+
+    <section class="grid">
+      <article class="card">
+        <h2>2) Manual-First Launch Workflow</h2>
+        <ol>
+          <li>Open <strong>01 Flight Studio</strong>. The simulator boots in standby—no automatic route runs on startup.</li>
+          <li>Click anywhere clear on the <strong>3D Tracking Map</strong>, type coordinates (Local ENU metres or Lat/Lon), or click an optional quick-fill spot. Building clearance is validated automatically.</li>
+          <li>Click <strong>Start Manual Flight</strong> to fly freely with keyboard or gamepad. (Or click <em>Run guided baseline route</em> to opt into the scripted CCY4301 mission.)</li>
+        </ol>
+      </article>
+      <article class="card">
+        <h2>3) Three Synthetic Cyber Effects</h2>
+        <ul>
+          <li><strong>GPS Spoofing:</strong> Injects a synthetic offset into the simulated GPS receiver. The real UAV is never teleported—drift comes from the controller reacting to the false reading.</li>
+          <li><strong>Communication Loss / DoS:</strong> Drops or delays simulated control packets, triggering hover (2 s) and return-to-launch (5 s) failsafes.</li>
+          <li><strong>Replay Attack:</strong> Replaces fresh commands with older simulated packets recorded earlier in the flight.</li>
+        </ul>
+        <p class="small">Configuring a preset or editing parameters never launches an effect and invalidates any previous arming. You must explicitly click <strong>1. Arm</strong> and then <strong>2. Apply</strong>.</p>
+      </article>
+    </section>
+
+    <section class="card">
+      <h2>4) Defender Success &amp; Scientific Honesty</h2>
+      <p>
+        <strong>Defender success</strong> requires BOTH preventing unauthorized mission completion (disruption) AND maintaining <strong>zero physical safety breaches</strong>.
+        A baseline flight completing normally is reference behavior, not defender success. Safety breaches are tracked independently of mission outcome.
+      </p>
+      <p>
+        Position disagreement is measured as <code>e(k) = norm(p_reported - p_reference)</code> using one shared ENU coordinate frame (origin <code>31.265° N, 32.302° E</code>).
+      </p>
+    </section>
+
+    <section class="grid">
+      <article class="card">
+        <h2>5) Keyboard &amp; Gamepad Controls</h2>
+        <p><strong>Keyboard:</strong> Click the 3D flight canvas, then use <kbd>W</kbd>/<kbd>S</kbd> forward/back, <kbd>A</kbd>/<kbd>D</kbd> strafe, <kbd>Q</kbd>/<kbd>E</kbd> yaw, <kbd>Space</kbd>/<kbd>Shift</kbd> climb/descend, <kbd>M</kbd> mouse steering, <kbd>Esc</kbd> release pointer.</p>
+        <p><strong>Gamepad:</strong> Connect a USB/Bluetooth controller, press any button, then click <strong>Enable controller flying</strong>. Mode 2 maps left stick to climb/turn and right stick to forward/strafe. A/Cross = climb; B/Circle = hold.</p>
+        <p class="small">Sticks release automatically if the controller disconnects or the window loses focus.</p>
+      </article>
+      <article class="card">
+        <h2>6) Paired Second-Device Lab &amp; World Limits</h2>
+        <p>
+          Launch with <code>--lan</code> or <code>Start-Paired-Lab.cmd</code>, open <strong>05 Lab &amp; Settings</strong>, and generate a 15-minute pairing key. A teammate opens <code>/lab.html</code> on the same trusted private LAN to apply ONLY the three synthetic effects.
+        </p>
+        <p class="small">
+          Port Said footprints come from <strong>© OpenStreetMap contributors</strong> (ODbL 1.0): 711 buildings (707 estimated heights), flat coastal ground, inelastic contact teaching model, and a fictional 118×118 m virtual training enclosure.
+        </p>
+      </article>
+    </section>
+
+    <section class="card caution" aria-labelledby="safe-scope">
+      <h2 id="safe-scope">7) Safety &amp; Simulation-Only Scope</h2>
+      <p>
+        AERIS is strictly an offline educational cyber-physical simulator. It transmits no radio signals, interacts with no real UAVs or GNSS receivers, and provides no operational attack tooling.
+      </p>
+    </section>
+  </main>
+</body>
+</html>

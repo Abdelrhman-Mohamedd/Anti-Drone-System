@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <symbol id="flight" viewBox="0 0 24 24">
+    <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="5" cy="5" r="3.2"/><circle cx="19" cy="5" r="3.2"/>
+      <circle cx="5" cy="19" r="3.2"/><circle cx="19" cy="19" r="3.2"/>
+      <path d="m7 7 10 10M7 17 17 7M10 8h4v8h-4z"/>
+    </g>
+  </symbol>
+  <symbol id="effects" viewBox="0 0 24 24">
+    <g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 2 3.5 5.5v6c0 5 4 8 8.5 10.5 4.5-2.5 8.5-5.5 8.5-10.5v-6z"/>
+      <path d="m13 6-5 7h4l-1 5 5-7h-4z"/>
+    </g>
+  </symbol>
+  <symbol id="evaluation" viewBox="0 0 24 24">
+    <g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 3v18h18M7 16v-4m5 4V8m5 8V5"/>
+    </g>
+  </symbol>
+</svg>

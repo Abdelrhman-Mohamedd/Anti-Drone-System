@@ -8,6 +8,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field, asdict
 from typing import Any, Dict, List, Tuple
 
+from .geography import geography_metadata
+
 
 @dataclass(frozen=True)
 class BuildingBox:
@@ -69,6 +71,7 @@ class SiteGeometry:
             "default_start": list(self.default_start),
             "default_waypoints": [list(wp) for wp in self.default_waypoints],
             "buildings": [b.to_dict() for b in self.buildings],
+            "geography": geography_metadata(),
         }
 
 

@@ -53,6 +53,7 @@ class UAVNavigationAndGuidance:
         self._rth_latched: bool = False
         self._hover_logged: bool = False
         self._rth_logged: bool = False
+        self._was_gnss_spoofing: bool = False
 
     def reset(self, config: Optional[ScenarioConfig] = None, keep_pilot_mode: bool = False) -> None:
         if config is not None:
@@ -82,6 +83,7 @@ class UAVNavigationAndGuidance:
         self._rth_latched = False
         self._hover_logged = False
         self._rth_logged = False
+        self._was_gnss_spoofing = False
 
     def set_waypoints(self, waypoints: List[Tuple[float, float, float]]) -> None:
         if waypoints:
@@ -122,6 +124,7 @@ class UAVNavigationAndGuidance:
             self._hover_logged = False
             self._unauth_override_target = None
             self._unauth_override_mode = None
+            self._was_gnss_spoofing = False
             self.flight_mode = "PILOT"
             self._pilot_hold_anchor = current_pos if current_pos is not None else self.p_reported
 
@@ -305,25 +308,53 @@ class UAVNavigationAndGuidance:
             cmd_v = self._last_rx_pilot_vel
             self.last_yaw_deg = (self.last_yaw_deg + self._last_rx_yaw_rate * dt) % 360.0
 
-            # Advance GPS POSHOLD anchor strictly by commanded velocity
-            self._pilot_hold_anchor = Vec3(
-                self._pilot_hold_anchor.x + cmd_v.x * dt,
-                self._pilot_hold_anchor.y + cmd_v.y * dt,
-                clamp(self._pilot_hold_anchor.z + cmd_v.z * dt, 1.0, 58.0),
+            is_gnss_spoofing = (
+                attack_sim.is_effect_window(t) and attack_sim.atk.attack_type == "gnss_spoofing"
             )
-            # Bound anchor windup when un-spoofed so hard maneuvers stay crisp, while allowing spoofed pull!
-            err_anchor = vec_sub(self._pilot_hold_anchor, self.p_reported)
-            err_mag = math.hypot(err_anchor.x, err_anchor.y)
-            if not attack_sim.is_effect_window(t) and err_mag > 3.5:
-                s = 3.5 / err_mag
+            if self._was_gnss_spoofing and not is_gnss_spoofing:
+                # Re-anchor cleanly where the UAV currently is once spoofing ends (no artificial snap-back)
+                self._pilot_hold_anchor = self.p_reported
+            self._was_gnss_spoofing = is_gnss_spoofing
+
+            stick_active = (
+                math.hypot(cmd_v.x, cmd_v.y) > 0.05 or abs(cmd_v.z) > 0.05
+            )
+
+            if is_gnss_spoofing:
+                # Under GNSS spoofing, advance intended GPS POSHOLD anchor strictly by commanded velocity
+                # so the spoofed p_reported divergence physically pulls the drone via 6-DoF dynamics.
                 self._pilot_hold_anchor = Vec3(
-                    self.p_reported.x + err_anchor.x * s,
-                    self.p_reported.y + err_anchor.y * s,
-                    self._pilot_hold_anchor.z,
+                    self._pilot_hold_anchor.x + cmd_v.x * dt,
+                    self._pilot_hold_anchor.y + cmd_v.y * dt,
+                    clamp(self._pilot_hold_anchor.z + cmd_v.z * dt, 1.0, 58.0),
                 )
                 err_anchor = vec_sub(self._pilot_hold_anchor, self.p_reported)
+            elif stick_active or truth.speed > 0.35:
+                # Normal un-spoofed manual flight or deceleration: follow current position cleanly
+                # with zero waypoint steering, zero wall windup, and zero stop rubber-banding.
+                self._pilot_hold_anchor = self.p_reported
+                err_anchor = Vec3(0.0, 0.0, 0.0)
+            else:
+                # Stationary un-spoofed hover: hold gently at the stopped spot against wind,
+                # with tight anti-windup bounds so contacts never accumulate spring tension.
+                err_anchor = vec_sub(self._pilot_hold_anchor, self.p_reported)
+                err_xy = math.hypot(err_anchor.x, err_anchor.y)
+                if err_xy > 2.0:
+                    s = 2.0 / err_xy
+                    self._pilot_hold_anchor = Vec3(
+                        self.p_reported.x + err_anchor.x * s,
+                        self.p_reported.y + err_anchor.y * s,
+                        self._pilot_hold_anchor.z,
+                    )
+                if abs(self._pilot_hold_anchor.z - self.p_reported.z) > 1.0:
+                    self._pilot_hold_anchor = Vec3(
+                        self._pilot_hold_anchor.x,
+                        self._pilot_hold_anchor.y,
+                        self.p_reported.z + clamp(self._pilot_hold_anchor.z - self.p_reported.z, -1.0, 1.0),
+                    )
+                err_anchor = vec_sub(self._pilot_hold_anchor, self.p_reported)
 
-            # GPS Position-Hold correction: pulls drone physically when GNSS is spoofed!
+            # GPS Position-Hold correction: gentle wind hold normally; physical pull when GNSS is spoofed
             kp_hold = 0.85
             vx_corr = clamp(err_anchor.x * kp_hold, -7.0, 7.0)
             vy_corr = clamp(err_anchor.y * kp_hold, -7.0, 7.0)

@@ -11,6 +11,7 @@ from .config import ScenarioConfig
 from .controller import UAVNavigationAndGuidance
 from .decision import CounterUAVDecisionModule
 from .event_bus import TelemetryEventBus
+from .geography import to_geographic
 from .models import TelemetrySnapshot, TrialSummary, Vec3
 from .monitoring import MonitoringModule
 from .physics import DeterministicUAVBackend, SimulationBackend
@@ -60,6 +61,7 @@ class SimulationEngine:
         self.bus.reset()
         if isinstance(self.backend, DeterministicUAVBackend):
             self.backend.wind_std = self.cfg.wind_std
+            self.backend.set_collision_geometry(self.cfg.site.buildings, self.cfg.site.outer_half_size)
         start = Vec3(*self.cfg.site.default_start)
         truth = self.backend.reset(start, self.cfg.seed)
         self.attack_sim.reset(self.cfg)
@@ -268,6 +270,13 @@ class SimulationEngine:
 
     def get_live_state(self) -> Dict[str, Any]:
         latest = self.bus.latest()
+        latest_dict: Optional[Dict[str, Any]] = None
+        if latest is not None:
+            latest_dict = latest.to_dict()
+            ref_lon, ref_lat = to_geographic(latest.p_reference.x, latest.p_reference.y)
+            rep_lon, rep_lat = to_geographic(latest.p_reported.x, latest.p_reported.y)
+            latest_dict["p_reference_geo"] = {"lat": round(ref_lat, 8), "lon": round(ref_lon, 8)}
+            latest_dict["p_reported_geo"] = {"lat": round(rep_lat, 8), "lon": round(rep_lon, 8)}
         return {
             "simulated": True,
             "backend": self.backend.name,
@@ -281,6 +290,6 @@ class SimulationEngine:
             "timeline": self.decision.timeline.to_dict(),
             "config": self.cfg.to_dict(),
             "waypoints": [wp.to_dict() for wp in self.controller.waypoints],
-            "latest": latest.to_dict() if latest else None,
+            "latest": latest_dict,
             "history": self.bus.to_dict(tail_telemetry=600, tail_events=80, tail_alerts=40),
         }

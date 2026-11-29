@@ -1,206 +1,958 @@
-/* Client Game & Live Counter-UAV Controller for CCY4301 3-Tab Dashboard */
+/* AERIS Flight Studio, Attack Lab, Live Monitor, Results & Lab Settings Controller */
 (function () {
+  "use strict";
+
+  const ORIGIN_LON = 32.302;
+  const ORIGIN_LAT = 31.265;
+  const METERS_PER_DEGREE = 111319.490793;
+  const CORE_ATTACKS = ["gnss_spoofing", "comms_dos", "replay"];
+
+  const ATTACK_NAMES = {
+    baseline: "No-Action Baseline",
+    none: "Baseline",
+    benign_noisy: "Benign-Noisy Control",
+    gnss_spoofing: "GPS Spoofing",
+    comms_dos: "Communication Loss / DoS",
+    replay: "Replay Attack",
+    unauthorized_cmd: "Unauthorized Command",
+  };
+
+  const PRESETS = {
+    "gnss_spoofing:gentle": { bx: 16, by: -12, bz: 0, dur: 35, mode: "ramp", ramp: 4.0 },
+    "gnss_spoofing:standard": { bx: 36, by: -27, bz: 0, dur: 45, mode: "ramp", ramp: 3.0 },
+    "gnss_spoofing:strong": { bx: 60, by: -45, bz: 0, dur: 60, mode: "step", ramp: 2.0 },
+    "comms_dos:partial": { blackout: false, drop: 75, latency: 0.6, dur: 35 },
+    "comms_dos:latency": { blackout: false, drop: 35, latency: 2.0, dur: 40 },
+    "comms_dos:blackout": { blackout: true, drop: 100, latency: 0.0, dur: 45 },
+    "replay:recent": { win: 4, dur: 30 },
+    "replay:standard": { win: 10, dur: 45 },
+    "replay:deep": { win: 20, dur: 60 },
+  };
+
   let latestState = null;
   let viewport = null;
-  let topoBgCanvas = null;
+  const geographicView = new window.GeographicMap3D();
+
+  // Overlays are strictly OFF by default
+  const overlays = {
+    trails: false,
+    geofence: false,
+    ghost: false,
+  };
+
+  // Start-location picker state
+  let coordInputMode = "enu"; // "enu" | "geo"
+  let launchDockForceOpen = false;
+  let mapPickActive = false;
+  let startSelectionError = false;
+
+  // Input / controller state
   const activeKeys = new Set();
-  let padButtonOverride = null; // [fwd, right, up, yawRate] while holding on-screen D-pad
-  let lastSentPilotStr = "0.0,0.0,0.0,0";
+  let padButtonOverride = null;
   let pilotInputSentFromWindow = false;
+  let pilotRequestInFlight = false;
+  let inputWindowActive = document.hasFocus();
+  let controllerEnabled = false;
+  let controllerPadIndex = null;
+  let previousPadButtons = [];
+
+  // Attack Lab client-side arming & state tracking
+  let armedCard = null;
+  let armedSnapshotKey = null;
+  let blockedCard = null;
+  let attackBusy = false;
+  let configureDebounceTimer = null;
+
+  // Polling & memoization keys
   let pollInFlight = false;
+  let feedbackTimer = null;
   let lastAlertsKey = "";
   let lastEventsKey = "";
   let lastHistoryKey = "";
   let lastEvalKey = "";
   let loadedInitialEvalCharts = false;
 
-  async function api(url, method = "GET", body = null) {
-    const opts = { method, headers: {} };
+  function $(id) {
+    return document.getElementById(id);
+  }
+
+  function clampVal(v, lo, hi) {
+    return Math.max(lo, Math.min(hi, v));
+  }
+
+  function numOr(el, fallback) {
+    const v = Number(el.value);
+    return Number.isFinite(v) && el.value.trim() !== "" ? v : fallback;
+  }
+
+  function toGeographic(x, y) {
+    if (window.Viewport3D && typeof window.Viewport3D.toGeographic === "function") {
+      return window.Viewport3D.toGeographic(x, y);
+    }
+    return {
+      lon: ORIGIN_LON + x / (METERS_PER_DEGREE * Math.cos((ORIGIN_LAT * Math.PI) / 180)),
+      lat: ORIGIN_LAT + y / METERS_PER_DEGREE,
+    };
+  }
+
+  function toLocal(lon, lat) {
+    if (window.Viewport3D && typeof window.Viewport3D.toLocal === "function") {
+      return window.Viewport3D.toLocal(lon, lat);
+    }
+    return {
+      x: (lon - ORIGIN_LON) * METERS_PER_DEGREE * Math.cos((ORIGIN_LAT * Math.PI) / 180),
+      y: (lat - ORIGIN_LAT) * METERS_PER_DEGREE,
+    };
+  }
+
+  function readable(value) {
+    const labels = {
+      none: "Baseline",
+      baseline: "No-Action Baseline",
+      benign_noisy: "Benign-Noisy Control",
+      gnss_spoofing: "GPS Spoofing",
+      comms_dos: "Communication Loss / DoS",
+      replay: "Replay Attack",
+      unauthorized_cmd: "Unauthorized Command",
+      NOMINAL: "Normal",
+      SUSPICIOUS: "Suspicious",
+      EFFECT_VERIFIED: "Effect Observed",
+      SAFETY_ALERT: "Safety Alert",
+      PILOT: "Manual Pilot",
+      SCRIPTED: "Guided Route",
+      WAYPOINT: "Custom Waypoints",
+      CONTINGENCY_HOVER: "Failsafe Hover",
+      CONTINGENCY_RTH: "Failsafe Return-to-Launch",
+      ABORTED: "Aborted",
+      COMPLETED: "Completed",
+    };
+    return labels[value] || String(value || "—").replaceAll("_", " ");
+  }
+
+  function showFeedback(message, tone = "info") {
+    const feedback = $("action-feedback");
+    feedback.textContent = message;
+    feedback.dataset.tone = tone;
+    feedback.hidden = false;
+    clearTimeout(feedbackTimer);
+    feedbackTimer = setTimeout(() => {
+      feedback.hidden = true;
+    }, 6500);
+  }
+
+  async function api(url, method = "GET", body = null, { silent = false } = {}) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), url === "/api/evaluate" ? 120000 : 7000);
+    const opts = { method, headers: {}, signal: controller.signal };
     if (body !== null) {
       opts.headers["Content-Type"] = "application/json";
       opts.body = JSON.stringify(body);
     }
-    const res = await fetch(url, opts);
-    return res.json();
+    try {
+      const res = await fetch(url, opts);
+      const payload = await res.json().catch(() => ({}));
+      if (!res.ok || payload.ok === false || payload.error) {
+        const msg = payload.error || payload.reason || payload.message || "The simulator could not complete this action.";
+        const err = new Error(msg);
+        err.payload = payload;
+        err.status = res.status;
+        throw err;
+      }
+      return payload;
+    } catch (error) {
+      if (method !== "GET" && !silent) {
+        const msg = error.name === "AbortError"
+          ? "The simulator did not respond. Check that the launcher window is open."
+          : (error.message || "Connection lost. Keep the launcher window open.");
+        showFeedback(msg, "danger");
+      }
+      throw error;
+    } finally {
+      clearTimeout(timeout);
+    }
   }
 
-  function $(id) { return document.getElementById(id); }
-  function clampVal(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
-
+  /* ════════════════════════════════════════════════════════════════════════
+     WORKSPACE NAVIGATION (5 SINGLE-PURPOSE WORKSPACES)
+  ════════════════════════════════════════════════════════════════════════ */
   function activateTab(tabId) {
-    document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === tabId));
-    document.querySelectorAll(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === tabId));
+    releasePilotInput();
+    document.querySelectorAll(".tab-btn").forEach((button) => {
+      const selected = button.dataset.tab === tabId;
+      button.classList.toggle("active", selected);
+      button.setAttribute("aria-selected", String(selected));
+      button.tabIndex = selected ? 0 : -1;
+    });
+    document.querySelectorAll(".tab-panel").forEach((panel) => {
+      panel.classList.toggle("active", panel.id === tabId);
+    });
+    if (tabId === "tab1" && geographicView.map) {
+      requestAnimationFrame(() => geographicView.map.resize());
+    }
+    if (tabId === "tab3" && latestState) {
+      requestAnimationFrame(() => drawMonitorCharts(latestState));
+    }
+    if (tabId === "tab5") {
+      refreshLabStatus();
+    }
   }
 
   function setupTabs() {
     document.querySelectorAll(".tab-btn").forEach((btn) => {
       btn.addEventListener("click", () => activateTab(btn.dataset.tab));
     });
-    // Support opening Attacker Tab directly via /?tab=tab2 or #tab2 for side-by-side play!
+
+    const tabList = document.querySelector(".tabs");
+    tabList.addEventListener("keydown", (event) => {
+      const buttons = [...document.querySelectorAll(".tab-btn")];
+      let index = buttons.indexOf(document.activeElement);
+      if (index < 0 || !["ArrowDown", "ArrowRight", "ArrowUp", "ArrowLeft", "Home", "End"].includes(event.key)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.key === "Home") index = 0;
+      else if (event.key === "End") index = buttons.length - 1;
+      else index = (index + (["ArrowDown", "ArrowRight"].includes(event.key) ? 1 : -1) + buttons.length) % buttons.length;
+      activateTab(buttons[index].dataset.tab);
+      buttons[index].focus();
+    });
+
     const params = new URLSearchParams(window.location.search);
     const qTab = params.get("tab") || window.location.hash.replace("#", "");
-    if (qTab === "tab2" || qTab === "tab3") {
+    if (["tab1", "tab2", "tab3", "tab4", "tab5"].includes(qTab)) {
       activateTab(qTab);
     }
-    $("btn-pop-attacker").addEventListener("click", () => {
-      window.open("/?tab=tab2", "CCY4301_Attacker_Console", "width=1020,height=840");
+
+    const popAttackLab = () => {
+      window.open("/?tab=tab2", "AERIS_Attack_Lab", "width=1140,height=820");
+    };
+    $("btn-pop-attacker").addEventListener("click", popAttackLab);
+    $("btn-pop-attacker-lab").addEventListener("click", popAttackLab);
+    $("btn-go-studio").addEventListener("click", () => activateTab("tab1"));
+  }
+
+  /* ════════════════════════════════════════════════════════════════════════
+     OVERLAYS & VIEWPORT HELPERS
+  ════════════════════════════════════════════════════════════════════════ */
+  function syncOverlays() {
+    if (viewport) {
+      if (typeof viewport.setOverlays === "function") {
+        viewport.setOverlays({
+          trails: overlays.trails,
+          geofence: overlays.geofence,
+          ghost: overlays.ghost,
+        });
+      } else {
+        viewport.showDiagnostics = overlays.trails;
+        viewport.showGeofence = overlays.geofence;
+        viewport.showGhost = overlays.ghost;
+      }
+    }
+    if (typeof geographicView.setOverlays === "function") {
+      geographicView.setOverlays({
+        trails: overlays.trails,
+        route: overlays.trails,
+        geofence: overlays.geofence,
+        reported: overlays.ghost,
+      });
+    }
+    $("btn-toggle-trails").textContent = `Flight trails & route: ${overlays.trails ? "on" : "off"}`;
+    $("btn-toggle-trails").classList.toggle("primary", overlays.trails);
+    $("btn-toggle-geo").textContent = `Geofence boundaries: ${overlays.geofence ? "on" : "off"}`;
+    $("btn-toggle-geo").classList.toggle("primary", overlays.geofence);
+    $("btn-toggle-ghost").textContent = `Reported ghost position: ${overlays.ghost ? "on" : "off"}`;
+    $("btn-toggle-ghost").classList.toggle("primary", overlays.ghost);
+  }
+
+  function updateCrosshairVisibility() {
+    const show = Boolean(viewport && (viewport.cameraMode === "fpv" || viewport.mouseSteerEnabled));
+    $("hud-crosshair").hidden = !show;
+  }
+
+  function highlightCamButton(mode) {
+    document.querySelectorAll(".cam-btn").forEach((b) => {
+      b.classList.toggle("primary", b.dataset.cam === mode);
+    });
+    $("hud-cam").textContent = String(mode || "chase").toUpperCase();
+    updateCrosshairVisibility();
+  }
+
+  /* ════════════════════════════════════════════════════════════════════════
+     START-LOCATION PICKER & LAUNCH DOCK
+  ════════════════════════════════════════════════════════════════════════ */
+  function setCoordMode(mode) {
+    coordInputMode = mode;
+    const isEnu = mode === "enu";
+    $("coord-mode-enu").classList.toggle("active", isEnu);
+    $("coord-mode-enu").setAttribute("aria-pressed", String(isEnu));
+    $("coord-mode-geo").classList.toggle("active", !isEnu);
+    $("coord-mode-geo").setAttribute("aria-pressed", String(!isEnu));
+    $("coord-fields-enu").hidden = !isEnu;
+    $("coord-fields-geo").hidden = isEnu;
+  }
+
+  function fillStartInputs(x, y, z) {
+    const geo = toGeographic(x, y);
+    $("start-x").value = Number(x).toFixed(1);
+    $("start-y").value = Number(y).toFixed(1);
+    $("start-lat").value = geo.lat.toFixed(5);
+    $("start-lon").value = geo.lon.toFixed(5);
+    if (Number.isFinite(z)) {
+      $("start-z").value = String(Math.round(clampVal(z, 2, 60)));
+    }
+  }
+
+  function setValidationMessage(stateName, text) {
+    const box = $("start-validation");
+    box.dataset.state = stateName;
+    box.textContent = text;
+  }
+
+  async function submitStartLocation(payload) {
+    try {
+      setValidationMessage("idle", "Validating launch clearance against Port Said buildings…");
+      const nextState = await api("/api/control", "POST", { action: "set_start_location", ...payload }, { silent: true });
+      startSelectionError = false;
+      const loc = nextState.start_location;
+      if (loc) {
+        fillStartInputs(loc.x, loc.y, loc.z);
+        if (typeof geographicView.setStartMarker === "function") {
+          geographicView.setStartMarker(loc);
+        }
+        if (typeof geographicView.focusLocation === "function") {
+          geographicView.focusLocation(loc.x, loc.y, 16.8);
+        }
+        if (viewport && typeof viewport.setStartPreview === "function") {
+          viewport.setStartPreview(loc);
+        }
+        const outerHalf = (nextState.config?.site?.outer_half_size || 150) - 15;
+        const outsideEnvelope = loc.within_engagement_envelope !== undefined
+          ? !loc.within_engagement_envelope
+          : (Math.abs(loc.x) > outerHalf || Math.abs(loc.y) > outerHalf);
+        if (outsideEnvelope) {
+          setValidationMessage(
+            "warn",
+            `Clear launch point · Ready (${loc.x.toFixed(0)} m E, ${loc.y.toFixed(0)} m N, ${loc.z.toFixed(0)} m alt). Note: outside ±${Math.round(outerHalf)} m engagement envelope.`
+          );
+        } else {
+          setValidationMessage(
+            "valid",
+            `Clear launch point · Ready (${loc.x.toFixed(0)} m E, ${loc.y.toFixed(0)} m N, ${loc.z.toFixed(0)} m alt · ${loc.lat.toFixed(5)}° N, ${loc.lon.toFixed(5)}° E)`
+          );
+        }
+      }
+      renderState(nextState);
+    } catch (error) {
+      startSelectionError = true;
+      if (typeof geographicView.setStartMarker === "function") {
+        geographicView.setStartMarker(null);
+      }
+      setValidationMessage("error", error.message || "Invalid launch location.");
+      $("btn-start-manual").disabled = true;
+      $("launch-state-tag").textContent = "PICK START";
+    }
+  }
+
+  function validateStartInputsFromForm() {
+    const z = numOr($("start-z"), 20);
+    if (coordInputMode === "geo") {
+      const lat = Number($("start-lat").value);
+      const lon = Number($("start-lon").value);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon) || $("start-lat").value.trim() === "" || $("start-lon").value.trim() === "") {
+        startSelectionError = true;
+        if (typeof geographicView.setStartMarker === "function") geographicView.setStartMarker(null);
+        setValidationMessage("error", "Enter valid latitude and longitude values, or click the 3D map.");
+        $("btn-start-manual").disabled = true;
+        return;
+      }
+      submitStartLocation({ lat, lon, z });
+    } else {
+      const x = Number($("start-x").value);
+      const y = Number($("start-y").value);
+      if (!Number.isFinite(x) || !Number.isFinite(y) || $("start-x").value.trim() === "" || $("start-y").value.trim() === "") {
+        startSelectionError = true;
+        if (typeof geographicView.setStartMarker === "function") geographicView.setStartMarker(null);
+        setValidationMessage("error", "Enter valid East (X) and North (Y) coordinates in metres, or click the 3D map.");
+        $("btn-start-manual").disabled = true;
+        return;
+      }
+      submitStartLocation({ x, y, z });
+    }
+  }
+
+  function syncMapPickMode(shouldPick) {
+    if (mapPickActive === shouldPick) return;
+    mapPickActive = shouldPick;
+    $("map-pick-hint").hidden = !shouldPick;
+    if (typeof geographicView.setStartPickMode === "function") {
+      geographicView.setStartPickMode(shouldPick, (picked) => {
+        if (!picked) return;
+        const z = numOr($("start-z"), 20);
+        fillStartInputs(picked.x, picked.y, z);
+        submitStartLocation({ x: Number(picked.x.toFixed(2)), y: Number(picked.y.toFixed(2)), z });
+      });
+    }
+  }
+
+  function setupLaunchDock() {
+    $("coord-mode-enu").addEventListener("click", () => setCoordMode("enu"));
+    $("coord-mode-geo").addEventListener("click", () => setCoordMode("geo"));
+    $("btn-apply-start").addEventListener("click", validateStartInputsFromForm);
+
+    ["start-x", "start-y", "start-lat", "start-lon", "start-z"].forEach((id) => {
+      $(id).addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          validateStartInputsFromForm();
+        }
+      });
+    });
+
+    document.querySelectorAll("[data-spot]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const [x, y, z] = btn.dataset.spot.split(",").map(Number);
+        fillStartInputs(x, y, z);
+        // Only populates and validates/previews — NEVER auto-starts flight!
+        submitStartLocation({ x, y, z });
+      });
+    });
+
+    $("btn-start-manual").addEventListener("click", async () => {
+      try {
+        launchDockForceOpen = false;
+        startSelectionError = false;
+        const nextState = await api("/api/control", "POST", { action: "start_session", mode: "PILOT" });
+        if (viewport && typeof viewport.setStartPreview === "function") {
+          viewport.setStartPreview(null);
+        }
+        $("t1-mode").value = "PILOT";
+        renderState(nextState);
+        showFeedback("Manual flight started. Click the 3D scene and use W/A/S/D, Space/Shift, or a gamepad.", "ok");
+      } catch (_) { /* displayed by api() */ }
+    });
+
+    $("btn-guided-flight").addEventListener("click", async () => {
+      try {
+        launchDockForceOpen = false;
+        startSelectionError = false;
+        const nextState = await api("/api/control", "POST", { action: "start_session", mode: "SCRIPTED" });
+        if (viewport && typeof viewport.setStartPreview === "function") {
+          viewport.setStartPreview(null);
+        }
+        $("t1-mode").value = "SCRIPTED";
+        renderState(nextState);
+        showFeedback("Guided baseline route started along the CCY4301 course path.", "ok");
+      } catch (_) { /* displayed by api() */ }
+    });
+
+    $("btn-change-start").addEventListener("click", async () => {
+      try {
+        releasePilotInput();
+        launchDockForceOpen = true;
+        startSelectionError = false;
+        const nextState = await api("/api/control", "POST", { action: "clear_start" });
+        if (typeof geographicView.setStartMarker === "function") geographicView.setStartMarker(null);
+        if (viewport && typeof viewport.setStartPreview === "function") viewport.setStartPreview(null);
+        setValidationMessage("idle", "Session paused. Click the 3D map or enter coordinates for a new launch point.");
+        renderState(nextState);
+      } catch (_) { /* displayed by api() */ }
     });
   }
 
-  function getTopoProjection(w, h, outerHalf) {
-    const span = outerHalf * 1.18;
-    const ppm = Math.min(w, h) / (2 * span); // uniform pixels per meter (squares stay square!)
-    const cx = w * 0.5, cy = h * 0.5;
+  /* ════════════════════════════════════════════════════════════════════════
+     ATTACK LAB (3 SELF-CONTAINED CARDS · STRICT ARM -> APPLY -> STOP)
+  ════════════════════════════════════════════════════════════════════════ */
+  function buildAttackPayload(type) {
+    if (type === "gnss_spoofing") {
+      return {
+        attack_type: "gnss_spoofing",
+        auto_decision: false,
+        duration_s: numOr($("gps-dur"), 45),
+        spoof_bias_x: numOr($("gps-bx"), 36),
+        spoof_bias_y: numOr($("gps-by"), -27),
+        spoof_bias_z: numOr($("gps-bz"), 0),
+        spoof_mode: $("gps-mode").value,
+        spoof_ramp_s: numOr($("gps-ramp"), 3.0),
+        auto_safety_abort: $("gps-autoabort").checked,
+      };
+    }
+    if (type === "comms_dos") {
+      const blackout = $("dos-blackout").checked;
+      return {
+        attack_type: "comms_dos",
+        auto_decision: false,
+        duration_s: numOr($("dos-dur"), 45),
+        dos_blackout: blackout,
+        dos_drop_rate: blackout ? 1.0 : clampVal(numOr($("dos-drop"), 90) / 100, 0, 1),
+        dos_latency_s: blackout ? 0.0 : clampVal(numOr($("dos-latency"), 1.2), 0, 10),
+        auto_safety_abort: $("dos-autoabort").checked,
+      };
+    }
     return {
-      span,
-      ppm,
-      sx: (x) => cx + x * ppm,
-      sy: (y) => cy - y * ppm,
-      ix: (px) => (px - cx) / ppm,
-      iy: (py) => (cy - py) / ppm,
+      attack_type: "replay",
+      auto_decision: false,
+      duration_s: numOr($("rep-dur"), 45),
+      replay_window_s: clampVal(numOr($("rep-win"), 10), 1, 30),
+      auto_safety_abort: $("rep-autoabort").checked,
     };
   }
 
-  function ensureTopoMapBackground(w, h, outerHalf) {
-    if (topoBgCanvas && topoBgCanvas.width === w && topoBgCanvas.height === h) {
-      return topoBgCanvas;
-    }
-    topoBgCanvas = document.createElement("canvas");
-    topoBgCanvas.width = w;
-    topoBgCanvas.height = h;
-    const ctx = topoBgCanvas.getContext("2d");
-    const img = ctx.createImageData(w, h);
-    const d = img.data;
-    const th = window.Viewport3D.terrainHeight;
-    const rd = window.Viewport3D.roadDistance;
-    const wl = window.Viewport3D.WATER_LEVEL;
-    const proj = getTopoProjection(w, h, outerHalf);
-
-    for (let py = 0; py < h; py++) {
-      const wy = proj.iy(py);
-      for (let px = 0; px < w; px++) {
-        const wx = proj.ix(px);
-        const z = th(wx, wy);
-        let r, g, b;
-        if (z < wl) {
-          const depth = Math.min(1, (wl - z) / 6.5);
-          r = 22 * (1 - depth) + 12 * depth;
-          g = 78 * (1 - depth) + 42 * depth;
-          b = 112 * (1 - depth) + 74 * depth;
-          if (wl - z < 1.1) { r = 185; g = 205; b = 220; }
-        } else if (Math.max(Math.abs(wx), Math.abs(wy)) < 53) {
-          r = 54; g = 60; b = 70;
-        } else if (rd(wx, wy) < 4.5) {
-          r = 68; g = 70; b = 76;
-        } else if (z > 32) {
-          const s = Math.min(1, (z - 32) / 30);
-          r = 95 + s * 125; g = 102 + s * 125; b = 110 + s * 130;
-        } else {
-          const t = Math.min(1, z / 32);
-          r = 38 + t * 52; g = 62 + t * 34; b = 38 + t * 48;
-        }
-        if (z > 1 && Math.abs((z % 12) - 6) < 0.35) {
-          r *= 0.85; g *= 0.85; b *= 0.85;
-        }
-        const idx = (py * w + px) * 4;
-        d[idx] = r; d[idx + 1] = g; d[idx + 2] = b; d[idx + 3] = 255;
-      }
-    }
-    ctx.putImageData(img, 0, 0);
-    return topoBgCanvas;
+  function invalidateLocalArming() {
+    armedCard = null;
+    armedSnapshotKey = null;
+    blockedCard = null;
   }
 
-  function drawTacticalMap(state) {
-    const c = $("tactical-map");
-    if (!c || !state) return;
-    const ctx = c.getContext("2d");
-    const w = c.width, h = c.height;
-    const site = state.config.site;
-    const half = site.outer_half_size;
-    const { ppm, sx, sy } = getTopoProjection(w, h, half);
+  function sendConfigureForCard(type) {
+    if (latestState?.latest?.attack_active) return;
+    invalidateLocalArming();
+    if (latestState) renderAttackLab(latestState);
+    clearTimeout(configureDebounceTimer);
+    configureDebounceTimer = setTimeout(async () => {
+      if (latestState?.latest?.attack_active) return;
+      try {
+        const res = await api("/api/attack", "POST", { action: "configure", ...buildAttackPayload(type) }, { silent: true });
+        if (res.state) renderState(res.state);
+      } catch (_) {
+        /* Input may be mid-edit; arming will surface validation errors cleanly. */
+      }
+    }, 120);
+  }
 
-    ctx.drawImage(ensureTopoMapBackground(w, h, half), 0, 0);
+  function applyPreset(presetKey) {
+    if (latestState?.latest?.attack_active) return;
+    const preset = PRESETS[presetKey];
+    if (!preset) return;
+    const type = presetKey.split(":")[0];
 
-    ctx.save();
-    ctx.strokeStyle = "rgba(250, 204, 21, 0.40)";
-    ctx.setLineDash([4, 4]);
-    ctx.beginPath();
-    ctx.arc(sx(0), sy(0), site.threat_detection_radius * ppm, 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.strokeStyle = "#38bdf8";
-    ctx.lineWidth = 1.4;
-    ctx.setLineDash([6, 4]);
-    ctx.strokeRect(sx(-half), sy(half), sx(half) - sx(-half), sy(-half) - sy(half));
-    ctx.setLineDash([]);
-
-    const ph = site.protected_half_size;
-    ctx.fillStyle = "rgba(239, 68, 68, 0.16)";
-    ctx.strokeStyle = "#ef4444";
-    ctx.lineWidth = 1.8;
-    ctx.fillRect(sx(-ph), sy(ph), sx(ph) - sx(-ph), sy(-ph) - sy(ph));
-    ctx.strokeRect(sx(-ph), sy(ph), sx(ph) - sx(-ph), sy(-ph) - sy(ph));
-
-    for (const b of site.buildings) {
-      ctx.fillStyle = "rgba(148, 163, 184, 0.72)";
-      ctx.strokeStyle = "#cbd5e1";
-      ctx.lineWidth = 1;
-      const bx = sx(b.x_min), by = sy(b.y_max);
-      const bw = sx(b.x_max) - bx, bh = sy(b.y_min) - by;
-      ctx.fillRect(bx, by, bw, bh);
-      ctx.strokeRect(bx, by, bw, bh);
-    }
-
-    const s0 = site.default_start;
-    const wps = [{ x: s0[0], y: s0[1], z: s0[2] }, ...(state.waypoints || [])];
-    ctx.strokeStyle = "rgba(226, 232, 240, 0.55)";
-    ctx.setLineDash([4, 3]);
-    ctx.beginPath();
-    wps.forEach((p, i) => (i === 0 ? ctx.moveTo(sx(p.x), sy(p.y)) : ctx.lineTo(sx(p.x), sy(p.y))));
-    ctx.stroke();
-    ctx.setLineDash([]);
-    wps.forEach((p, i) => {
-      ctx.fillStyle = i === wps.length - 1 ? "#22c55e" : "#38bdf8";
-      ctx.beginPath();
-      ctx.arc(sx(p.x), sy(p.y), i === wps.length - 1 ? 4.5 : 3, 0, Math.PI * 2);
-      ctx.fill();
+    document.querySelectorAll(`[data-preset^="${type}:"]`).forEach((btn) => {
+      btn.classList.toggle("selected", btn.dataset.preset === presetKey);
     });
 
-    const hist = (state.history && state.history.telemetry) || [];
-    if (hist.length > 1) {
-      ctx.strokeStyle = "#d946ef";
-      ctx.lineWidth = 2.4;
-      ctx.beginPath();
-      hist.forEach((p, i) => (i === 0 ? ctx.moveTo(sx(p.p_reference.x), sy(p.p_reference.y)) : ctx.lineTo(sx(p.p_reference.x), sy(p.p_reference.y))));
-      ctx.stroke();
-
-      ctx.strokeStyle = "#f87171";
-      ctx.lineWidth = 1.5;
-      ctx.setLineDash([3, 3]);
-      ctx.beginPath();
-      hist.forEach((p, i) => (i === 0 ? ctx.moveTo(sx(p.p_reported.x), sy(p.p_reported.y)) : ctx.lineTo(sx(p.p_reported.x), sy(p.p_reported.y))));
-      ctx.stroke();
-      ctx.setLineDash([]);
+    if (type === "gnss_spoofing") {
+      $("gps-bx").value = preset.bx;
+      $("gps-by").value = preset.by;
+      $("gps-bz").value = preset.bz;
+      $("gps-dur").value = preset.dur;
+      $("gps-mode").value = preset.mode;
+      $("gps-ramp").value = preset.ramp;
+    } else if (type === "comms_dos") {
+      $("dos-blackout").checked = preset.blackout;
+      $("dos-drop").value = preset.drop;
+      $("dos-latency").value = preset.latency;
+      $("dos-dur").value = preset.dur;
+      syncDosBlackoutInputs();
+    } else if (type === "replay") {
+      $("rep-win").value = preset.win;
+      $("rep-dur").value = preset.dur;
     }
 
-    if (state.latest) {
-      const pr = state.latest.p_reference;
-      const yawR = (state.latest.attitude.yaw_deg * Math.PI) / 180;
-      ctx.translate(sx(pr.x), sy(pr.y));
-      ctx.rotate(-yawR);
-      ctx.fillStyle = "#ffffff";
-      ctx.strokeStyle = "#c026d3";
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(8, 0);
-      ctx.lineTo(-5, -5);
-      ctx.lineTo(-2.5, 0);
-      ctx.lineTo(-5, 5);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
+    // Presets ONLY configure & invalidate prior arming — NEVER launch!
+    sendConfigureForCard(type);
+  }
+
+  function syncDosBlackoutInputs() {
+    const blackout = $("dos-blackout").checked;
+    const active = Boolean(latestState?.latest?.attack_active);
+    $("dos-drop").disabled = active || blackout;
+    $("dos-latency").disabled = active || blackout;
+  }
+
+  async function armAttackCard(type) {
+    if (attackBusy) return;
+    attackBusy = true;
+    blockedCard = null;
+    if (latestState) renderAttackLab(latestState);
+    const payload = buildAttackPayload(type);
+    try {
+      await api("/api/attack", "POST", { action: "configure", ...payload });
+      const res = await api("/api/attack", "POST", { action: "authorize_arm", ...payload });
+      armedCard = type;
+      armedSnapshotKey = JSON.stringify(payload);
+      blockedCard = null;
+      if (res.state) renderState(res.state);
+      showFeedback(`${ATTACK_NAMES[type]} armed. Click "2. Apply" when ready.`, "ok");
+    } catch (error) {
+      armedCard = null;
+      armedSnapshotKey = null;
+      if (error.payload && error.payload.state) {
+        if (error.payload.state.gate_state === "BLOCKED") blockedCard = type;
+        renderState(error.payload.state);
+      }
+    } finally {
+      attackBusy = false;
+      if (latestState) renderAttackLab(latestState);
     }
-    ctx.restore();
+  }
+
+  function nearlyEqual(a, b) {
+    return Number.isFinite(Number(a)) && Number.isFinite(Number(b)) && Math.abs(Number(a) - Number(b)) < 1e-6;
+  }
+
+  function armedSnapshotMatchesForm(armedSnap, type) {
+    if (!armedSnap || armedSnap.attack_type !== type) return false;
+    const form = buildAttackPayload(type);
+    if (!nearlyEqual(armedSnap.duration_s, form.duration_s)) return false;
+    if (Boolean(armedSnap.auto_safety_abort) !== Boolean(form.auto_safety_abort)) return false;
+    if (type === "gnss_spoofing") {
+      const xyz = armedSnap.spoof_bias_xyz || [0, 0, 0];
+      return (
+        nearlyEqual(xyz[0], form.spoof_bias_x) &&
+        nearlyEqual(xyz[1], form.spoof_bias_y) &&
+        nearlyEqual(xyz[2], form.spoof_bias_z) &&
+        String(armedSnap.spoof_mode) === String(form.spoof_mode) &&
+        nearlyEqual(armedSnap.spoof_ramp_s, form.spoof_ramp_s)
+      );
+    }
+    if (type === "comms_dos") {
+      return (
+        Boolean(armedSnap.dos_blackout) === Boolean(form.dos_blackout) &&
+        nearlyEqual(armedSnap.dos_drop_rate, form.dos_drop_rate) &&
+        nearlyEqual(armedSnap.dos_latency_s, form.dos_latency_s)
+      );
+    }
+    if (type === "replay") {
+      return nearlyEqual(armedSnap.replay_window_s, form.replay_window_s);
+    }
+    return false;
+  }
+
+  async function applyAttackCard(type) {
+    if (attackBusy) return;
+    const payload = buildAttackPayload(type);
+    const matchesServer = Boolean(
+      latestState &&
+      latestState.gate_state === "AUTHORIZED" &&
+      armedSnapshotMatchesForm(latestState.armed_attack, type)
+    );
+    if (!matchesServer) {
+      invalidateLocalArming();
+      showFeedback("Parameters changed since arming. Click '1. Arm' again before applying.", "danger");
+      if (latestState) renderAttackLab(latestState);
+      return;
+    }
+    attackBusy = true;
+    if (latestState) renderAttackLab(latestState);
+    try {
+      const res = await api("/api/attack", "POST", { action: "launch", ...payload });
+      invalidateLocalArming();
+      if (res.state) renderState(res.state);
+      showFeedback(`${ATTACK_NAMES[type]} applied to the live simulated flight.`, "ok");
+    } catch (error) {
+      invalidateLocalArming();
+      if (error.payload && error.payload.state) {
+        if (error.payload.state.gate_state === "BLOCKED") blockedCard = type;
+        renderState(error.payload.state);
+      }
+    } finally {
+      attackBusy = false;
+      if (latestState) renderAttackLab(latestState);
+    }
+  }
+
+  async function stopAttackCard() {
+    if (attackBusy) return;
+    attackBusy = true;
+    if (latestState) renderAttackLab(latestState);
+    try {
+      const res = await api("/api/attack", "POST", { action: "stop" });
+      invalidateLocalArming();
+      if (res.state) renderState(res.state);
+      showFeedback("Effect stopped. Simulated navigation and control links restored.", "ok");
+    } catch (_) {
+      /* shown by api() */
+    } finally {
+      attackBusy = false;
+      if (latestState) renderAttackLab(latestState);
+    }
+  }
+
+  function setupAttackLab() {
+    document.querySelectorAll("[data-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => applyPreset(btn.dataset.preset));
+    });
+
+    const cardInputs = {
+      gnss_spoofing: ["gps-bx", "gps-by", "gps-bz", "gps-dur", "gps-mode", "gps-ramp", "gps-autoabort"],
+      comms_dos: ["dos-blackout", "dos-dur", "dos-drop", "dos-latency", "dos-autoabort"],
+      replay: ["rep-win", "rep-dur", "rep-autoabort"],
+    };
+
+    for (const [type, ids] of Object.entries(cardInputs)) {
+      ids.forEach((id) => {
+        const el = $(id);
+        const handler = () => {
+          document.querySelectorAll(`[data-preset^="${type}:"]`).forEach((b) => b.classList.remove("selected"));
+          if (id === "dos-blackout") syncDosBlackoutInputs();
+          sendConfigureForCard(type);
+        };
+        el.addEventListener("change", handler);
+        if (el.tagName === "INPUT" && el.type === "number") {
+          el.addEventListener("input", () => {
+            document.querySelectorAll(`[data-preset^="${type}:"]`).forEach((b) => b.classList.remove("selected"));
+            sendConfigureForCard(type);
+          });
+        }
+      });
+
+      $(`btn-arm-${type}`).addEventListener("click", () => armAttackCard(type));
+      $(`btn-apply-${type}`).addEventListener("click", () => applyAttackCard(type));
+      $(`btn-stop-${type}`).addEventListener("click", stopAttackCard);
+    }
+    syncDosBlackoutInputs();
+  }
+
+  function renderAttackLab(state) {
+    const l = state.latest;
+    const sessionStarted = state.session_started !== false;
+    const isRunning = Boolean(state.running) && !state.finished;
+    const attackActive = Boolean(l && l.attack_active);
+    const activeType = attackActive ? l.attack_type : null;
+
+    // Reconcile server armed state strictly against state.armed_attack (never trust edited form values)
+    const serverGate = state.gate_state;
+    const serverArmedSnap = serverGate === "AUTHORIZED" ? (state.armed_attack || null) : null;
+    const serverArmedType = serverArmedSnap ? serverArmedSnap.attack_type : null;
+    if (!serverArmedSnap || !CORE_ATTACKS.includes(serverArmedType) || !armedSnapshotMatchesForm(serverArmedSnap, serverArmedType)) {
+      armedCard = null;
+      armedSnapshotKey = null;
+    } else {
+      armedCard = serverArmedType;
+      armedSnapshotKey = JSON.stringify(buildAttackPayload(serverArmedType));
+    }
+
+    // Impact strip
+    const strip = $("impact-strip");
+    strip.dataset.active = String(attackActive);
+    strip.dataset.breach = String(Boolean(l && l.safety_breach));
+    $("btn-go-studio").hidden = sessionStarted;
+
+    if (!sessionStarted) {
+      $("imp-flight").textContent = state.start_location_selected ? "Standby · Ready" : "Standby · Pick start";
+    } else if (state.finished) {
+      $("imp-flight").textContent = `Finished · ${l ? l.time_s.toFixed(1) : "0.0"} s`;
+    } else if (state.running) {
+      $("imp-flight").textContent = `Running · ${l ? l.time_s.toFixed(1) : "0.0"} s`;
+    } else {
+      $("imp-flight").textContent = `Paused · ${l ? l.time_s.toFixed(1) : "0.0"} s`;
+    }
+
+    $("imp-control").textContent = l ? readable(l.flight_mode) : "Manual Pilot";
+    if (attackActive) {
+      $("imp-effect").textContent = `Active · ${ATTACK_NAMES[activeType] || readable(activeType)}`;
+    } else if (serverGate === "AUTHORIZED" && serverArmedType) {
+      $("imp-effect").textContent = `Armed · ${ATTACK_NAMES[serverArmedType] || readable(serverArmedType)}`;
+    } else {
+      $("imp-effect").textContent = "None";
+    }
+
+    $("imp-ek").textContent = l ? `${l.e_k.toFixed(2)} m` : "0.00 m";
+    $("imp-link").textContent = l ? `${Math.round(l.link_health * 100)}%` : "100%";
+    $("imp-age").textContent = l ? `${l.message_age_s.toFixed(2)} s` : "0.00 s";
+    $("imp-safety").textContent = l && l.safety_breach ? "Breach" : "Within limits";
+    $("imp-safety").style.color = l && l.safety_breach ? "var(--danger)" : "var(--ok)";
+
+    // Update each of the 3 self-contained cards
+    for (const type of CORE_ATTACKS) {
+      const card = $(`card-${type}`);
+      const pill = $(`status-${type}`);
+      const armBtn = $(`btn-arm-${type}`);
+      const applyBtn = $(`btn-apply-${type}`);
+      const stopBtn = $(`btn-stop-${type}`);
+
+      const isThisActive = attackActive && activeType === type;
+      const isThisArmed = !attackActive && serverGate === "AUTHORIZED" && armedSnapshotMatchesForm(serverArmedSnap, type);
+      const isThisBlocked = !attackActive && serverGate === "BLOCKED" && blockedCard === type;
+
+      if (isThisActive) {
+        pill.textContent = "Active";
+        pill.dataset.tone = "danger";
+        card.dataset.cardState = "active";
+      } else if (isThisArmed) {
+        pill.textContent = "Armed";
+        pill.dataset.tone = "warn";
+        card.dataset.cardState = "armed";
+      } else if (isThisBlocked) {
+        pill.textContent = "Blocked";
+        pill.dataset.tone = "danger";
+        card.dataset.cardState = "blocked";
+      } else {
+        pill.textContent = "Inactive";
+        pill.dataset.tone = "neutral";
+        card.dataset.cardState = "inactive";
+      }
+
+      // Lock inputs & presets whenever ANY effect is active
+      card.querySelectorAll("input, select, .preset-btn").forEach((el) => {
+        el.disabled = attackActive || attackBusy;
+      });
+      if (type === "comms_dos") syncDosBlackoutInputs();
+
+      // Strict button gating
+      armBtn.disabled = attackBusy || attackActive || state.finished;
+      applyBtn.disabled = attackBusy || attackActive || !isThisArmed || !sessionStarted || !isRunning;
+      stopBtn.disabled = attackBusy || !(isThisActive || isThisArmed);
+    }
+  }
+
+  /* ════════════════════════════════════════════════════════════════════════
+     FLIGHT CONTROLS, GAMEPAD & VISUAL INPUT TELEMETRY
+  ════════════════════════════════════════════════════════════════════════ */
+  function updateKeycapVisuals() {
+    document.querySelectorAll("[data-key]").forEach((cap) => {
+      const k = cap.dataset.key;
+      let pressed = activeKeys.has(k);
+      if (k === "w" && activeKeys.has("arrowup")) pressed = true;
+      if (k === "s" && activeKeys.has("arrowdown")) pressed = true;
+      if (k === "q" && activeKeys.has("arrowleft")) pressed = true;
+      if (k === "e" && activeKeys.has("arrowright")) pressed = true;
+      if (k === " " && activeKeys.has("r")) pressed = true;
+      if (k === "shift" && (activeKeys.has("c") || activeKeys.has("f"))) pressed = true;
+      cap.classList.toggle("pressed", pressed);
+    });
+  }
+
+  function updateStickVisuals(lx, ly, rx, ry) {
+    const maxPx = 18;
+    const setDot = (dotId, barId, vx, vy) => {
+      const dot = $(dotId);
+      const bar = $(barId);
+      const cx = clampVal(vx, -1, 1);
+      const cy = clampVal(vy, -1, 1);
+      dot.style.setProperty("--sx", `${(cx * maxPx).toFixed(1)}px`);
+      dot.style.setProperty("--sy", `${(cy * maxPx).toFixed(1)}px`);
+      bar.style.setProperty("--level", `${Math.min(100, Math.hypot(cx, cy) * 100).toFixed(0)}%`);
+    };
+    setDot("stick-dot-left", "stick-left", lx, ly);
+    setDot("stick-dot-right", "stick-right", rx, ry);
+  }
+
+  function releasePilotInput() {
+    activeKeys.clear();
+    padButtonOverride = null;
+    previousPadButtons = [];
+    updateKeycapVisuals();
+    updateStickVisuals(0, 0, 0, 0);
+    if (pilotInputSentFromWindow) {
+      pilotInputSentFromWindow = false;
+      fetch("/api/control", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "pilot_input", fwd: 0, right: 0, up: 0, yaw_rate: 0 }),
+        keepalive: true,
+      }).catch(() => {});
+    }
+  }
+
+  function tickPilotInputs() {
+    const pads = navigator.getGamepads ? Array.from(navigator.getGamepads() || []).filter(Boolean) : [];
+    const gp = pads.find((p) => p.index === controllerPadIndex) || pads[0];
+    if (gp) controllerPadIndex = gp.index;
+
+    const badge = $("controller-badge");
+    const nameEl = $("controller-name");
+    const statusEl = $("controller-status");
+    const btnCtrl = $("btn-controller");
+    if (gp) {
+      nameEl.textContent = gp.id.replace(/\s*\(.*$/, "").slice(0, 46);
+      badge.textContent = controllerEnabled ? "GAMEPAD FLYING" : "GAMEPAD DETECTED";
+      statusEl.textContent = controllerEnabled
+        ? "Gamepad linked for manual flight. Disconnect or focus loss auto-releases sticks."
+        : "Gamepad detected. Click below to enable controller flying.";
+    } else {
+      nameEl.textContent = "Keyboard active";
+      badge.textContent = "KEYBOARD";
+      statusEl.textContent = "Click the 3D scene to steer with W/A/S/D + Space/Shift, or connect a gamepad.";
+    }
+    btnCtrl.textContent = controllerEnabled ? "Disable controller flying" : "Enable controller flying";
+
+    updateKeycapVisuals();
+
+    if (!latestState || pilotRequestInFlight) return;
+    const sessionStarted = latestState.session_started !== false;
+    const inFlightTab = $("tab1").classList.contains("active") && !document.hidden && inputWindowActive;
+    const isPilot = latestState.pilot_session && $("t1-mode").value === "PILOT";
+    if (!inFlightTab || !sessionStarted || !isPilot || latestState.finished || !latestState.running) {
+      if (pilotInputSentFromWindow) releasePilotInput();
+      else updateStickVisuals(0, 0, 0, 0);
+      return;
+    }
+
+    let fwd = 0;
+    let right = 0;
+    let up = 0;
+    let yawRate = 0;
+
+    if (padButtonOverride) {
+      [fwd, right, up, yawRate] = padButtonOverride;
+    }
+
+    if (viewport && viewport.cameraMode !== "free") {
+      if (activeKeys.has("w") || activeKeys.has("arrowup")) fwd += 8.2;
+      if (activeKeys.has("s") || activeKeys.has("arrowdown")) fwd -= 7.5;
+      if (activeKeys.has("d")) right += 7.2;
+      if (activeKeys.has("a")) right -= 7.2;
+      if (activeKeys.has("q") || activeKeys.has("arrowleft")) yawRate += 72;
+      if (activeKeys.has("e") || activeKeys.has("arrowright")) yawRate -= 72;
+      if (activeKeys.has(" ") || activeKeys.has("r")) up += 3.5;
+      if (activeKeys.has("shift") || activeKeys.has("c") || activeKeys.has("f")) up -= 3.0;
+    }
+
+    if (viewport) yawRate += viewport.consumeMouseYawRate();
+
+    let visLx = -yawRate / 72;
+    let visLy = -up / 3.5;
+    let visRx = right / 7.5;
+    let visRy = -fwd / 8.2;
+
+    if (gp && controllerEnabled) {
+      const dz = Number($("controller-deadzone").value);
+      const dead = (v) => (Math.abs(v) <= dz ? 0 : Math.sign(v) * ((Math.abs(v) - dz) / (1 - dz)));
+      const axis = (i) => dead(Number(gp.axes[i]) || 0);
+      const classic = $("controller-layout").value === "classic";
+      const ax0 = axis(0), ax1 = axis(1), ax2 = axis(2), ax3 = axis(3);
+      if (classic) {
+        right += ax0 * 7.5;
+        fwd -= ax1 * 8.2;
+        yawRate -= ax2 * 72;
+        up -= ax3 * 3.5;
+      } else {
+        yawRate -= ax0 * 72;
+        up -= ax1 * 3.5;
+        right += ax2 * 7.5;
+        fwd -= ax3 * 8.2;
+      }
+      visLx = ax0;
+      visLy = ax1;
+      visRx = ax2;
+      visRy = ax3;
+      const buttons = gp.buttons.map((b) => b.pressed);
+      if (buttons[0] && !previousPadButtons[0]) api("/api/control", "POST", { action: "takeoff" }, { silent: true }).catch(() => {});
+      if (buttons[1] && !previousPadButtons[1]) {
+        api("/api/control", "POST", { action: "hold" }, { silent: true }).catch(() => {});
+        fwd = right = up = yawRate = 0;
+      }
+      previousPadButtons = buttons;
+    } else {
+      previousPadButtons = [];
+    }
+
+    updateStickVisuals(visLx, visLy, visRx, visRy);
+
+    fwd = clampVal(fwd, -8.2, 8.2);
+    right = clampVal(right, -7.5, 7.5);
+    up = clampVal(up, -3.5, 3.5);
+    yawRate = clampVal(yawRate, -80, 80);
+
+    const zero = fwd === 0 && right === 0 && up === 0 && yawRate === 0;
+    if (zero && !pilotInputSentFromWindow) return;
+
+    pilotInputSentFromWindow = !zero;
+    pilotRequestInFlight = true;
+    api("/api/control", "POST", { action: "pilot_input", fwd, right, up, yaw_rate: yawRate }, { silent: true })
+      .catch(() => {})
+      .finally(() => {
+        pilotRequestInFlight = false;
+      });
   }
 
   async function appendWaypoint(wp) {
@@ -211,51 +963,565 @@
     await pollState();
   }
 
-  function numOr(el, fallback) {
-    const v = Number(el.value);
-    return Number.isFinite(v) && el.value.trim() !== "" ? v : fallback;
+  /* ════════════════════════════════════════════════════════════════════════
+     LIVE MONITOR CHARTS (TAB 3)
+  ════════════════════════════════════════════════════════════════════════ */
+  function chartSurface(id) {
+    const c = $(id);
+    const rect = c.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.max(260, rect.width || c.width || 480);
+    const h = Math.max(120, rect.height || c.height || 155);
+    const bw = Math.round(w * dpr);
+    const bh = Math.round(h * dpr);
+    if (c.width !== bw || c.height !== bh) {
+      c.width = bw;
+      c.height = bh;
+    }
+    const ctx = c.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, w, h };
   }
 
-  function collectAttackFormPayload(action) {
-    return {
-      action,
-      attack_type: $("t2-scenario").value,
-      unauth_command: $("t2-unauth-cmd").value,
-      duration_s: numOr($("t2-dur"), 45.0),
-      spoof_bias_x: numOr($("t2-bx"), 45.0),
-      spoof_bias_y: numOr($("t2-by"), -35.0),
-      dos_drop_rate: numOr($("t2-drop"), 0.9),
-      dos_blackout: $("t2-dos-blackout").checked,
-      replay_window_s: numOr($("t2-repwin"), 10.0),
-      target_requires_auth: $("t2-reqauth").checked,
-      auto_safety_abort: $("t2-autoabort").checked,
-    };
+  function drawLineChart(canvasId, seriesList, yMax, thresholdVal, title) {
+    const { ctx, w, h } = chartSurface(canvasId);
+    ctx.fillStyle = "#f7faf9";
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.fillStyle = "#344c4f";
+    ctx.font = "600 11px Inter, Segoe UI, sans-serif";
+    ctx.fillText(title, 10, 16);
+
+    const padTop = 26;
+    const padBot = 12;
+    const plotH = Math.max(40, h - padTop - padBot);
+
+    for (let i = 0; i <= 2; i++) {
+      const val = (yMax * i) / 2;
+      const y = h - padBot - (val / yMax) * plotH;
+      ctx.strokeStyle = "#dfe8e5";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(10, y);
+      ctx.lineTo(w - 10, y);
+      ctx.stroke();
+      ctx.fillStyle = "#698083";
+      ctx.font = "10px ui-monospace, Consolas, monospace";
+      ctx.fillText(val.toFixed(val < 10 ? 1 : 0), w - 34, y - 3);
+    }
+
+    if (thresholdVal !== null) {
+      const ty = h - padBot - (Math.min(thresholdVal, yMax) / yMax) * plotH;
+      ctx.strokeStyle = "#b45309";
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.moveTo(10, ty);
+      ctx.lineTo(w - 10, ty);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    for (const ser of seriesList) {
+      if (ser.values.length < 2) continue;
+      ctx.strokeStyle = ser.color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ser.values.forEach((v, idx) => {
+        const x = 10 + (idx / Math.max(1, ser.values.length - 1)) * (w - 20);
+        const y = h - padBot - (Math.min(Math.max(0, v), yMax) / yMax) * plotH;
+        if (idx === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+    }
   }
 
-  function highlightCamButton(mode) {
-    document.querySelectorAll(".cam-btn").forEach((x) => {
-      x.classList.toggle("primary", x.dataset.cam === mode);
+  function drawRoute2D(state) {
+    const { ctx, w, h } = chartSurface("chart-route2d");
+    ctx.fillStyle = "#f7faf9";
+    ctx.fillRect(0, 0, w, h);
+
+    const half = state.config.site.outer_half_size;
+    const size = Math.min(w - 28, h - 38);
+    const ox = (w - size) / 2;
+    const oy = 26 + (h - 34 - size) / 2;
+    const sx = (x) => ox + ((x + half) / (2 * half)) * size;
+    const sy = (y) => oy + ((half - y) / (2 * half)) * size;
+
+    ctx.strokeStyle = "#2d5f8b";
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(ox, oy, size, size);
+
+    const ph = state.config.site.protected_half_size;
+    ctx.fillStyle = "rgba(190, 18, 60, 0.10)";
+    ctx.strokeStyle = "#be123c";
+    ctx.lineWidth = 1.4;
+    ctx.fillRect(sx(-ph), sy(ph), sx(ph) - sx(-ph), sy(-ph) - sy(ph));
+    ctx.strokeRect(sx(-ph), sy(ph), sx(ph) - sx(-ph), sy(-ph) - sy(ph));
+
+    const hist = (state.history && state.history.telemetry) || [];
+    if (hist.length > 1) {
+      ctx.strokeStyle = "#0f766e";
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      hist.forEach((p, i) => (i === 0 ? ctx.moveTo(sx(p.p_reference.x), sy(p.p_reference.y)) : ctx.lineTo(sx(p.p_reference.x), sy(p.p_reference.y))));
+      ctx.stroke();
+
+      ctx.strokeStyle = "#be123c";
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      hist.forEach((p, i) => (i === 0 ? ctx.moveTo(sx(p.p_reported.x), sy(p.p_reported.y)) : ctx.lineTo(sx(p.p_reported.x), sy(p.p_reported.y))));
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    ctx.fillStyle = "#344c4f";
+    ctx.font = "600 11px Inter, Segoe UI, sans-serif";
+    ctx.fillText("Actual vs. Reported Route 2D  ·  Teal: actual  ·  Dashed crimson: reported", 10, 16);
+  }
+
+  function drawMonitorCharts(state) {
+    if (!$("tab3").classList.contains("active")) return;
+    const hist = (state.history && state.history.telemetry) || [];
+    drawRoute2D(state);
+    drawLineChart(
+      "chart-ek",
+      [{ color: "#be123c", values: hist.map((p) => p.e_k) }],
+      Math.max(8, ...hist.map((p) => p.e_k * 1.15)),
+      4.5,
+      "Position Error e(k) (m)  ·  Dashed anomaly threshold 4.5 m"
+    );
+    drawLineChart(
+      "chart-link",
+      [
+        { color: "#0f766e", values: hist.map((p) => p.link_health * 100) },
+        { color: "#b45309", values: hist.map((p) => p.packet_loss_rate * 100) },
+      ],
+      100,
+      null,
+      "Link Health (teal) & Packet Loss (amber) (%)"
+    );
+  }
+
+  /* ════════════════════════════════════════════════════════════════════════
+     HUD & MAIN STATE RENDERING
+  ════════════════════════════════════════════════════════════════════════ */
+  function updateHud(state, l) {
+    const sessionStarted = state.session_started !== false;
+    const startSelected = state.start_location_selected !== false;
+
+    // Top-left authority pill
+    let authorityLabel = "STANDBY · PICK START";
+    let badgeText = "Standby";
+    let badgeTone = "neutral";
+
+    if (!sessionStarted) {
+      authorityLabel = startSelected ? "STANDBY · READY" : "STANDBY · PICK START";
+      badgeText = startSelected ? "Ready to Launch" : "Pick Launch Point";
+      badgeTone = startSelected ? "ok" : "neutral";
+    } else if (l && (l.flight_mode === "CONTINGENCY_HOVER" || l.flight_mode === "CONTINGENCY_RTH")) {
+      authorityLabel = `FAILSAFE · ${l.flight_mode === "CONTINGENCY_RTH" ? "RTH" : "HOVER"}`;
+      badgeText = readable(l.flight_mode);
+      badgeTone = "danger";
+    } else if (state.pilot_session) {
+      authorityLabel = controllerEnabled && controllerPadIndex !== null ? "MANUAL PILOT · GAMEPAD" : "MANUAL PILOT · KEYBOARD";
+      badgeText = "Manual Pilot";
+      badgeTone = "ok";
+    } else if (l && l.flight_mode === "WAYPOINT") {
+      authorityLabel = "CUSTOM WAYPOINTS";
+      badgeText = "Custom Waypoints";
+      badgeTone = "info";
+    } else {
+      authorityLabel = "GUIDED ROUTE";
+      badgeText = "Guided Route";
+      badgeTone = "info";
+    }
+
+    $("hud-authority").textContent = authorityLabel;
+    $("authority-badge").textContent = badgeText;
+    $("authority-badge").dataset.tone = badgeTone;
+
+    // Active-effect / failsafe banner ONLY when an effect or failsafe is active
+    const banner = $("hud-attack-banner");
+    if (l && l.attack_active) {
+      banner.hidden = false;
+      banner.dataset.tone = "danger";
+      if (l.attack_type === "gnss_spoofing") {
+        banner.textContent = `GPS Spoofing active · Reported location offset by ${l.e_k.toFixed(1)} m`;
+      } else if (l.attack_type === "comms_dos") {
+        banner.textContent = `Communication Loss active · Link ${Math.round(l.link_health * 100)}% · ${readable(l.flight_mode)}`;
+      } else if (l.attack_type === "replay") {
+        banner.textContent = `Replay Attack active · Controller receiving commands ${l.message_age_s.toFixed(1)} s old`;
+      } else {
+        banner.textContent = `${readable(l.attack_type)} active`;
+      }
+    } else if (l && (l.flight_mode === "CONTINGENCY_RTH" || l.flight_mode === "CONTINGENCY_HOVER")) {
+      banner.hidden = false;
+      banner.dataset.tone = "warn";
+      banner.textContent = `Failsafe active · ${readable(l.flight_mode)}`;
+    } else {
+      banner.hidden = true;
+    }
+
+    updateCrosshairVisibility();
+
+    // Mission progress box: NEVER shown during free manual flight unless approaching target zone!
+    const missionBox = $("hud-mission-box");
+    if (!l || !sessionStarted) {
+      missionBox.hidden = true;
+    } else {
+      const tgt = state.config.site.target_waypoint;
+      const dTarget = Math.hypot(l.p_reference.x - tgt[0], l.p_reference.y - tgt[1], l.p_reference.z - tgt[2]);
+      const showMission = !state.pilot_session || dTarget < 35 || l.mission_progress > 0;
+      missionBox.hidden = !showMission;
+      if (showMission) {
+        const pct = Math.min(100, Math.round(l.mission_progress * 100));
+        $("hud-mission-fill").style.width = `${pct}%`;
+        $("hud-mission-label").textContent = pct >= 100
+          ? "Target hover completed (5 s hold achieved)"
+          : `Target zone ${dTarget.toFixed(1)} m away · Hover hold ${pct}%`;
+      }
+    }
+  }
+
+  function renderLaunchDockState(state) {
+    const sessionStarted = state.session_started !== false;
+    const startSelected = state.start_location_selected !== false;
+    const showDock = !sessionStarted || launchDockForceOpen;
+
+    $("launch-dock").hidden = !showDock;
+    $("btn-change-start").hidden = !sessionStarted;
+    $("btn-start-manual").disabled = !startSelected || startSelectionError;
+
+    const tag = $("launch-state-tag");
+    if (sessionStarted) {
+      tag.textContent = state.running ? "LIVE FLIGHT" : "PAUSED";
+    } else if (startSelected && !startSelectionError) {
+      tag.textContent = "READY";
+    } else {
+      tag.textContent = "PICK START";
+    }
+
+    syncMapPickMode(showDock);
+
+    // Populate empty coordinate inputs once when backend already has a valid start location;
+    // avoid unconditional per-poll setStartMarker/setStartPreview calls that fight 3D orbit/zoom.
+    if (!sessionStarted && startSelected && !startSelectionError && state.start_location) {
+      if ($("start-x").value === "" && $("start-y").value === "") {
+        fillStartInputs(state.start_location.x, state.start_location.y, state.start_location.z);
+      }
+    }
+  }
+
+  function renderState(state) {
+    if (!state) return;
+    latestState = state;
+    const l = state.latest;
+    const sessionStarted = state.session_started !== false;
+
+    // Header & status pills
+    if (!sessionStarted) {
+      $("hdr-sim-state").textContent = state.start_location_selected ? "Ready" : "Standby";
+    } else if (state.finished) {
+      $("hdr-sim-state").textContent = "Finished";
+    } else {
+      $("hdr-sim-state").textContent = state.running ? "Running" : "Paused";
+    }
+
+    $("hdr-scenario").textContent = l && l.attack_active ? readable(l.attack_type) : readable(state.scenario_label);
+    if (viewport) $("hud-cam").textContent = viewport.cameraMode.toUpperCase();
+
+    renderLaunchDockState(state);
+    updateHud(state, l);
+    renderAttackLab(state);
+
+    if (l) {
+      const refGeo = l.p_reference_geo || toGeographic(l.p_reference.x, l.p_reference.y);
+      const repGeo = l.p_reported_geo || toGeographic(l.p_reported.x, l.p_reported.y);
+
+      $("hdr-time").textContent = `${l.time_s.toFixed(1)} s`;
+      $("hdr-sec-status").textContent = readable(l.security_status);
+      $("hdr-sec-pill").className = `pill status-${l.security_status}`;
+
+      // Flight at a Glance (4 clean primary measurements)
+      const awaitingStart = !sessionStarted && !state.start_location_selected;
+      $("flight-altitude").textContent = awaitingStart ? "—" : `${l.p_reference.z.toFixed(1)} m`;
+      $("flight-speed").textContent = awaitingStart ? "—" : `${l.speed.toFixed(1)} m/s`;
+      $("flight-error").textContent = awaitingStart ? "—" : `${l.e_k.toFixed(2)} m`;
+
+      const safetyEl = $("flight-safety");
+      if (!sessionStarted) {
+        safetyEl.textContent = "Standby · Safe";
+        safetyEl.style.color = "var(--ink)";
+      } else if (l.safety_breach) {
+        safetyEl.textContent = "Safety Breach";
+        safetyEl.style.color = "var(--danger)";
+      } else {
+        safetyEl.textContent = `${state.pilot_session ? "Manual" : "Guided"} · Safe`;
+        safetyEl.style.color = "var(--ok)";
+      }
+
+      // Expandable Scientific Telemetry
+      const avgRpm = l.motor_rpms
+        ? Math.round((l.motor_rpms[0] + l.motor_rpms[1] + l.motor_rpms[2] + l.motor_rpms[3]) / 4)
+        : 5200;
+      $("tel-ref").textContent = `${l.p_reference.x.toFixed(1)}, ${l.p_reference.y.toFixed(1)}, ${l.p_reference.z.toFixed(1)} m`;
+      $("tel-rep").textContent = `${l.p_reported.x.toFixed(1)}, ${l.p_reported.y.toFixed(1)}, ${l.p_reported.z.toFixed(1)} m`;
+      $("tel-ref-geo").textContent = `${refGeo.lat.toFixed(5)}° N, ${refGeo.lon.toFixed(5)}° E`;
+      $("tel-rep-geo").textContent = `${repGeo.lat.toFixed(5)}° N, ${repGeo.lon.toFixed(5)}° E`;
+      $("tel-ek").textContent = `${l.e_k.toFixed(2)} m`;
+      $("tel-dev").textContent = `${l.path_deviation.toFixed(2)} m`;
+      $("tel-att").textContent = `${l.attitude.roll_deg.toFixed(1)}° / ${l.attitude.pitch_deg.toFixed(1)}° / ${l.attitude.yaw_deg.toFixed(0)}°`;
+      $("tel-navlink").textContent = `${l.nav_status} / ${l.link_status}`;
+      $("tel-msg-age").textContent = `${l.message_age_s.toFixed(2)} s`;
+      $("tel-prog").textContent = `${(l.mission_progress * 100).toFixed(0)}% · ${avgRpm} RPM`;
+
+      // Live Monitor (Tab 3) readouts
+      $("d2-gate").textContent = state.gate_state;
+      $("d2-active").textContent = l.attack_active ? `ACTIVE (${readable(l.attack_type)})` : "Inactive";
+      $("d2-active").style.color = l.attack_active ? "var(--danger)" : "var(--muted)";
+      $("d2-sec").textContent = readable(l.security_status);
+      $("d2-nav").textContent = `${l.nav_status} (${l.e_k.toFixed(1)} m)`;
+      $("d2-link").textContent = `${(l.link_health * 100).toFixed(0)}% / ${(l.packet_loss_rate * 100).toFixed(0)}%`;
+      $("d2-age").textContent = `${l.message_age_s.toFixed(2)} s`;
+
+      $("d2-prot").textContent = l.protected_zone_intrusion ? "INTRUSION" : "CLEAR";
+      $("d2-prot").dataset.tone = l.protected_zone_intrusion ? "warn" : "ok";
+      $("d2-safe").textContent = l.safety_breach ? "BREACH" : "NOMINAL";
+      $("d2-safe").dataset.tone = l.safety_breach ? "danger" : "ok";
+      $("d2-safe-reasons").textContent = l.safety_reasons.length
+        ? `Safety breaches: ${l.safety_reasons.join(", ")}`
+        : "";
+    }
+
+    // 6-step timeline
+    const tl = state.timeline || {};
+    const tlMap = [
+      ["tl-1", tl.threat_identified_s],
+      ["tl-2", tl.auth_checked_s],
+      ["tl-3", tl.attack_start_s],
+      ["tl-4", tl.effect_observed_s],
+      ["tl-5", tl.decision_s],
+      ["tl-6", tl.outcome_s !== null && tl.outcome_s !== undefined ? `${tl.outcome_s}s (${state.outcome || ""})` : null],
+    ];
+    tlMap.forEach(([id, val], idx) => {
+      const el = $(id);
+      const done = val !== null && val !== undefined;
+      el.classList.toggle("done", done);
+      el.querySelector(".t").textContent = done ? (idx === 5 ? val : `${val} s`) : "—";
     });
-    $("hud-cam").textContent = mode.toUpperCase();
+
+    // Mode select sync
+    if (state.pilot_session && $("t1-mode").value !== "PILOT") {
+      $("t1-mode").value = "PILOT";
+    } else if (!state.pilot_session && $("t1-mode").value === "PILOT") {
+      $("t1-mode").value = l && l.flight_mode === "WAYPOINT" ? "WAYPOINT" : "SCRIPTED";
+    }
+
+    // Alerts list (Tab 3)
+    const alerts = (state.history && state.history.alerts) || [];
+    const alertsKey = alerts.length ? `${alerts.length}:${alerts[alerts.length - 1].time_s}:${alerts[alerts.length - 1].code}` : "0";
+    if (alertsKey !== lastAlertsKey) {
+      lastAlertsKey = alertsKey;
+      $("alerts-list").innerHTML = alerts.slice().reverse().map((a) =>
+        `<div class="item-box ${a.severity}"><strong>[${a.time_s}s] ${a.code}</strong> — ${a.message}<span class="item-sub">${a.evidence}</span></div>`
+      ).join("") || `<div class="empty-state">No inconsistencies observed.</div>`;
+    }
+
+    // Events list (Tab 3)
+    const events = (state.history && state.history.events) || [];
+    const eventsKey = events.length ? `${events.length}:${events[events.length - 1].time_s}:${events[events.length - 1].event_type}` : "0";
+    if (eventsKey !== lastEventsKey) {
+      lastEventsKey = eventsKey;
+      $("events-list").innerHTML = events.slice().reverse().map((e) =>
+        `<div class="item-box"><strong>[${e.time_s}s] ${e.event_type}</strong> <span class="mono">(${e.phase})</span><span class="item-sub">${e.detail}</span></div>`
+      ).join("") || `<div class="empty-state">Waiting for flight events.</div>`;
+    }
+
+    drawMonitorCharts(state);
+
+    // Run history (Tab 4)
+    const rh = state.run_history || [];
+    const rhKey = rh.length ? `${rh.length}:${rh[0].scenario_label}:${rh[0].seed}:${rh[0].duration_s}` : "0";
+    if (rhKey !== lastHistoryKey) {
+      lastHistoryKey = rhKey;
+      $("run-history-list").innerHTML = rh.map((r) =>
+        `<div class="item-box"><strong>${readable(r.scenario_label)}</strong> (seed ${r.seed}) → Outcome: <strong>${r.outcome}</strong> · Safe: ${!r.safety_breach ? "Yes" : "No"} · Max e(k) ${r.max_ek_m} m · Max Dev ${r.max_path_deviation_m} m</div>`
+      ).join("") || `<div class="empty-state">Complete a run or click Run evaluation to populate history.</div>`;
+    }
+
+    // Evaluation summary (Tab 4)
+    if (state.last_eval_summary) {
+      const evKey = JSON.stringify(state.last_eval_summary.confusion_matrix || {}) + ":" + state.last_eval_summary.total_trials;
+      if (evKey !== lastEvalKey) {
+        lastEvalKey = evKey;
+        renderEvaluation(state.last_eval_summary, !loadedInitialEvalCharts);
+        loadedInitialEvalCharts = true;
+      }
+    }
+
+    if (viewport) viewport.render(state);
+    geographicView.update(state);
   }
 
+  /* ════════════════════════════════════════════════════════════════════════
+     RESULTS (TAB 4 — ALL 4 DISTINCT MEASURES + CONFUSION MATRIX + SVGS)
+  ════════════════════════════════════════════════════════════════════════ */
+  function renderFriendlyResults(summary) {
+    const scenarios = summary.scenarios || {};
+    const baseline = scenarios.baseline;
+    const coreEffects = ["gnss_spoofing", "comms_dos", "replay"].filter((k) => scenarios[k]);
+
+    $("friendly-trials").textContent = summary.total_trials ?? "—";
+    $("friendly-baseline").textContent = baseline ? `${(baseline.mission_completion_rate * 100).toFixed(0)}%` : "—";
+
+    const best = coreEffects.slice().sort((a, b) => scenarios[b].safe_disruption_rate - scenarios[a].safe_disruption_rate)[0];
+    $("friendly-best").textContent = best
+      ? `${ATTACK_NAMES[best]} (${(scenarios[best].safe_disruption_rate * 100).toFixed(0)}%)`
+      : "—";
+
+    if (coreEffects.length) {
+      const totalCoreTrials = coreEffects.reduce((acc, k) => acc + (scenarios[k].trials || 0), 0);
+      const totalBreaches = coreEffects.reduce((acc, k) => acc + Math.round((scenarios[k].safety_breach_rate || 0) * (scenarios[k].trials || 0)), 0);
+      $("friendly-breaches").textContent = `${totalBreaches} / ${totalCoreTrials}`;
+    } else {
+      $("friendly-breaches").textContent = "—";
+    }
+
+    const keys = ["baseline", ...coreEffects].filter((k) => scenarios[k]);
+    if (!keys.length) return;
+
+    const pct = (v) => Math.round((v || 0) * 100);
+    const bar = (label, value, color) =>
+      `<div><span>${label}</span><i><b style="--value:${pct(value)}%;--bar:${color}"></b></i><em>${pct(value)}%</em></div>`;
+
+    $("friendly-comparison").innerHTML = keys.map((key, idx) => {
+      const r = scenarios[key];
+      const totalDisrupted = r.total_disruption_rate !== undefined
+        ? r.total_disruption_rate
+        : Math.max(0, 1 - (r.mission_completion_rate || 0));
+      const headlineVal = idx === 0 ? pct(r.mission_completion_rate) : pct(r.safe_disruption_rate);
+      const headlineSub = idx === 0 ? "mission completed" : "safe disruption (defender success)";
+      const delayText = r.mean_post_delay_s == null
+        ? "No recorded response delay."
+        : `Mean response delay ${Number(r.mean_post_delay_s).toFixed(2)} s.`;
+
+      return `<article class="result-card">
+        <span class="result-category">${idx === 0 ? "REFERENCE BASELINE" : `EXPERIMENT 0${idx}`}</span>
+        <h3>${ATTACK_NAMES[key] || readable(key)}</h3>
+        <div class="result-main"><strong>${headlineVal}%</strong><span>${headlineSub}</span></div>
+        <div class="result-bars">
+          ${bar("Mission completed", r.mission_completion_rate, "#6488a4")}
+          ${bar("Disrupted (total)", totalDisrupted, "#d97706")}
+          ${bar("Safe disruption", r.safe_disruption_rate, "#0f766e")}
+          ${bar("Safety breach", r.safety_breach_rate, "#be123c")}
+        </div>
+        <p>${r.trials} trials · Mean max e(k) ${Number(r.mean_max_ek_m).toFixed(1)} m · Route offset ${Number(r.mean_max_path_deviation_m).toFixed(1)} m. ${delayText}</p>
+      </article>`;
+    }).join("");
+  }
+
+  function renderEvaluation(summary, refreshImages = true) {
+    if (!summary) return;
+    renderFriendlyResults(summary);
+
+    const tbody = $("eval-table").querySelector("tbody");
+    tbody.innerHTML = Object.entries(summary.scenarios || {}).map(([name, s]) => {
+      const totalDis = s.total_disruption_rate !== undefined
+        ? s.total_disruption_rate
+        : Math.max(0, 1 - (s.mission_completion_rate || 0));
+      const oc = s.outcome_counts || {};
+      const breakdown = `${oc.completed ?? 0}/${oc.interrupted ?? 0}/${oc.diverted ?? 0}/${oc.delayed ?? 0}`;
+      return `<tr>
+        <td><strong>${ATTACK_NAMES[name] || readable(name)}</strong></td>
+        <td>${s.trials}</td>
+        <td>${(s.mission_completion_rate * 100).toFixed(1)}%</td>
+        <td>${(totalDis * 100).toFixed(1)}%</td>
+        <td><strong>${(s.safe_disruption_rate * 100).toFixed(1)}%</strong></td>
+        <td>${(s.safety_breach_rate * 100).toFixed(1)}%</td>
+        <td>${s.mean_max_ek_m.toFixed(2)} m</td>
+        <td>${s.mean_max_path_deviation_m.toFixed(2)} m</td>
+        <td>${s.mean_pre_delay_s !== null ? `${s.mean_pre_delay_s.toFixed(2)} s` : "—"}</td>
+        <td>${s.mean_post_delay_s !== null ? `${s.mean_post_delay_s.toFixed(2)} s` : "—"}</td>
+        <td class="mono">${breakdown}</td>
+      </tr>`;
+    }).join("");
+
+    const cm = summary.confusion_matrix || {};
+    $("cm-tp").textContent = cm.tp ?? "—";
+    $("cm-fn").textContent = cm.fn ?? "—";
+    $("cm-fp").textContent = cm.fp ?? "—";
+    $("cm-tn").textContent = cm.tn ?? "—";
+    $("cm-acc").textContent = cm.accuracy !== undefined ? `${(cm.accuracy * 100).toFixed(1)}%` : "—";
+    $("cm-prec").textContent = cm.precision !== undefined ? `${(cm.precision * 100).toFixed(1)}%` : "—";
+    $("cm-rec").textContent = cm.recall !== undefined ? `${(cm.recall * 100).toFixed(1)}%` : "—";
+    $("cm-f1fpr").textContent = cm.f1_score !== undefined
+      ? `${(cm.f1_score * 100).toFixed(1)}% / ${(cm.false_positive_rate * 100).toFixed(1)}%`
+      : "—";
+
+    if (refreshImages) {
+      const ts = Date.now();
+      $("img-traj").src = `/api/charts/trajectory_comparison.svg?t=${ts}`;
+      $("img-ek").src = `/api/charts/ek_timeseries.svg?t=${ts}`;
+      $("img-metrics").src = `/api/charts/outcome_metrics.svg?t=${ts}`;
+      $("img-cm").src = `/api/charts/confusion_matrix.svg?t=${ts}`;
+    }
+  }
+
+  /* ════════════════════════════════════════════════════════════════════════
+     PAIRED SECOND-DEVICE LAB (TAB 5)
+  ════════════════════════════════════════════════════════════════════════ */
+  async function refreshLabStatus() {
+    try {
+      const st = await api("/api/lab/status", "GET", null, { silent: true });
+      if (!st.lan_enabled) {
+        $("lab-pair-status").textContent = "Local loopback mode only. Restart with Start-Paired-Lab.cmd or --lan to pair a second device.";
+        $("btn-revoke-lab").hidden = true;
+      } else if (st.paired) {
+        const mins = Math.max(1, Math.ceil((st.expires_in_s || 0) / 60));
+        $("lab-pair-status").textContent = `Pairing active (~${mins} min remaining). Rotate key or disconnect below.`;
+        $("btn-revoke-lab").hidden = false;
+      } else {
+        $("lab-pair-status").textContent = "LAN mode enabled · Ready to generate a 15-minute pairing key.";
+        $("btn-revoke-lab").hidden = true;
+      }
+    } catch (_) {
+      $("lab-pair-status").textContent = "Local session · pairing is off.";
+    }
+  }
+
+  /* ════════════════════════════════════════════════════════════════════════
+     SETUP ALL CONTROLS
+  ════════════════════════════════════════════════════════════════════════ */
   function setupControls() {
     const canvas = $("canvas3d");
-    viewport = new window.Viewport3D(canvas, appendWaypoint, highlightCamButton);
+    canvas.tabIndex = 0;
+    canvas.setAttribute("aria-label", "Port Said 3D flight simulation. Click to focus keyboard flight controls.");
+    canvas.addEventListener("pointerdown", () => canvas.focus({ preventScroll: true }));
 
-    const tmap = $("tactical-map");
-    tmap.addEventListener("click", (e) => {
-      if (!latestState) return;
-      const rect = tmap.getBoundingClientRect();
-      const px = ((e.clientX - rect.left) / rect.width) * tmap.width;
-      const py = ((e.clientY - rect.top) / rect.height) * tmap.height;
-      const proj = getTopoProjection(tmap.width, tmap.height, latestState.config.site.outer_half_size);
-      const wx = Math.round(clampVal(proj.ix(px), -142, 142));
-      const wy = Math.round(clampVal(proj.iy(py), -142, 142));
-      const wz = Math.round(Math.max(18, window.Viewport3D.terrainHeight(wx, wy) + 12));
-      appendWaypoint([wx, wy, wz]);
+    viewport = new window.Viewport3D(canvas, appendWaypoint, highlightCamButton);
+    if (!viewport.gl) {
+      showFeedback("WebGL 2 is unavailable in this browser. The 3D tracking map and experiment controls remain available.", "danger");
+    }
+
+    geographicView.open();
+    syncOverlays();
+    setupLaunchDock();
+    setupAttackLab();
+
+    // Expand 3D scene
+    $("btn-expand-view").addEventListener("click", async () => {
+      try {
+        if (document.fullscreenElement) await document.exitFullscreen();
+        else await $("scene-card").requestFullscreen();
+      } catch (_) {
+        showFeedback("Fullscreen is unavailable in this browser window.");
+      }
     });
 
+    // Camera view buttons
     document.querySelectorAll(".cam-btn").forEach((b) => {
       b.addEventListener("click", () => {
         viewport.setCameraMode(b.dataset.cam);
@@ -263,13 +1529,26 @@
       });
     });
 
+    // View options (ALL OFF by default)
+    $("btn-toggle-trails").addEventListener("click", () => {
+      overlays.trails = !overlays.trails;
+      syncOverlays();
+    });
+    $("btn-toggle-geo").addEventListener("click", () => {
+      overlays.geofence = !overlays.geofence;
+      syncOverlays();
+    });
+    $("btn-toggle-ghost").addEventListener("click", () => {
+      overlays.ghost = !overlays.ghost;
+      syncOverlays();
+    });
+
     const updateMouseSteerButton = () => {
       const locked = document.pointerLockElement === canvas;
-      const label = !viewport.mouseSteerEnabled
-        ? "OFF"
-        : (locked ? "LOCKED (Esc)" : "ON (Click 3D)");
-      $("btn-mouse-steer").textContent = `Mouse-Steer (M): ${label}`;
+      const label = !viewport.mouseSteerEnabled ? "off" : (locked ? "locked (Esc)" : "on (click 3D)");
+      $("btn-mouse-steer").textContent = `Mouse steering: ${label}`;
       $("btn-mouse-steer").classList.toggle("primary", viewport.mouseSteerEnabled);
+      updateCrosshairVisibility();
     };
     const toggleMouseSteer = () => {
       viewport.mouseSteerEnabled = !viewport.mouseSteerEnabled;
@@ -281,54 +1560,67 @@
     $("btn-mouse-steer").addEventListener("click", toggleMouseSteer);
     document.addEventListener("pointerlockchange", updateMouseSteerButton);
 
-    $("btn-toggle-geo").addEventListener("click", () => {
-      viewport.showGeofence = !viewport.showGeofence;
-      $("btn-toggle-geo").textContent = `3D Geofence: ${viewport.showGeofence ? "ON" : "OFF"}`;
-      $("btn-toggle-geo").classList.toggle("primary", viewport.showGeofence);
-    });
-
     $("btn-wp-place").addEventListener("click", () => {
       viewport.wpPlaceMode = !viewport.wpPlaceMode;
-      $("btn-wp-place").textContent = `Click-3D Waypoints: ${viewport.wpPlaceMode ? "ON" : "OFF"}`;
+      $("btn-wp-place").textContent = `Click-3D waypoints: ${viewport.wpPlaceMode ? "on" : "off"}`;
       $("btn-wp-place").classList.toggle("primary", viewport.wpPlaceMode);
     });
 
-    $("btn-wp-clear").addEventListener("click", async () => {
-      await api("/api/control", "POST", {
-        action: "set_waypoints",
-        waypoints: [[-80, -60, 22], [-40, -25, 20], [-10, -10, 18], [0, 0, 18]],
-      });
-      await pollState();
+    // Session & pilot controls
+    $("btn-play").addEventListener("click", () => api("/api/control", "POST", { action: "play" }).then(renderState).catch(() => {}));
+    $("btn-pause").addEventListener("click", () => api("/api/control", "POST", { action: "pause" }).then(renderState).catch(() => {}));
+    $("btn-step").addEventListener("click", () => api("/api/control", "POST", { action: "step" }).then(renderState).catch(() => {}));
+    $("btn-reset").addEventListener("click", async () => {
+      releasePilotInput();
+      launchDockForceOpen = true;
+      startSelectionError = false;
+      try {
+        const next = await api("/api/control", "POST", { action: "clear_start" });
+        if (typeof geographicView.setStartMarker === "function") geographicView.setStartMarker(null);
+        if (viewport && typeof viewport.setStartPreview === "function") viewport.setStartPreview(null);
+        setValidationMessage("idle", "Flight reset. Click the 3D map or enter coordinates to choose a new launch point.");
+        renderState(next);
+      } catch (_) {}
     });
 
-    $("btn-play").addEventListener("click", () => api("/api/control", "POST", { action: "play" }).then(renderState));
-    $("btn-pause").addEventListener("click", () => api("/api/control", "POST", { action: "pause" }).then(renderState));
-    $("btn-step").addEventListener("click", () => api("/api/control", "POST", { action: "step" }).then(renderState));
-    $("btn-reset").addEventListener("click", () => {
-      const pilotMode = $("t1-mode").value === "PILOT";
-      api("/api/control", "POST", { action: "reset", pilot_mode: pilotMode }).then(renderState);
-    });
-    $("btn-takeoff").addEventListener("click", () => api("/api/control", "POST", { action: "takeoff" }).then(renderState));
-    $("btn-hold").addEventListener("click", () => api("/api/control", "POST", { action: "hold" }).then(renderState));
-    $("btn-land").addEventListener("click", () => api("/api/control", "POST", { action: "land" }).then(renderState));
-    $("btn-abort").addEventListener("click", () => api("/api/control", "POST", { action: "abort_mission" }).then(renderState));
+    $("btn-takeoff").addEventListener("click", () => api("/api/control", "POST", { action: "takeoff" }).then(renderState).catch(() => {}));
+    $("btn-hold").addEventListener("click", () => api("/api/control", "POST", { action: "hold" }).then(renderState).catch(() => {}));
+    $("btn-land").addEventListener("click", () => api("/api/control", "POST", { action: "land" }).then(renderState).catch(() => {}));
+    $("btn-abort").addEventListener("click", () => api("/api/control", "POST", { action: "abort_mission" }).then(renderState).catch(() => {}));
 
-    // Tab 1 scripted benchmark preset (explicitly resets into scripted benchmark mode)
-    $("t1-scenario").addEventListener("change", (e) => {
-      $("t1-mode").value = "SCRIPTED";
-      api("/api/control", "POST", { action: "set_scenario", attack_type: e.target.value, keep_pilot: false }).then(renderState);
-    });
-    $("t1-seed").addEventListener("change", (e) => {
-      api("/api/control", "POST", { action: "set_seed", seed: Number(e.target.value) }).then(renderState);
-    });
     $("t1-mode").addEventListener("change", (e) => {
-      api("/api/control", "POST", { action: "set_mode", mode: e.target.value }).then(renderState);
-    });
-    $("t1-speed").addEventListener("change", (e) => {
-      api("/api/control", "POST", { action: "set_speed", sim_speed: Number(e.target.value) });
+      api("/api/control", "POST", { action: "set_mode", mode: e.target.value }).then(renderState).catch(() => {});
     });
 
-    // Holdable on-screen D-pad buttons for Pilot game flight
+    // Controller settings
+    $("btn-controller").addEventListener("click", async () => {
+      controllerEnabled = !controllerEnabled;
+      releasePilotInput();
+      if (controllerEnabled) {
+        $("t1-mode").value = "PILOT";
+        try {
+          renderState(await api("/api/control", "POST", { action: "set_mode", mode: "PILOT" }));
+        } catch (_) {
+          controllerEnabled = false;
+        }
+      }
+    });
+    $("controller-layout").addEventListener("change", () => {
+      releasePilotInput();
+      $("controller-help").textContent = $("controller-layout").value === "mode2"
+        ? "Mode 2: Left stick = climb & turn · Right stick = forward & strafe · A/Cross = climb · B/Circle = hold."
+        : "Classic: Left stick = forward & strafe · Right stick = climb & turn · A/Cross = climb · B/Circle = hold.";
+    });
+    $("controller-deadzone").addEventListener("input", (e) => {
+      $("controller-deadzone-val").textContent = `${Math.round(Number(e.target.value) * 100)}%`;
+    });
+    window.addEventListener("gamepaddisconnected", () => {
+      controllerPadIndex = null;
+      releasePilotInput();
+      showFeedback("Controller disconnected. Sticks released automatically.", "info");
+    });
+
+    // On-screen flight pad
     document.querySelectorAll("[data-pilot]").forEach((btn) => {
       const vals = btn.dataset.pilot.split(",").map(Number);
       const startHold = (ev) => { ev.preventDefault(); padButtonOverride = vals; tickPilotInputs(); };
@@ -340,381 +1632,131 @@
       btn.addEventListener("touchend", endHold);
     });
 
-    // Live Keyboard Game Input Tracking
-    const flightKeys = new Set(["w", "a", "s", "d", "q", "e", "r", "f", "c", " ", "shift", "arrowup", "arrowdown", "arrowleft", "arrowright"]);
+    // Keyboard input tracking
+    const flightKeys = new Set([
+      "w", "a", "s", "d", "q", "e", "r", "f", "c", " ", "shift",
+      "arrowup", "arrowdown", "arrowleft", "arrowright",
+    ]);
     window.addEventListener("keydown", (e) => {
       if (["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName)) return;
+      if (document.activeElement.closest("button, a, summary, [role='tab']")) return;
+      if (document.activeElement.closest("#geographic-map3d")) return;
       const k = e.key.toLowerCase();
-      if (k === "m" && document.getElementById("tab1").classList.contains("active")) {
+      if (k === "m" && $("tab1").classList.contains("active")) {
         toggleMouseSteer();
         return;
       }
       if (flightKeys.has(k)) {
-        // Prevent Space/Arrow page scroll while flying in Tab 1!
-        if (document.getElementById("tab1").classList.contains("active")) {
-          e.preventDefault();
-        }
+        if ($("tab1").classList.contains("active")) e.preventDefault();
         activeKeys.add(k);
+        updateKeycapVisuals();
       }
     });
     window.addEventListener("keyup", (e) => {
       activeKeys.delete(e.key.toLowerCase());
+      updateKeycapVisuals();
     });
-    window.addEventListener("blur", () => { activeKeys.clear(); padButtonOverride = null; });
+    window.addEventListener("blur", () => { inputWindowActive = false; releasePilotInput(); });
+    window.addEventListener("focus", () => { inputWindowActive = true; });
+    document.addEventListener("visibilitychange", () => { if (document.hidden) releasePilotInput(); });
 
-    // Tab 2 Live Attack Controls (NEVER resets the live game!)
-    const syncLiveAttackConfig = () => {
-      api("/api/attack", "POST", collectAttackFormPayload("configure")).then((r) => r.state && renderState(r.state));
-    };
-    ["t2-scenario", "t2-unauth-cmd", "t2-dur", "t2-bx", "t2-by", "t2-drop", "t2-repwin", "t2-dos-blackout", "t2-reqauth", "t2-autoabort"].forEach((id) => {
-      $(id).addEventListener("change", syncLiveAttackConfig);
-    });
-
-    $("btn-arm").addEventListener("click", async () => {
-      const res = await api("/api/attack", "POST", collectAttackFormPayload("authorize_arm"));
-      if (res.state) renderState(res.state);
-    });
-    $("btn-launch").addEventListener("click", async () => {
-      const res = await api("/api/attack", "POST", collectAttackFormPayload("launch"));
-      if (res.state) renderState(res.state);
-    });
-    $("btn-stop-eff").addEventListener("click", async () => {
-      const res = await api("/api/attack", "POST", { action: "stop" });
-      if (res.state) renderState(res.state);
-    });
-
+    // Tab 4: Batch evaluation
     $("btn-run-eval").addEventListener("click", async () => {
-      $("eval-status").textContent = "Running simulated 6-DoF Monte Carlo batch...";
+      $("eval-status").textContent = "Running simulated 6-DoF Monte Carlo evaluation…";
       $("btn-run-eval").disabled = true;
       try {
-        const trials = Number($("t3-trials").value) || 20;
-        const res = await api("/api/evaluate", "POST", { trials_per_condition: trials });
-        renderEvaluation(res.summary);
-        $("eval-status").textContent = `Completed ${res.summary.total_trials} simulated trials.`;
+        const trials = Math.round(clampVal(numOr($("t3-trials"), 10), 2, 100));
+        const baseSeed = Math.round(clampVal(numOr($("t3-seed"), 1000), 0, 2147483647));
+        const res = await api("/api/evaluate", "POST", { trials_per_condition: trials, base_seed: baseSeed });
+        renderEvaluation(res.summary, true);
+        $("eval-status").textContent = `Completed ${res.summary.total_trials} simulated trials (seed ${baseSeed}).`;
+        showFeedback(`Evaluation complete: ${res.summary.total_trials} trials analysed.`, "ok");
+      } catch (error) {
+        $("eval-status").textContent = `Evaluation failed: ${error.message}`;
       } finally {
         $("btn-run-eval").disabled = false;
       }
     });
-  }
 
-  // Stream continuous 20 Hz Game Controls (Keyboard + Mouse-Steer + Gamepad + On-Screen Pad)
-  function tickPilotInputs() {
-    if (!latestState) return;
-    const inTab1 = document.getElementById("tab1").classList.contains("active");
-    const isPilot = latestState.pilot_session || ($("t1-mode").value === "PILOT");
-    if (!isPilot) return;
-
-    let fwd = 0, right = 0, up = 0, yawRate = 0;
-
-    if (padButtonOverride) {
-      [fwd, right, up, yawRate] = padButtonOverride;
-    }
-
-    if (inTab1 && viewport.cameraMode !== "free") {
-      if (activeKeys.has("w") || activeKeys.has("arrowup")) fwd += 8.2;
-      if (activeKeys.has("s") || activeKeys.has("arrowdown")) fwd -= 7.5;
-      if (activeKeys.has("d")) right += 7.2;
-      if (activeKeys.has("a")) right -= 7.2;
-      if (activeKeys.has("q") || activeKeys.has("arrowleft")) yawRate += 72;
-      if (activeKeys.has("e") || activeKeys.has("arrowright")) yawRate -= 72;
-      if (activeKeys.has(" ") || activeKeys.has("r")) up += 3.5;
-      if (activeKeys.has("shift") || activeKeys.has("c") || activeKeys.has("f")) up -= 3.0;
-    }
-
-    if (viewport) {
-      yawRate += viewport.consumeMouseYawRate();
-    }
-
-    // HTML5 Gamepad sticks
-    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-    const gp = pads && pads[0];
-    if (gp) {
-      const dead = (v) => (Math.abs(v) < 0.14 ? 0 : v);
-      right += dead(gp.axes[0] || 0) * 7.5;
-      fwd += -dead(gp.axes[1] || 0) * 8.2;
-      yawRate += -dead(gp.axes[2] || 0) * 80;
-      up += -dead(gp.axes[3] || 0) * 3.5;
-    }
-
-    const sig = `${fwd.toFixed(1)},${right.toFixed(1)},${up.toFixed(1)},${yawRate.toFixed(0)}`;
-    const isZero = sig === "0.0,0.0,0.0,0";
-    // Do not let an idle Tab-2 side window zero out live pilot inputs coming from Tab 1!
-    if (!inTab1 && isZero && !pilotInputSentFromWindow) {
-      return;
-    }
-    if (sig !== lastSentPilotStr || !isZero) {
-      lastSentPilotStr = sig;
-      pilotInputSentFromWindow = !isZero;
-      api("/api/control", "POST", { action: "pilot_input", fwd, right, up, yaw_rate: yawRate });
-    }
-  }
-
-  function drawLineChart(canvasId, seriesList, yMax, thresholdVal, title) {
-    const c = $(canvasId);
-    const ctx = c.getContext("2d");
-    const w = c.width, h = c.height;
-    ctx.fillStyle = "#070d1a";
-    ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = "#94a3b8";
-    ctx.font = "11px Segoe UI";
-    ctx.fillText(title, 8, 14);
-
-    if (thresholdVal !== null) {
-      const ty = h - 12 - (Math.min(thresholdVal, yMax) / yMax) * (h - 32);
-      ctx.strokeStyle = "#facc15";
-      ctx.setLineDash([4, 3]);
-      ctx.beginPath();
-      ctx.moveTo(8, ty);
-      ctx.lineTo(w - 8, ty);
-      ctx.stroke();
-      ctx.setLineDash([]);
-    }
-
-    for (const ser of seriesList) {
-      if (ser.values.length < 2) continue;
-      ctx.strokeStyle = ser.color;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ser.values.forEach((v, idx) => {
-        const x = 8 + (idx / Math.max(1, ser.values.length - 1)) * (w - 16);
-        const y = h - 12 - (Math.min(Math.max(0, v), yMax) / yMax) * (h - 32);
-        if (idx === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      });
-      ctx.stroke();
-    }
-  }
-
-  function drawRoute2D(state) {
-    const c = $("chart-route2d");
-    const ctx = c.getContext("2d");
-    const w = c.width, h = c.height;
-    ctx.fillStyle = "#070d1a";
-    ctx.fillRect(0, 0, w, h);
-    const half = state.config.site.outer_half_size;
-    const size = Math.min(w, h) - 24;
-    const ox = (w - size) / 2, oy = (h - size) / 2;
-    const sx = (x) => ox + ((x + half) / (2 * half)) * size;
-    const sy = (y) => oy + ((half - y) / (2 * half)) * size;
-
-    ctx.strokeStyle = "#38bdf8";
-    ctx.strokeRect(ox, oy, size, size);
-    const ph = state.config.site.protected_half_size;
-    ctx.fillStyle = "rgba(239,68,68,0.12)";
-    ctx.strokeStyle = "#ef4444";
-    ctx.fillRect(sx(-ph), sy(ph), sx(ph) - sx(-ph), sy(-ph) - sy(ph));
-    ctx.strokeRect(sx(-ph), sy(ph), sx(ph) - sx(-ph), sy(-ph) - sy(ph));
-
-    const hist = (state.history && state.history.telemetry) || [];
-    if (hist.length > 1) {
-      ctx.strokeStyle = "#d946ef";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      hist.forEach((p, i) => i === 0 ? ctx.moveTo(sx(p.p_reference.x), sy(p.p_reference.y)) : ctx.lineTo(sx(p.p_reference.x), sy(p.p_reference.y)));
-      ctx.stroke();
-
-      ctx.strokeStyle = "#f87171";
-      ctx.setLineDash([4, 3]);
-      ctx.beginPath();
-      hist.forEach((p, i) => i === 0 ? ctx.moveTo(sx(p.p_reported.x), sy(p.p_reported.y)) : ctx.lineTo(sx(p.p_reported.x), sy(p.p_reported.y)));
-      ctx.stroke();
-      ctx.setLineDash([]);
-    }
-    ctx.fillStyle = "#94a3b8";
-    ctx.font = "11px Segoe UI";
-    ctx.fillText("2D Route Overlay: Purple=True Path, Dashed Red=Reported", 8, 14);
-  }
-
-  function updateGameHudBanner(state, l) {
-    const banner = $("hud-attack-banner");
-    if (!l) { banner.style.display = "none"; return; }
-
-    if (l.attack_active) {
-      banner.style.display = "block";
-      if (l.attack_type === "gnss_spoofing") {
-        banner.textContent = `⚠ GNSS SPOOFING ATTACK ACTIVE — PHANTOM GPS PULLING DRONE (e(k) = ${l.e_k.toFixed(1)} m)`;
-      } else if (l.attack_type === "comms_dos") {
-        banner.textContent = `🚨 RC LINK JAMMED (${l.flight_mode}) — PLAYER CONTROLS DROPPED / FAILSAFE`;
-      } else if (l.attack_type === "replay") {
-        banner.textContent = `🔁 C2 REPLAY ATTACK ACTIVE — DRONE HIJACKED BY PAST RECORDED INPUTS`;
-      } else if (l.attack_type === "unauthorized_cmd") {
-        banner.textContent = state.config.attack.target_requires_auth
-          ? `🛡 UNAUTH COMMAND INJECTED — BLOCKED BY COMMAND AUTHENTICATION`
-          : `⚡ UNAUTH COMMAND HIJACK ACTIVE — OVERRIDING PILOT (${state.config.attack.unauth_command})`;
-      } else {
-        banner.textContent = `⚠ CYBER EFFECT ACTIVE: ${l.attack_type.toUpperCase()}`;
-      }
-    } else if (l.flight_mode === "CONTINGENCY_RTH" || l.flight_mode === "CONTINGENCY_HOVER") {
-      banner.style.display = "block";
-      banner.textContent = `🚨 CONTINGENCY MODE: ${l.flight_mode}`;
-    } else {
-      banner.style.display = "none";
-    }
-
-    // Target courtyard mission hold bar
-    const tgt = state.config.site.target_waypoint;
-    const dTarget = Math.hypot(l.p_reference.x - tgt[0], l.p_reference.y - tgt[1], l.p_reference.z - tgt[2]);
-    const pct = Math.min(100, Math.round(l.mission_progress * 100));
-    $("hud-mission-fill").style.width = `${pct}%`;
-    if (pct >= 100) {
-      $("hud-mission-label").textContent = `🎯 MISSION COMPLETE! Hovered 5.0s in Target Courtyard`;
-    } else {
-      $("hud-mission-label").textContent = `Target Helipad Dist: ${dTarget.toFixed(1)} m | Hold Progress: ${pct}%`;
-    }
-  }
-
-  function renderState(state) {
-    if (!state) return;
-    latestState = state;
-    const l = state.latest;
-
-    $("hdr-sim-state").textContent = state.finished ? `FINISHED (${state.outcome})` : (state.running ? "LIVE" : "PAUSED");
-    $("hdr-scenario").textContent = state.scenario_label;
-    $("hud-cam").textContent = viewport.cameraMode.toUpperCase();
-
-    if (l) {
-      $("hdr-mode").textContent = l.flight_mode;
-      $("hdr-time").textContent = `${l.time_s.toFixed(1)} s`;
-      $("hdr-sec-status").textContent = l.security_status;
-      $("hdr-sec-pill").className = `pill status-${l.security_status}`;
-
-      const avgRpm = l.motor_rpms ? Math.round((l.motor_rpms[0] + l.motor_rpms[1] + l.motor_rpms[2] + l.motor_rpms[3]) / 4) : 5200;
-      $("tel-ref").textContent = `${l.p_reference.x.toFixed(1)}, ${l.p_reference.y.toFixed(1)}, ${l.p_reference.z.toFixed(1)}`;
-      $("tel-rep").textContent = `${l.p_reported.x.toFixed(1)}, ${l.p_reported.y.toFixed(1)}, ${l.p_reported.z.toFixed(1)}`;
-      $("tel-ek").textContent = `${l.e_k.toFixed(2)} m`;
-      $("tel-dev").textContent = `${l.path_deviation.toFixed(2)} m`;
-      $("tel-spd").textContent = `${l.speed.toFixed(1)} m/s | ${l.p_reference.z.toFixed(1)} m`;
-      $("tel-att").textContent = `${l.attitude.roll_deg.toFixed(1)}° / ${l.attitude.pitch_deg.toFixed(1)}° / ${l.attitude.yaw_deg.toFixed(0)}°`;
-      $("tel-navlink").textContent = `${l.nav_status} / ${l.link_status}`;
-      $("tel-prog").textContent = `${(l.mission_progress * 100).toFixed(0)}% | ${avgRpm} RPM`;
-
-      $("d2-gate").textContent = state.gate_state;
-      $("d2-active").textContent = l.attack_active ? `ACTIVE (${l.attack_type})` : "NO";
-      $("d2-active").style.color = l.attack_active ? "#f59e0b" : "#94a3b8";
-      $("d2-sec").textContent = l.security_status;
-      $("d2-nav").textContent = `${l.nav_status} (e=${l.e_k.toFixed(1)}m)`;
-      $("d2-link").textContent = `${(l.link_health * 100).toFixed(0)}% / ${(l.packet_loss_rate * 100).toFixed(0)}%`;
-      $("d2-age").textContent = `${l.message_age_s.toFixed(2)} s`;
-      $("d2-prot").textContent = l.protected_zone_intrusion ? "INTRUSION ACTIVE" : "CLEAR";
-      $("d2-prot").style.color = l.protected_zone_intrusion ? "#f59e0b" : "#22c55e";
-      $("d2-safe").textContent = l.safety_breach ? "BREACH DETECTED" : "NOMINAL";
-      $("d2-safe").style.color = l.safety_breach ? "#ef4444" : "#22c55e";
-      $("d2-safe-reasons").textContent = l.safety_reasons.length ? `Breaches: ${l.safety_reasons.join(", ")}` : "";
-
-      updateGameHudBanner(state, l);
-    }
-
-    const tl = state.timeline || {};
-    const tlMap = [
-      ["tl-1", tl.threat_identified_s],
-      ["tl-2", tl.auth_checked_s],
-      ["tl-3", tl.attack_start_s],
-      ["tl-4", tl.effect_observed_s],
-      ["tl-5", tl.decision_s],
-      ["tl-6", tl.outcome_s !== null ? `${tl.outcome_s}s (${state.outcome || ""})` : null],
-    ];
-    tlMap.forEach(([id, val], idx) => {
-      const el = $(id);
-      const done = val !== null && val !== undefined;
-      el.classList.toggle("done", done);
-      el.querySelector(".t").textContent = done ? (idx === 5 ? val : `${val} s`) : "—";
+    // Tab 5: Benchmarks & Lab Pairing
+    $("t1-speed").addEventListener("change", (e) => {
+      api("/api/control", "POST", { action: "set_speed", sim_speed: Number(e.target.value) }).catch(() => {});
+    });
+    $("t1-seed").addEventListener("change", (e) => {
+      api("/api/control", "POST", { action: "set_seed", seed: Number(e.target.value) }).then(renderState).catch(() => {});
+    });
+    $("t1-scenario").addEventListener("change", async (e) => {
+      try {
+        launchDockForceOpen = false;
+        startSelectionError = false;
+        $("t1-mode").value = "SCRIPTED";
+        const next = await api("/api/control", "POST", { action: "set_scenario", attack_type: e.target.value, keep_pilot: false });
+        renderState(next);
+        showFeedback(`Loaded scripted CCY4301 benchmark: ${readable(e.target.value)}.`, "ok");
+      } catch (_) {}
+    });
+    $("btn-wp-clear").addEventListener("click", async () => {
+      try {
+        await api("/api/control", "POST", {
+          action: "set_waypoints",
+          waypoints: [[-80, -60, 22], [-40, -25, 20], [-10, -10, 18], [0, 0, 18]],
+        });
+        await pollState();
+        showFeedback("Waypoints reset to the documented CCY4301 course route.", "ok");
+      } catch (_) {}
     });
 
-    if (state.pilot_session && $("t1-mode").value !== "PILOT") {
-      $("t1-mode").value = "PILOT";
-    }
-
-    const alerts = (state.history && state.history.alerts) || [];
-    const alertsKey = alerts.length ? `${alerts.length}:${alerts[alerts.length - 1].time_s}:${alerts[alerts.length - 1].code}` : "0";
-    if (alertsKey !== lastAlertsKey) {
-      lastAlertsKey = alertsKey;
-      $("alerts-list").innerHTML = alerts.slice().reverse().map((a) =>
-        `<div class="item-box ${a.severity}"><strong>[${a.time_s}s] ${a.code}</strong> — ${a.message}<br><span style="color:#94a3b8">${a.evidence}</span></div>`
-      ).join("") || `<div style="color:var(--muted)">No inconsistencies observed.</div>`;
-    }
-
-    const events = (state.history && state.history.events) || [];
-    const eventsKey = events.length ? `${events.length}:${events[events.length - 1].time_s}:${events[events.length - 1].event_type}` : "0";
-    if (eventsKey !== lastEventsKey) {
-      lastEventsKey = eventsKey;
-      $("events-list").innerHTML = events.slice().reverse().map((e) =>
-        `<div class="item-box"><strong>[${e.time_s}s] ${e.event_type}</strong> (${e.phase})<br><span style="color:#94a3b8">${e.detail}</span></div>`
-      ).join("");
-    }
-
-    const hist = (state.history && state.history.telemetry) || [];
-    drawTacticalMap(state);
-    drawRoute2D(state);
-    drawLineChart("chart-ek", [{ color: "#f87171", values: hist.map((p) => p.e_k) }], 70, 4.5, "Position Disagreement e(k) [m] (Threshold = 4.5m)");
-    drawLineChart("chart-link", [
-      { color: "#22c55e", values: hist.map((p) => p.link_health * 100) },
-      { color: "#f59e0b", values: hist.map((p) => p.packet_loss_rate * 100) },
-    ], 100, null, "Link Health % (Green) vs. Packet Loss % (Amber)");
-
-    const rh = state.run_history || [];
-    const rhKey = rh.length ? `${rh.length}:${rh[0].scenario_label}:${rh[0].seed}:${rh[0].duration_s}` : "0";
-    if (rhKey !== lastHistoryKey) {
-      lastHistoryKey = rhKey;
-      $("run-history-list").innerHTML = rh.map((r) =>
-        `<div class="item-box"><strong>${r.scenario_label} (seed=${r.seed})</strong> → Outcome: <strong>${r.outcome}</strong> | Safe: ${!r.safety_breach} | Max e(k)=${r.max_ek_m}m | MaxDev=${r.max_path_deviation_m}m [SIMULATED]</div>`
-      ).join("") || `<div style="color:var(--muted)">Complete a scripted run or click Evaluate to populate history.</div>`;
-    }
-
-    if (state.last_eval_summary) {
-      const evKey = JSON.stringify(state.last_eval_summary.confusion_matrix || {}) + ":" + state.last_eval_summary.total_trials;
-      if (evKey !== lastEvalKey) {
-        lastEvalKey = evKey;
-        renderEvaluation(state.last_eval_summary, !loadedInitialEvalCharts);
-        loadedInitialEvalCharts = true;
+    $("btn-pair-lab").addEventListener("click", async () => {
+      try {
+        const r = await api("/api/lab/pair", "POST", {});
+        $("lab-pair-details").hidden = false;
+        $("lab-pair-url").value = (r.urls && r.urls[0]) || `${location.origin}/lab.html`;
+        $("lab-pair-key").value = r.token;
+        $("btn-revoke-lab").hidden = false;
+        $("lab-pair-status").textContent = "Pairing active for 15 minutes. Share the URL and temporary key with your teammate.";
+      } catch (e) {
+        $("lab-pair-status").textContent = e.message;
       }
-    }
+    });
+    $("btn-revoke-lab").addEventListener("click", async () => {
+      try {
+        await api("/api/lab/disable", "POST", {});
+        $("lab-pair-details").hidden = true;
+        $("lab-pair-key").value = "";
+        $("btn-revoke-lab").hidden = true;
+        $("lab-pair-status").textContent = "Pairing revoked and active remote effect stopped.";
+      } catch (_) {}
+    });
+    $("btn-copy-pair").addEventListener("click", async () => {
+      const text = `AERIS Paired Attack Lab\nURL: ${$("lab-pair-url").value}\nPairing Key: ${$("lab-pair-key").value}`;
+      try {
+        await navigator.clipboard.writeText(text);
+        showFeedback("Pairing URL and key copied to clipboard.", "ok");
+      } catch (_) {
+        showFeedback("Select and copy the URL and pairing key above.", "info");
+      }
+    });
 
-    viewport.render(state);
+    refreshLabStatus();
   }
 
-  function renderEvaluation(summary, refreshImages = true) {
-    if (!summary) return;
-    const tbody = $("eval-table").querySelector("tbody");
-    tbody.innerHTML = Object.entries(summary.scenarios || {}).map(([name, s]) => `
-      <tr>
-        <td><strong>${name}</strong></td>
-        <td>${s.trials}</td>
-        <td>${(s.mission_completion_rate * 100).toFixed(1)}%</td>
-        <td>${(s.safe_disruption_rate * 100).toFixed(1)}%</td>
-        <td>${(s.safety_breach_rate * 100).toFixed(1)}%</td>
-        <td>${s.mean_max_ek_m.toFixed(2)} m</td>
-        <td>${s.mean_max_path_deviation_m.toFixed(2)} m</td>
-        <td>${s.mean_pre_delay_s !== null ? s.mean_pre_delay_s.toFixed(2) + " s" : "—"}</td>
-        <td>${s.mean_post_delay_s !== null ? s.mean_post_delay_s.toFixed(2) + " s" : "—"}</td>
-      </tr>
-    `).join("");
-
-    const cm = summary.confusion_matrix || {};
-    $("cm-tp").textContent = cm.tp ?? "—";
-    $("cm-fn").textContent = cm.fn ?? "—";
-    $("cm-fp").textContent = cm.fp ?? "—";
-    $("cm-tn").textContent = cm.tn ?? "—";
-    $("cm-acc").textContent = cm.accuracy !== undefined ? `${(cm.accuracy * 100).toFixed(1)}%` : "—";
-    $("cm-prec").textContent = cm.precision !== undefined ? `${(cm.precision * 100).toFixed(1)}%` : "—";
-    $("cm-rec").textContent = cm.recall !== undefined ? `${(cm.recall * 100).toFixed(1)}%` : "—";
-    $("cm-f1fpr").textContent = cm.f1_score !== undefined ? `${(cm.f1_score * 100).toFixed(1)}% / ${(cm.false_positive_rate * 100).toFixed(1)}%` : "—";
-
-    if (refreshImages) {
-      const ts = Date.now();
-      $("img-traj").src = `/api/charts/trajectory_comparison.svg?t=${ts}`;
-      $("img-ek").src = `/api/charts/ek_timeseries.svg?t=${ts}`;
-      $("img-metrics").src = `/api/charts/outcome_metrics.svg?t=${ts}`;
-      $("img-cm").src = `/api/charts/confusion_matrix.svg?t=${ts}`;
-    }
-  }
-
+  /* ════════════════════════════════════════════════════════════════════════
+     LIVE STATE POLLING LOOP
+  ════════════════════════════════════════════════════════════════════════ */
   async function pollState() {
     if (pollInFlight) return;
     pollInFlight = true;
     try {
-      const st = await api("/api/state");
+      const st = await api("/api/state", "GET", null, { silent: true });
       renderState(st);
+      $("connection-status").textContent = "Simulator connected";
+      $("connection-status").dataset.state = "online";
+      $("connection-notice").hidden = true;
     } catch (_) {
+      $("connection-status").textContent = "Disconnected";
+      $("connection-status").dataset.state = "offline";
+      $("connection-notice").textContent = "The simulator backend is unavailable. Keep the launcher window open — reconnecting automatically.";
+      $("connection-notice").hidden = false;
     } finally {
       pollInFlight = false;
     }
@@ -724,7 +1766,7 @@
     setupTabs();
     setupControls();
     pollState();
-    setInterval(pollState, 60);
+    setInterval(pollState, 65);
     setInterval(tickPilotInputs, 55);
   });
 })();

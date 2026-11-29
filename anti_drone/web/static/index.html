@@ -3,359 +3,923 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CCY4301 — Playable 3D Anti-Drone Game &amp; Cyber-Effect Console [SIMULATION ONLY]</title>
+  <title>AERIS — Port Said Flight &amp; Counter-UAV Lab</title>
+  <link rel="icon" href="/assets/aeris-mark.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/vendor/maplibre-gl.css" />
   <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="/studio.css" />
 </head>
 <body>
-  <div class="sim-banner">
-    SIMULATION ONLY — OFFLINE 6-DoF CPS GAME &amp; CYBER-EFFECT CONSOLE (NO REAL UAVs, NO RF/GNSS TRANSMISSION)
+  <a class="skip-link" href="#workspace">Skip to workspace</a>
+
+  <aside class="sidebar" aria-label="Primary navigation">
+    <a class="brand" href="/" aria-label="AERIS Flight Studio home">
+      <span class="brand-mark" aria-hidden="true">A</span>
+      <span class="brand-text">
+        <strong>AERIS</strong>
+        <small>PORT SAID · FLIGHT LAB</small>
+      </span>
+    </a>
+
+    <div class="nav-label">WORKSPACES</div>
+    <nav class="tabs" role="tablist" aria-label="Simulation workspaces" aria-orientation="vertical">
+      <button id="nav-flight" role="tab" aria-controls="tab1" aria-selected="true" class="tab-btn active" data-tab="tab1">
+        <svg class="nav-icon" aria-hidden="true"><use href="/assets/icons.svg#flight"></use></svg>
+        <span class="nav-title">Flight Studio</span>
+        <span class="nav-number">01</span>
+      </button>
+      <button id="nav-attack" role="tab" aria-controls="tab2" aria-selected="false" tabindex="-1" class="tab-btn" data-tab="tab2">
+        <svg class="nav-icon" aria-hidden="true"><use href="/assets/icons.svg#effects"></use></svg>
+        <span class="nav-title">Attack Lab</span>
+        <span class="nav-number">02</span>
+      </button>
+      <button id="nav-monitor" role="tab" aria-controls="tab3" aria-selected="false" tabindex="-1" class="tab-btn" data-tab="tab3">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 12h4l2.5-6 4 12 2.5-6H21"/>
+        </svg>
+        <span class="nav-title">Live Monitor</span>
+        <span class="nav-number">03</span>
+      </button>
+      <button id="nav-results" role="tab" aria-controls="tab4" aria-selected="false" tabindex="-1" class="tab-btn" data-tab="tab4">
+        <svg class="nav-icon" aria-hidden="true"><use href="/assets/icons.svg#evaluation"></use></svg>
+        <span class="nav-title">Results</span>
+        <span class="nav-number">04</span>
+      </button>
+      <button id="nav-settings" role="tab" aria-controls="tab5" aria-selected="false" tabindex="-1" class="tab-btn" data-tab="tab5">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="3"/>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.08a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+        </svg>
+        <span class="nav-title">Lab &amp; Settings</span>
+        <span class="nav-number">05</span>
+      </button>
+    </nav>
+
+    <div class="sidebar-footer">
+      <a class="field-guide-link" href="/help.html">Field guide &amp; manual ↗</a>
+      <span class="sim-label">SIMULATION ONLY</span>
+      <p>CCY4301 · Cyber Physical Systems<br />Synthetic offline flight model</p>
+    </div>
+  </aside>
+
+  <div class="workspace-shell">
+    <header class="topbar">
+      <div class="workspace-name">
+        <strong>Port Said Coastal Airspace</strong>
+        <span>31.265° N · 32.302° E · Virtual research enclosure</span>
+      </div>
+      <div class="header-pills">
+        <span class="sim-chip">SIMULATION ONLY</span>
+        <span class="connection" id="connection-status" data-state="connecting" role="status">Connecting</span>
+        <div class="pill">Session <strong id="hdr-sim-state">Standby</strong></div>
+        <div class="pill">Time <strong id="hdr-time">0.0 s</strong></div>
+        <button id="btn-pop-attacker" class="btn-ghost btn-compact" title="Open Attack Lab in a side-by-side window">Open Attack Lab window ↗</button>
+      </div>
+    </header>
+
+    <div id="connection-notice" class="connection-notice" role="status" hidden>
+      Waiting for the local simulator. Keep the launcher window open.
+    </div>
+
+    <main id="workspace">
+
+      <!-- ══════════════════════════════════════════════════════════════════
+           01 · FLIGHT STUDIO
+      ══════════════════════════════════════════════════════════════════ -->
+      <section id="tab1" class="tab-panel active" role="tabpanel" aria-labelledby="nav-flight" tabindex="0">
+        <div class="flight-layout">
+          <!-- Main column: 3D Flight Scene + Flight at a Glance -->
+          <div class="flight-main">
+            <div class="scene-card" id="scene-card">
+              <div class="scene-header">
+                <div class="scene-title-group">
+                  <h2><span class="live-dot"></span>3D Flight Scene</h2>
+                  <span class="scene-location">PORT SAID COAST</span>
+                </div>
+                <div class="scene-state">
+                  <span class="pill">Effect <strong id="hdr-scenario">Baseline</strong></span>
+                  <span class="pill status-NOMINAL" id="hdr-sec-pill">Security <strong id="hdr-sec-status">Normal</strong></span>
+                  <button id="btn-expand-view" class="btn-ghost btn-compact" aria-label="Toggle full screen for the 3D scene">Expand view ⤢</button>
+                </div>
+              </div>
+
+              <div class="viewport-wrap" id="flight-scene">
+                <canvas id="canvas3d" width="980" height="540"></canvas>
+                <div class="viewport-hud" id="hud3d">
+                  <span class="live-marker"></span>
+                  <span id="hud-authority">STANDBY · PICK START</span>
+                  <span class="hud-separator">/</span>
+                  <span id="hud-cam">CHASE</span>
+                </div>
+                <div class="hud-attack-banner" id="hud-attack-banner" hidden></div>
+                <div class="hud-crosshair" id="hud-crosshair" hidden aria-hidden="true">+</div>
+                <div class="hud-mission-box" id="hud-mission-box" hidden>
+                  <div id="hud-mission-label">Target hold progress</div>
+                  <div class="hud-bar-bg"><div class="hud-bar-fill" id="hud-mission-fill" style="width:0%"></div></div>
+                </div>
+              </div>
+
+              <div class="scene-controls" id="flight-view-controls">
+                <div class="camera-group" role="group" aria-label="Camera view">
+                  <button data-cam="chase" class="cam-btn primary">Chase</button>
+                  <button data-cam="inspect" class="cam-btn">Inspect</button>
+                  <button data-cam="fpv" class="cam-btn">FPV</button>
+                  <button data-cam="orbit" class="cam-btn">Orbit</button>
+                  <button data-cam="free" class="cam-btn">Free</button>
+                  <button data-cam="top" class="cam-btn">Top</button>
+                </div>
+                <details class="view-options">
+                  <summary>View options</summary>
+                  <div class="view-options-menu">
+                    <button id="btn-toggle-trails" type="button">Flight trails &amp; route: off</button>
+                    <button id="btn-toggle-geo" type="button">Geofence boundaries: off</button>
+                    <button id="btn-toggle-ghost" type="button">Reported ghost position: off</button>
+                    <button id="btn-mouse-steer" type="button">Mouse steering: off</button>
+                    <button id="btn-wp-place" type="button">Click-3D waypoints: off</button>
+                  </div>
+                </details>
+              </div>
+            </div>
+
+            <div class="card glance-card">
+              <div class="card-head">
+                <h2>Flight at a Glance</h2>
+                <span class="card-sub">Simulated 6-DoF measurements</span>
+              </div>
+              <div class="flight-metrics">
+                <div class="metric-tile">
+                  <span class="metric-label">Altitude</span>
+                  <strong id="flight-altitude">—</strong>
+                  <small>Above coastal plane (m)</small>
+                </div>
+                <div class="metric-tile">
+                  <span class="metric-label">Speed</span>
+                  <strong id="flight-speed">—</strong>
+                  <small>Ground + vertical (m/s)</small>
+                </div>
+                <div class="metric-tile">
+                  <span class="metric-label">Position error e(k)</span>
+                  <strong id="flight-error">—</strong>
+                  <small>Reported vs. actual (m)</small>
+                </div>
+                <div class="metric-tile">
+                  <span class="metric-label">Control / Safety</span>
+                  <strong id="flight-safety">Standby</strong>
+                  <small>Authority &amp; envelope state</small>
+                </div>
+              </div>
+
+              <details class="science-details">
+                <summary>Scientific Telemetry <span>Reference vs. reported ENU &amp; Lat/Lon, attitude, link, rotors</span></summary>
+                <div class="kv-grid-4">
+                  <div class="kv"><div class="k">Reference ENU (x, y, z)</div><div class="v mono" id="tel-ref">—</div></div>
+                  <div class="kv"><div class="k">Reported ENU (x, y, z)</div><div class="v mono" id="tel-rep">—</div></div>
+                  <div class="kv"><div class="k">Reference Lat / Lon</div><div class="v mono" id="tel-ref-geo">—</div></div>
+                  <div class="kv"><div class="k">Reported Lat / Lon</div><div class="v mono" id="tel-rep-geo">—</div></div>
+                  <div class="kv"><div class="k">Position Error e(k)</div><div class="v mono" id="tel-ek">—</div></div>
+                  <div class="kv"><div class="k">Path Deviation</div><div class="v mono" id="tel-dev">—</div></div>
+                  <div class="kv"><div class="k">Attitude (R / P / Y)</div><div class="v mono" id="tel-att">—</div></div>
+                  <div class="kv"><div class="k">Nav / Link Status</div><div class="v" id="tel-navlink">—</div></div>
+                  <div class="kv"><div class="k">Message Age</div><div class="v mono" id="tel-msg-age">—</div></div>
+                  <div class="kv"><div class="k">Target Hold / Rotor RPM</div><div class="v mono" id="tel-prog">—</div></div>
+                </div>
+              </details>
+            </div>
+          </div>
+
+          <!-- Right column: 3D Tracking Map & Launch Point + Pilot & Controller -->
+          <div class="flight-rail">
+            <div class="card tracking-card">
+              <div class="card-head">
+                <h2>3D Tracking Map &amp; Launch</h2>
+                <div class="head-actions">
+                  <span class="tag" id="launch-state-tag">PICK START</span>
+                  <button id="btn-change-start" class="btn-ghost btn-xs" hidden>Change start</button>
+                </div>
+              </div>
+
+              <div id="map3d-wrap" class="map3d-wrap">
+                <div id="geographic-map3d" aria-label="Live 3D tracking map of Port Said"></div>
+                <div id="map3d-status" class="map3d-status" role="status">Loading Port Said 3D world…</div>
+                <div id="map-pick-hint" class="map-pick-hint">Click map to pick launch point</div>
+                <div class="map-compass" aria-hidden="true">N ↑</div>
+              </div>
+
+              <div id="launch-dock" class="launch-dock">
+                <p class="dock-prompt">
+                  <strong>1.</strong> Click the 3D map or enter coordinates to choose your launch point.
+                  <strong>2.</strong> Start manual flight.
+                </p>
+
+                <div class="coord-toggle" role="group" aria-label="Coordinate input format">
+                  <button type="button" id="coord-mode-enu" class="seg-btn active" aria-pressed="true">Local ENU (m)</button>
+                  <button type="button" id="coord-mode-geo" class="seg-btn" aria-pressed="false">Lat / Lon (°)</button>
+                </div>
+
+                <div id="coord-fields-enu" class="coord-grid">
+                  <label>East X (m)
+                    <input id="start-x" type="number" step="1" placeholder="-125" />
+                  </label>
+                  <label>North Y (m)
+                    <input id="start-y" type="number" step="1" placeholder="-90" />
+                  </label>
+                </div>
+
+                <div id="coord-fields-geo" class="coord-grid" hidden>
+                  <label>Latitude (°N)
+                    <input id="start-lat" type="number" step="0.00005" placeholder="31.26419" />
+                  </label>
+                  <label>Longitude (°E)
+                    <input id="start-lon" type="number" step="0.00005" placeholder="32.30069" />
+                  </label>
+                </div>
+
+                <div class="coord-alt-row">
+                  <label>Altitude (m)
+                    <input id="start-z" type="number" min="2" max="60" step="1" value="20" />
+                  </label>
+                  <button type="button" id="btn-apply-start" class="btn-secondary">Validate point</button>
+                </div>
+
+                <div class="quick-spots" aria-label="Optional quick-fill Port Said coordinates">
+                  <span class="quick-spots-label">Quick fill:</span>
+                  <button type="button" class="spot-chip" data-spot="-125,-90,22">Approach Corridor</button>
+                  <button type="button" class="spot-chip" data-spot="-85,35,20">West Boulevard</button>
+                  <button type="button" class="spot-chip" data-spot="25,110,20">Coastal Promenade</button>
+                </div>
+
+                <div id="start-validation" class="validation-box" data-state="idle" role="status">
+                  No launch location chosen yet. Click the 3D map or enter coordinates above.
+                </div>
+
+                <div class="launch-actions">
+                  <button type="button" id="btn-start-manual" class="primary btn-block" disabled>Start Manual Flight</button>
+                  <button type="button" id="btn-guided-flight" class="btn-link-subtle">Run guided baseline route →</button>
+                </div>
+              </div>
+
+              <div class="tracking-footer">
+                <span class="live-dot"></span>
+                <span id="tracking-coordinates" class="mono">Click map to set launch point</span>
+                <button id="map-follow" class="btn-xs" aria-pressed="true">Following UAV</button>
+              </div>
+
+              <div class="map-attribution">
+                <span>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a></span>
+                <details class="world-notes">
+                  <summary>World notes</summary>
+                  <p>Real Port Said OSM footprints (711 buildings; 707 estimated heights), flat coastal ground plane, and a fictional 118×118 m virtual research training enclosure replacing 6 mapped structures. Rendering and physics share one local ENU dataset.</p>
+                </details>
+              </div>
+            </div>
+
+            <div class="card controller-card">
+              <div class="card-head">
+                <h2>Pilot &amp; Controller</h2>
+                <span id="authority-badge" class="status-pill" data-tone="neutral">Standby</span>
+              </div>
+
+              <div class="form-row-compact">
+                <label>Flight authority
+                  <select id="t1-mode">
+                    <option value="PILOT" selected>Manual pilot (default)</option>
+                    <option value="SCRIPTED">Guided route</option>
+                    <option value="WAYPOINT">Custom waypoints</option>
+                  </select>
+                </label>
+              </div>
+
+              <div class="controller-box">
+                <div class="controller-top">
+                  <div>
+                    <strong id="controller-name">Keyboard active</strong>
+                    <p id="controller-status" class="micro-note">Click the 3D scene to steer with W/A/S/D, or connect a USB/Bluetooth gamepad.</p>
+                  </div>
+                  <span id="controller-badge" class="tag">KEYBOARD</span>
+                </div>
+                <button type="button" id="btn-controller" class="btn-secondary btn-block">Enable controller flying</button>
+
+                <div class="controller-settings">
+                  <label>Stick layout
+                    <select id="controller-layout">
+                      <option value="mode2">Drone Mode 2</option>
+                      <option value="classic">Classic gamepad</option>
+                    </select>
+                  </label>
+                  <label>Dead zone <span id="controller-deadzone-val" class="mono">14%</span>
+                    <input id="controller-deadzone" type="range" min="0.05" max="0.35" step="0.01" value="0.14" aria-label="Controller stick dead zone" />
+                  </label>
+                </div>
+                <p class="controller-help" id="controller-help">Mode 2: Left stick = climb &amp; turn · Right stick = forward &amp; strafe · A/Cross = climb · B/Circle = hold.</p>
+
+                <!-- Live stick crosshairs + keyboard activity cluster -->
+                <div class="input-telemetry">
+                  <div class="stick-pads" aria-label="Live stick displacement">
+                    <div class="stick-pad-wrap">
+                      <div class="stick-pad">
+                        <span class="stick-axis-h"></span>
+                        <span class="stick-axis-v"></span>
+                        <span class="stick-dot" id="stick-dot-left"></span>
+                      </div>
+                      <span class="stick-label">L · Climb/Yaw</span>
+                      <i class="stick-bar" id="stick-left"></i>
+                    </div>
+                    <div class="stick-pad-wrap">
+                      <div class="stick-pad">
+                        <span class="stick-axis-h"></span>
+                        <span class="stick-axis-v"></span>
+                        <span class="stick-dot" id="stick-dot-right"></span>
+                      </div>
+                      <span class="stick-label">R · Pitch/Roll</span>
+                      <i class="stick-bar" id="stick-right"></i>
+                    </div>
+                  </div>
+
+                  <div class="key-cluster" aria-label="Live keyboard inputs">
+                    <div class="key-row">
+                      <span class="key-cap" data-key="q">Q</span>
+                      <span class="key-cap" data-key="w">W</span>
+                      <span class="key-cap" data-key="e">E</span>
+                    </div>
+                    <div class="key-row">
+                      <span class="key-cap" data-key="a">A</span>
+                      <span class="key-cap" data-key="s">S</span>
+                      <span class="key-cap" data-key="d">D</span>
+                    </div>
+                    <div class="key-row key-row-wide">
+                      <span class="key-cap key-wide" data-key=" ">Space ↑</span>
+                      <span class="key-cap key-wide" data-key="shift">Shift ↓</span>
+                    </div>
+                  </div>
+                </div>
+                <p class="release-note">Sticks release automatically on disconnect or window focus loss.</p>
+              </div>
+
+              <div class="session-controls">
+                <div class="btn-row">
+                  <button type="button" id="btn-play" class="success">Resume</button>
+                  <button type="button" id="btn-pause" class="warn">Pause</button>
+                  <button type="button" id="btn-step">Step</button>
+                  <button type="button" id="btn-reset" class="danger">New start / Reset</button>
+                </div>
+                <div class="btn-row">
+                  <button type="button" id="btn-takeoff">Climb</button>
+                  <button type="button" id="btn-hold">Hold</button>
+                  <button type="button" id="btn-land">Descend</button>
+                  <button type="button" id="btn-abort" class="danger">Abort</button>
+                </div>
+              </div>
+
+              <details class="science-details">
+                <summary>On-screen flight pad &amp; keys</summary>
+                <div class="dpad">
+                  <button type="button" data-pilot="7,0,0,0">Forward (W)</button>
+                  <button type="button" data-pilot="-7,0,0,0">Back (S)</button>
+                  <button type="button" data-pilot="0,-6,0,0">Left (A)</button>
+                  <button type="button" data-pilot="0,6,0,0">Right (D)</button>
+                  <button type="button" data-pilot="0,0,0,65">Turn left (Q)</button>
+                  <button type="button" data-pilot="0,0,0,-65">Turn right (E)</button>
+                  <button type="button" data-pilot="0,0,3,0">Climb (Space)</button>
+                  <button type="button" data-pilot="0,0,-3,0">Descend (Shift)</button>
+                </div>
+                <p class="micro-note" style="margin-top:8px;"><kbd>M</kbd> toggles mouse steering · <kbd>Esc</kbd> releases pointer lock · Arrow keys mirror movement and yaw.</p>
+              </details>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ══════════════════════════════════════════════════════════════════
+           02 · ATTACK LAB (ATTACKS ONLY)
+      ══════════════════════════════════════════════════════════════════ -->
+      <section id="tab2" class="tab-panel" role="tabpanel" aria-labelledby="nav-attack" tabindex="0">
+        <div class="page-heading">
+          <div>
+            <span class="eyebrow">02 / ATTACK LAB</span>
+            <h1>Synthetic Cyber-Effect Experiments</h1>
+            <p>Configure, arm, and apply one controlled effect at a time to the live simulated UAV. Configuring or arming never activates an effect automatically.</p>
+          </div>
+          <button type="button" id="btn-pop-attacker-lab" class="btn-secondary">Open Attack Lab window ↗</button>
+        </div>
+
+        <div class="impact-strip" id="impact-strip" role="status" aria-live="polite">
+          <div class="impact-cell"><span>Flight</span><strong id="imp-flight">Standby</strong></div>
+          <div class="impact-cell"><span>Control</span><strong id="imp-control">Manual Pilot</strong></div>
+          <div class="impact-cell"><span>Active Effect</span><strong id="imp-effect">None</strong></div>
+          <div class="impact-cell"><span>e(k)</span><strong id="imp-ek" class="mono">0.00 m</strong></div>
+          <div class="impact-cell"><span>Link</span><strong id="imp-link" class="mono">100%</strong></div>
+          <div class="impact-cell"><span>Msg Age</span><strong id="imp-age" class="mono">0.00 s</strong></div>
+          <div class="impact-cell"><span>Safety</span><strong id="imp-safety">Within limits</strong></div>
+          <button type="button" id="btn-go-studio" class="primary btn-compact" hidden>Go to Flight Studio to start flight →</button>
+        </div>
+
+        <div class="attack-deck">
+          <!-- Card 1: GPS Spoofing -->
+          <article class="card attack-card" id="card-gnss_spoofing" data-attack-card="gnss_spoofing">
+            <header class="attack-card-head">
+              <div>
+                <span class="attack-index">01 · NAVIGATION</span>
+                <h2>GPS Spoofing</h2>
+              </div>
+              <span class="status-pill" id="status-gnss_spoofing" data-tone="neutral">Inactive</span>
+            </header>
+            <p class="attack-desc">Feeds a synthetic position offset into the simulated GPS receiver. The real drone is never teleported—drift comes from the controller reacting to the false reading.</p>
+
+            <div class="preset-row" role="group" aria-label="GPS Spoofing presets">
+              <button type="button" class="preset-btn" data-preset="gnss_spoofing:gentle">Gentle (20 m)</button>
+              <button type="button" class="preset-btn" data-preset="gnss_spoofing:standard">Standard (45 m)</button>
+              <button type="button" class="preset-btn" data-preset="gnss_spoofing:strong">Strong (75 m)</button>
+            </div>
+
+            <div class="form-grid">
+              <label>East offset (m)
+                <input id="gps-bx" type="number" min="-100" max="100" step="1" value="36" />
+              </label>
+              <label>North offset (m)
+                <input id="gps-by" type="number" min="-100" max="100" step="1" value="-27" />
+              </label>
+              <label class="span-2">Duration (s)
+                <input id="gps-dur" type="number" min="0.5" max="120" step="1" value="45" />
+              </label>
+            </div>
+
+            <details class="advanced-params">
+              <summary>Advanced parameters</summary>
+              <div class="form-grid">
+                <label>Vertical offset Z (m)
+                  <input id="gps-bz" type="number" min="-40" max="40" step="1" value="0" />
+                </label>
+                <label>Spoof profile
+                  <select id="gps-mode">
+                    <option value="ramp" selected>Ramp (gradual)</option>
+                    <option value="step">Step (immediate)</option>
+                  </select>
+                </label>
+                <label class="span-2">Ramp duration (s)
+                  <input id="gps-ramp" type="number" min="0.5" max="30" step="0.5" value="3.0" />
+                </label>
+              </div>
+              <label class="check-row">
+                <input type="checkbox" id="gps-autoabort" checked />
+                <span>Auto safety stop if physical limits are exceeded</span>
+              </label>
+            </details>
+
+            <div class="attack-actions">
+              <button type="button" id="btn-arm-gnss_spoofing" class="primary">1. Arm</button>
+              <button type="button" id="btn-apply-gnss_spoofing" class="warn" disabled>2. Apply</button>
+              <button type="button" id="btn-stop-gnss_spoofing" class="danger" disabled>Stop</button>
+            </div>
+          </article>
+
+          <!-- Card 2: Communication Loss / DoS -->
+          <article class="card attack-card" id="card-comms_dos" data-attack-card="comms_dos">
+            <header class="attack-card-head">
+              <div>
+                <span class="attack-index">02 · COMMUNICATION</span>
+                <h2>Communication Loss / DoS</h2>
+              </div>
+              <span class="status-pill" id="status-comms_dos" data-tone="neutral">Inactive</span>
+            </header>
+            <p class="attack-desc">Delays or drops simulated control messages between operator and UAV. Sustained loss triggers hover (2 s) and return-to-launch (5 s) failsafes.</p>
+
+            <div class="preset-row" role="group" aria-label="Communication Loss presets">
+              <button type="button" class="preset-btn" data-preset="comms_dos:partial">Partial drop (75%)</button>
+              <button type="button" class="preset-btn" data-preset="comms_dos:latency">High latency (2.0 s)</button>
+              <button type="button" class="preset-btn" data-preset="comms_dos:blackout">Full blackout</button>
+            </div>
+
+            <div class="form-stack">
+              <label class="check-row check-card">
+                <input type="checkbox" id="dos-blackout" checked />
+                <span><strong>Complete message blackout</strong><small>Drops 100% of simulated control messages</small></span>
+              </label>
+              <label>Duration (s)
+                <input id="dos-dur" type="number" min="0.5" max="120" step="1" value="45" />
+              </label>
+            </div>
+
+            <details class="advanced-params">
+              <summary>Advanced parameters</summary>
+              <div class="form-grid">
+                <label>Packet drop rate (%)
+                  <input id="dos-drop" type="number" min="0" max="100" step="5" value="90" />
+                </label>
+                <label>Added latency (s)
+                  <input id="dos-latency" type="number" min="0" max="10" step="0.1" value="1.2" />
+                </label>
+              </div>
+              <label class="check-row">
+                <input type="checkbox" id="dos-autoabort" checked />
+                <span>Auto safety stop if physical limits are exceeded</span>
+              </label>
+            </details>
+
+            <div class="attack-actions">
+              <button type="button" id="btn-arm-comms_dos" class="primary">1. Arm</button>
+              <button type="button" id="btn-apply-comms_dos" class="warn" disabled>2. Apply</button>
+              <button type="button" id="btn-stop-comms_dos" class="danger" disabled>Stop</button>
+            </div>
+          </article>
+
+          <!-- Card 3: Replay Attack -->
+          <article class="card attack-card" id="card-replay" data-attack-card="replay">
+            <header class="attack-card-head">
+              <div>
+                <span class="attack-index">03 · MESSAGE FRESHNESS</span>
+                <h2>Replay Attack</h2>
+              </div>
+              <span class="status-pill" id="status-replay" data-tone="neutral">Inactive</span>
+            </header>
+            <p class="attack-desc">Replaces fresh operator or guidance packets with older commands recorded earlier in this flight, causing stale or reversed flight actions.</p>
+
+            <div class="preset-row" role="group" aria-label="Replay Attack presets">
+              <button type="button" class="preset-btn" data-preset="replay:recent">Recent (4 s)</button>
+              <button type="button" class="preset-btn" data-preset="replay:standard">Standard (10 s)</button>
+              <button type="button" class="preset-btn" data-preset="replay:deep">Deep history (20 s)</button>
+            </div>
+
+            <div class="form-stack">
+              <label>Replay history window (s)
+                <input id="rep-win" type="number" min="1" max="30" step="1" value="10" />
+              </label>
+              <label>Duration (s)
+                <input id="rep-dur" type="number" min="0.5" max="120" step="1" value="45" />
+              </label>
+            </div>
+
+            <details class="advanced-params">
+              <summary>Advanced parameters</summary>
+              <label class="check-row">
+                <input type="checkbox" id="rep-autoabort" checked />
+                <span>Auto safety stop if physical limits are exceeded</span>
+              </label>
+              <p class="micro-note">Fly for a few seconds before applying so genuine operator or guidance packets exist in the simulator history buffer.</p>
+            </details>
+
+            <div class="attack-actions">
+              <button type="button" id="btn-arm-replay" class="primary">1. Arm</button>
+              <button type="button" id="btn-apply-replay" class="warn" disabled>2. Apply</button>
+              <button type="button" id="btn-stop-replay" class="danger" disabled>Stop</button>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- ══════════════════════════════════════════════════════════════════
+           03 · LIVE MONITOR
+      ══════════════════════════════════════════════════════════════════ -->
+      <section id="tab3" class="tab-panel" role="tabpanel" aria-labelledby="nav-monitor" tabindex="0">
+        <div class="page-heading">
+          <div>
+            <span class="eyebrow">03 / LIVE MONITOR</span>
+            <h1>Telemetry, Boundaries &amp; Intervention Timeline</h1>
+            <p>Real-time scientific observability across the dual-phase counter-UAV timeline, geofence separation, live plots, alerts, and event stream.</p>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>Dual-Phase Intervention Timeline</h2>
+            <span class="card-sub">Pre-intervention gate &amp; post-intervention assessment</span>
+          </div>
+          <div class="timeline-steps">
+            <div class="tl-step" id="tl-1"><span>1. Threat ID</span><strong class="t">—</strong></div>
+            <div class="tl-step" id="tl-2"><span>2. Auth / Safety Check</span><strong class="t">—</strong></div>
+            <div class="tl-step" id="tl-3"><span>3. Attack Start</span><strong class="t">—</strong></div>
+            <div class="tl-step" id="tl-4"><span>4. Effect Observed</span><strong class="t">—</strong></div>
+            <div class="tl-step" id="tl-5"><span>5. Decision</span><strong class="t">—</strong></div>
+            <div class="tl-step" id="tl-6"><span>6. Final Outcome</span><strong class="t">—</strong></div>
+          </div>
+        </div>
+
+        <div class="monitor-grid">
+          <div class="card">
+            <div class="card-head">
+              <h2>Response Monitoring Charts</h2>
+              <span class="card-sub">Live time-series &amp; 2D planform comparison</span>
+            </div>
+            <canvas id="chart-route2d" class="mini-chart chart-route" width="520" height="220"></canvas>
+            <canvas id="chart-ek" class="mini-chart" width="520" height="150"></canvas>
+            <canvas id="chart-link" class="mini-chart" width="520" height="150"></canvas>
+          </div>
+
+          <div class="monitor-side">
+            <div class="card">
+              <div class="card-head">
+                <h2>Operating Boundaries</h2>
+                <span class="card-sub">Security vs. physical safety</span>
+              </div>
+              <div class="boundary-stack">
+                <div class="boundary-row">
+                  <div>
+                    <span class="boundary-k">Inner Protected Zone (Security)</span>
+                    <small>100 × 100 m restricted perimeter</small>
+                  </div>
+                  <strong id="d2-prot" class="status-pill" data-tone="ok">CLEAR</strong>
+                </div>
+                <div class="boundary-row">
+                  <div>
+                    <span class="boundary-k">Outer Physical Safety Envelope</span>
+                    <small>300 × 300 m · 2–60 m alt · clearance ≥ 2 m</small>
+                  </div>
+                  <strong id="d2-safe" class="status-pill" data-tone="ok">NOMINAL</strong>
+                </div>
+              </div>
+              <div id="d2-safe-reasons" class="safety-reasons"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h2>System Status</h2>
+                <span class="card-sub">Monitoring &amp; gate state</span>
+              </div>
+              <div class="kv-grid">
+                <div class="kv"><div class="k">Security Status</div><div class="v" id="d2-sec">Normal</div></div>
+                <div class="kv"><div class="k">Nav Consistency</div><div class="v mono" id="d2-nav">NOMINAL</div></div>
+                <div class="kv"><div class="k">Link Health / Loss</div><div class="v mono" id="d2-link">100% / 0%</div></div>
+                <div class="kv"><div class="k">Message Age</div><div class="v mono" id="d2-age">0.00 s</div></div>
+                <div class="kv"><div class="k">Auth / Safety Gate</div><div class="v mono" id="d2-gate">IDLE</div></div>
+                <div class="kv"><div class="k">Effect Active</div><div class="v" id="d2-active">Inactive</div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-2col-equal">
+          <div class="card">
+            <div class="card-head">
+              <h2>Inconsistency Alerts</h2>
+              <span class="card-sub">Detected sensor, link &amp; safety anomalies</span>
+            </div>
+            <div class="scroll-list" id="alerts-list">
+              <div class="empty-state">No inconsistencies observed.</div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>Streaming Event Log</h2>
+              <span class="card-sub">Chronological simulator record (newest first)</span>
+            </div>
+            <div class="scroll-list" id="events-list">
+              <div class="empty-state">Waiting for flight events.</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ══════════════════════════════════════════════════════════════════
+           04 · RESULTS
+      ══════════════════════════════════════════════════════════════════ -->
+      <section id="tab4" class="tab-panel" role="tabpanel" aria-labelledby="nav-results" tabindex="0">
+        <div class="page-heading">
+          <div>
+            <span class="eyebrow">04 / RESULTS</span>
+            <h1>Evidence, Defender Success &amp; Exports</h1>
+            <p>Fixed-seed Monte Carlo evaluation comparing the baseline mission against the three core synthetic effects.</p>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="eval-bar">
+            <label>Flights per scenario
+              <input id="t3-trials" type="number" value="10" min="5" max="100" />
+            </label>
+            <label>Random seed
+              <input id="t3-seed" type="number" value="1000" min="1" max="999999" />
+            </label>
+            <button type="button" id="btn-run-eval" class="primary">Run evaluation</button>
+            <div class="eval-exports">
+              <a class="button-link" href="/api/export/csv" target="_blank" rel="noopener">Telemetry CSV ↓</a>
+              <a class="button-link" href="/api/export/json" target="_blank" rel="noopener">State JSON ↓</a>
+            </div>
+            <span id="eval-status" class="eval-status" role="status"></span>
+          </div>
+        </div>
+
+        <div class="definition-banner" role="note">
+          <strong>Defender Success Definition:</strong>
+          <span>Defender success = Unauthorized mission prevented (disrupted) <em>AND</em> zero physical safety breaches. Safety breaches are measured independently of mission outcome.</span>
+        </div>
+
+        <div class="results-overview">
+          <div class="kpi-card">
+            <span>Flights analysed</span>
+            <strong id="friendly-trials">—</strong>
+            <small>Repeatable simulated trials</small>
+          </div>
+          <div class="kpi-card">
+            <span>Baseline completion</span>
+            <strong id="friendly-baseline">—</strong>
+            <small>Reference flight without effect</small>
+          </div>
+          <div class="kpi-card">
+            <span>Highest safe disruption</span>
+            <strong id="friendly-best">—</strong>
+            <small>Best defender success rate</small>
+          </div>
+          <div class="kpi-card">
+            <span>Safety breaches</span>
+            <strong id="friendly-breaches">—</strong>
+            <small>Across core attack scenarios</small>
+          </div>
+        </div>
+
+        <div id="friendly-comparison" class="friendly-comparison">
+          <div class="results-empty">
+            <h2>No batch evaluation run yet</h2>
+            <p>Click <strong>Run evaluation</strong> above to compare the baseline against GPS Spoofing, Communication Loss / DoS, and Replay Attack across deterministic seeds.</p>
+          </div>
+        </div>
+
+        <div class="results-legend">
+          <span><i class="key-completed"></i> Mission completed</span>
+          <span><i class="key-disrupted"></i> Mission disrupted (total)</span>
+          <span><i class="key-safe"></i> Safe disruption (defender success)</span>
+          <span><i class="key-unsafe"></i> Safety breach (independent)</span>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>Scientific Comparison Table</h2>
+            <span class="card-sub">All evaluated scenarios · measured simulator outputs only</span>
+          </div>
+          <div class="table-wrap">
+            <table class="metrics-table" id="eval-table">
+              <thead>
+                <tr>
+                  <th>Scenario</th>
+                  <th>Trials</th>
+                  <th>Completion</th>
+                  <th>Total Disruption</th>
+                  <th>Safe Disruption</th>
+                  <th>Safety Breach</th>
+                  <th>Mean Max e(k)</th>
+                  <th>Mean Max Route Offset</th>
+                  <th>Pre-Effect Delay</th>
+                  <th>Response Delay</th>
+                  <th>Outcomes (C/I/D/L)</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="grid-2col-equal">
+          <div class="card">
+            <div class="card-head">
+              <h2>2×2 Detection Confusion Matrix</h2>
+              <span class="card-sub">Monitor anomaly detection accuracy</span>
+            </div>
+            <div class="cm-grid" id="cm-grid">
+              <div class="cm-cell cm-positive"><div class="num" id="cm-tp">—</div><div>True Positive (TP)</div></div>
+              <div class="cm-cell cm-negative"><div class="num" id="cm-fn">—</div><div>False Negative (FN)</div></div>
+              <div class="cm-cell cm-warning"><div class="num" id="cm-fp">—</div><div>False Positive (FP)</div></div>
+              <div class="cm-cell cm-neutral"><div class="num" id="cm-tn">—</div><div>True Negative (TN)</div></div>
+            </div>
+            <div class="kv-grid" style="margin-top:12px;" id="cm-metrics">
+              <div class="kv"><div class="k">Accuracy</div><div class="v mono" id="cm-acc">—</div></div>
+              <div class="kv"><div class="k">Precision</div><div class="v mono" id="cm-prec">—</div></div>
+              <div class="kv"><div class="k">Recall</div><div class="v mono" id="cm-rec">—</div></div>
+              <div class="kv"><div class="k">F1-Score / FPR</div><div class="v mono" id="cm-f1fpr">—</div></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>Run History</h2>
+              <span class="card-sub">Completed live &amp; scripted sessions</span>
+            </div>
+            <div class="scroll-list" id="run-history-list">
+              <div class="empty-state">Complete a run or click Run evaluation to populate history.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>Generated SVG Experiment Plots</h2>
+            <span class="card-sub">Exported directly from the evaluation engine</span>
+          </div>
+          <div class="svg-gallery" id="svg-gallery">
+            <img id="img-traj" alt="Run evaluation to generate trajectory comparison chart" />
+            <img id="img-ek" alt="Run evaluation to generate position error e(k) chart" />
+            <img id="img-metrics" alt="Run evaluation to generate outcome metrics chart" />
+            <img id="img-cm" alt="Run evaluation to generate confusion matrix chart" />
+          </div>
+        </div>
+      </section>
+
+      <!-- ══════════════════════════════════════════════════════════════════
+           05 · LAB & SETTINGS
+      ══════════════════════════════════════════════════════════════════ -->
+      <section id="tab5" class="tab-panel" role="tabpanel" aria-labelledby="nav-settings" tabindex="0">
+        <div class="page-heading">
+          <div>
+            <span class="eyebrow">05 / LAB &amp; SETTINGS</span>
+            <h1>Paired Device, Benchmarks &amp; World Notes</h1>
+            <p>Manage classroom second-device pairing, reproducible CCY4301 course benchmarks, and geographic modeling assumptions.</p>
+          </div>
+        </div>
+
+        <div class="settings-grid">
+          <div class="card">
+            <div class="card-head">
+              <h2>Paired Second-Device Lab</h2>
+              <span class="tag">SYNTHETIC ONLY</span>
+            </div>
+            <p class="section-note">Let a teammate on the same private classroom Wi-Fi / LAN open <code>/lab.html</code> and apply <strong>ONLY the 3 synthetic effects</strong> (GPS Spoofing, Communication Loss / DoS, Replay) to this simulator. Requires launching the host with <code>--lan</code> or <code>Start-Paired-Lab.cmd</code>. Pairings expire after 15 minutes.</p>
+
+            <div class="btn-row">
+              <button type="button" id="btn-pair-lab" class="primary">Pair another device ↗</button>
+              <button type="button" id="btn-revoke-lab" class="danger" hidden>Disconnect / Revoke</button>
+            </div>
+            <p id="lab-pair-status" class="section-note" role="status">Checking local pairing status…</p>
+
+            <div id="lab-pair-details" class="pair-details" hidden>
+              <label>Open on the paired device
+                <input id="lab-pair-url" readonly class="mono" />
+              </label>
+              <label>Temporary pairing key
+                <input id="lab-pair-key" readonly class="mono" />
+              </label>
+              <button type="button" id="btn-copy-pair" class="btn-secondary">Copy URL &amp; key</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>Reproducible Course Benchmarks</h2>
+              <span class="tag">CCY4301</span>
+            </div>
+            <p class="section-note">Manual flight in Flight Studio is built for interactive exploration from any launch point. Use these benchmark controls when you need fixed-seed, scripted runs along the documented course route.</p>
+
+            <div class="form-grid">
+              <label>Playback speed
+                <select id="t1-speed">
+                  <option value="1" selected>1× real time</option>
+                  <option value="2">2× speed</option>
+                  <option value="4">4× speed</option>
+                </select>
+              </label>
+              <label>Random seed
+                <input id="t1-seed" type="number" value="42" />
+              </label>
+              <label class="span-2">Scripted benchmark preset (resets into scripted route)
+                <select id="t1-scenario">
+                  <option value="none">No-Action Baseline</option>
+                  <option value="benign_noisy">Benign-Noisy Control (Authorized)</option>
+                  <option value="gnss_spoofing">GPS Spoofing</option>
+                  <option value="comms_dos">Communication Loss / DoS</option>
+                  <option value="replay">Replay Attack</option>
+                  <option value="unauthorized_cmd">Unauthorized Command (Benchmark)</option>
+                </select>
+              </label>
+            </div>
+            <div class="btn-row">
+              <button type="button" id="btn-wp-clear" class="btn-secondary">Reset Route to Course Waypoints</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card world-card">
+          <div class="card-head">
+            <h2>Geographic World &amp; Scientific Limits</h2>
+            <a class="button-link" href="/help.html">Open offline Field Guide ↗</a>
+          </div>
+          <div class="limits-grid">
+            <div class="limit-item">
+              <h3>OpenStreetMap Attribution (ODbL 1.0)</h3>
+              <p>Bundled offline Port Said extract (origin <strong>31.265° N, 32.302° E</strong>, local ENU metres): <strong>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a></strong>. No runtime tile servers or Internet requests are used during flight.</p>
+            </div>
+            <div class="limit-item">
+              <h3>Footprints &amp; Estimated Heights</h3>
+              <p>Includes <strong>711</strong> real building footprints and 530 street segments. Heights are estimated deterministically for <strong>707 of 711</strong> buildings without OSM height/level tags; facades are illustrative, not photogrammetry.</p>
+            </div>
+            <div class="limit-item">
+              <h3>Virtual Research Enclosure</h3>
+              <p>The <strong>118 × 118 m</strong> training enclosure at the origin (containing the 100 × 100 m inner protected zone) and its approach corridor are fictional and replace 6 mapped structures to keep the assignment mission reproducible.</p>
+            </div>
+            <div class="limit-item">
+              <h3>Physical &amp; Scope Boundaries</h3>
+              <p>Ground is modeled as a flat coastal plane and building contact uses an inelastic teaching model. All telemetry and cyber effects are <strong>100% synthetic</strong> with zero real RF, GNSS, or live UAV interaction.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="workspace-footer">
+      <span>AERIS · Port Said Coastal Flight Lab (CCY4301)</span>
+      <span><strong>SIMULATION ONLY</strong> · All flight telemetry and cyber effects are synthetic.</span>
+    </footer>
   </div>
 
-  <header class="topbar">
-    <div class="brand">
-      <h1>Cyberattack-Based Anti-Drone System (CCY4301)</h1>
-      <span>Live Playable 3D Drone Game + Real-Time Counter-UAV Attack Injection — Dr. Ashraf Samy</span>
-    </div>
-    <div class="header-pills">
-      <div class="pill">Sim: <strong id="hdr-sim-state">LIVE</strong></div>
-      <div class="pill">Effect: <strong id="hdr-scenario">baseline</strong></div>
-      <div class="pill">Mode: <strong id="hdr-mode">PILOT</strong></div>
-      <div class="pill">Time: <strong id="hdr-time">0.0 s</strong></div>
-      <div class="pill status-NOMINAL" id="hdr-sec-pill">Security: <strong id="hdr-sec-status">NOMINAL</strong></div>
-      <button id="btn-pop-attacker" class="warn" title="Open Tab 2 Attacker Console in a second window side-by-side while you fly!">
-        ↗ Open Attacker Tab (Side Window)
-      </button>
-    </div>
-  </header>
+  <div id="action-feedback" class="action-feedback" role="status" aria-live="polite" hidden></div>
 
-  <nav class="tabs">
-    <button class="tab-btn active" data-tab="tab1">Tab 1 — Playable 3D Drone &amp; Map</button>
-    <button class="tab-btn" data-tab="tab2">Tab 2 — Live Attacker / Counter-UAV Console</button>
-    <button class="tab-btn" data-tab="tab3">Tab 3 — Evaluation &amp; Logs</button>
-  </nav>
-
-  <!-- TAB 1: PLAYABLE 3D DRONE & MAP -->
-  <section id="tab1" class="tab-panel active">
-    <div class="grid-2col">
-      <div>
-        <div class="viewport-wrap">
-          <canvas id="canvas3d" width="980" height="540"></canvas>
-          <div class="viewport-hud" id="hud3d">
-            <strong>LIVE 3D FLIGHT</strong> | Cam: <span id="hud-cam">CHASE</span> |
-            <strong>W/S</strong> Fwd/Back • <strong>A/D</strong> Strafe • <strong>Q/E</strong> Turn • <strong>Space/Shift</strong> Up/Down
-          </div>
-          <div class="hud-attack-banner" id="hud-attack-banner" style="display:none;"></div>
-          <div class="hud-crosshair">+</div>
-          <div class="hud-mission-box" id="hud-mission-box">
-            <div id="hud-mission-label">Objective: Fly into Green Courtyard Helipad (0, 0) &amp; Hover 5s</div>
-            <div class="hud-bar-bg"><div class="hud-bar-fill" id="hud-mission-fill" style="width:0%"></div></div>
-          </div>
-          <div class="viewport-legend">
-            <span class="dot purple"></span>True Drone p_ref(k)
-            <span class="dot red"></span>Spoofed Ghost p_rep(k)
-            <span class="dot geofence"></span>Restricted Site (100×100m)
-          </div>
-        </div>
-
-        <div class="card" style="margin-top:12px;">
-          <h2>Camera, Mouse-Steer &amp; Scene Overlays</h2>
-          <div class="btn-row">
-            <button data-cam="chase" class="cam-btn primary">Chase Cam</button>
-            <button data-cam="fpv" class="cam-btn">FPV Nose Cam</button>
-            <button data-cam="orbit" class="cam-btn">3D Orbit</button>
-            <button data-cam="free" class="cam-btn">Free Camera</button>
-            <button data-cam="top" class="cam-btn">Top-Down 3D</button>
-            <button id="btn-mouse-steer">Mouse-Steer (M): OFF</button>
-            <button id="btn-toggle-geo" class="primary">3D Geofence: ON</button>
-            <button id="btn-wp-place">Click-3D Waypoints: OFF</button>
-          </div>
-          <div style="color:var(--muted);font-size:11px;">
-            <strong>Tip:</strong> Fly with <strong>W / A / S / D</strong>, turn with <strong>Q / E</strong> (or press <strong>M</strong> &amp; click the 3D view for Mouse-Steer, <strong>Esc</strong> to unlock), climb/descend with <strong>Space / Shift</strong>. Open <strong>Tab 2</strong> (or click <em>Open Attacker Tab</em> above) to launch live GPS Spoofing, Jamming, Replay, or Hijack while flying!
-          </div>
-        </div>
-
-        <div class="card">
-          <h2>Live 6-DoF UAV Telemetry &amp; 4-Motor Actuation (Simulated)</h2>
-          <div class="kv-grid-4">
-            <div class="kv"><div class="k">Reference Pos (x, y, z)</div><div class="v" id="tel-ref">0, 0, 0</div></div>
-            <div class="kv"><div class="k">Reported Pos (x, y, z)</div><div class="v" id="tel-rep">0, 0, 0</div></div>
-            <div class="kv"><div class="k">Position Disagreement e(k)</div><div class="v" id="tel-ek">0.00 m</div></div>
-            <div class="kv"><div class="k">Path Deviation</div><div class="v" id="tel-dev">0.00 m</div></div>
-            <div class="kv"><div class="k">Speed / Altitude</div><div class="v" id="tel-spd">0.0 m/s | 0.0 m</div></div>
-            <div class="kv"><div class="k">Attitude (R / P / Y)</div><div class="v" id="tel-att">0° / 0° / 0°</div></div>
-            <div class="kv"><div class="k">Nav / Link Status</div><div class="v" id="tel-navlink">NOMINAL / NOMINAL</div></div>
-            <div class="kv"><div class="k">Target Hold / Rotors</div><div class="v" id="tel-prog">0% | 5200 RPM</div></div>
-          </div>
-        </div>
-      </div>
-
-      <div>
-        <div class="card">
-          <h2>Interactive Topographic &amp; Geofence Map <span>Click Map to Add Waypoint</span></h2>
-          <canvas id="tactical-map" width="420" height="310" class="tactical-map-canvas"></canvas>
-        </div>
-
-        <div class="card">
-          <h2>Flight Mode &amp; Session Controls</h2>
-          <div class="btn-row">
-            <button id="btn-play" class="success">▶ Resume</button>
-            <button id="btn-pause" class="warn">⏸ Pause</button>
-            <button id="btn-step">Step</button>
-            <button id="btn-reset" class="danger">↺ Respawn Drone</button>
-            <button id="btn-wp-clear">Reset Route</button>
-          </div>
-          <div class="form-grid">
-            <label>Control Mode
-              <select id="t1-mode">
-                <option value="PILOT" selected>PILOT GAME (WASD / Mouse / Pad)</option>
-                <option value="SCRIPTED">AI WAYPOINT AUTOPILOT (Scripted)</option>
-                <option value="WAYPOINT">CUSTOM WAYPOINT AUTOPILOT</option>
-              </select>
-            </label>
-            <label>Sim Speed
-              <select id="t1-speed">
-                <option value="1">1× (Real-time Game)</option>
-                <option value="2">2× Fast</option>
-                <option value="4">4× Turbo</option>
-              </select>
-            </label>
-            <label>Scripted Benchmark Preset (Resets)
-              <select id="t1-scenario">
-                <option value="none">No-Action Baseline</option>
-                <option value="benign_noisy">Benign-Noisy Control (Authorized)</option>
-                <option value="gnss_spoofing">GNSS / GPS Spoofing</option>
-                <option value="comms_dos">Comms DoS / Jamming Effect</option>
-                <option value="replay">Replay Attack</option>
-                <option value="unauthorized_cmd">Unauthorized Command</option>
-              </select>
-            </label>
-            <label>Random Seed
-              <input id="t1-seed" type="number" value="42" />
-            </label>
-          </div>
-        </div>
-
-        <div class="card">
-          <h2>On-Screen Flight Pad &amp; Quick Actions</h2>
-          <div class="btn-row">
-            <button id="btn-takeoff">Climb</button>
-            <button id="btn-hold">Brake / Hold</button>
-            <button id="btn-land">Descend</button>
-            <button id="btn-abort" class="danger">Abort Mission</button>
-          </div>
-          <div class="dpad">
-            <button data-pilot="7,0,0,0">↑ Fwd (W)</button>
-            <button data-pilot="-7,0,0,0">↓ Back (S)</button>
-            <button data-pilot="0,-6,0,0">← Left (A)</button>
-            <button data-pilot="0,6,0,0">→ Right (D)</button>
-            <button data-pilot="0,0,0,65">↺ Yaw L (Q)</button>
-            <button data-pilot="0,0,0,-65">↻ Yaw R (E)</button>
-            <button data-pilot="0,0,3,0">▲ Up (Space)</button>
-            <button data-pilot="0,0,-3,0">▼ Down (Shift)</button>
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- TAB 2: COUNTER-UAV CYBER-EFFECT DASHBOARD -->
-  <section id="tab2" class="tab-panel">
-    <div class="card">
-      <h2>Dual-Phase Decision &amp; Observation Timeline (PDF §6 &amp; §7)</h2>
-      <div class="timeline-steps">
-        <div class="tl-step" id="tl-1">1. Threat ID<span class="t">—</span></div>
-        <div class="tl-step" id="tl-2">2. Auth/Safety Check<span class="t">—</span></div>
-        <div class="tl-step" id="tl-3">3. Attack Start<span class="t">—</span></div>
-        <div class="tl-step" id="tl-4">4. Effect Observed<span class="t">—</span></div>
-        <div class="tl-step" id="tl-5">5. Decision<span class="t">—</span></div>
-        <div class="tl-step" id="tl-6">6. Final Outcome<span class="t">—</span></div>
-      </div>
-    </div>
-
-    <div class="grid-dash">
-      <div>
-        <div class="card">
-          <h2>Live Counter-UAV Cyber-Effect Injector <span>Hits Moving Drone Live!</span></h2>
-          <div class="kv-grid" style="margin-bottom:10px;">
-            <div class="kv"><div class="k">Actor / Target</div><div class="v" style="font-size:11px;">Anti-Drone → Live UAV</div></div>
-            <div class="kv"><div class="k">Auth / Safety Gate</div><div class="v" id="d2-gate">IDLE</div></div>
-            <div class="kv"><div class="k">Scope Constraint</div><div class="v" style="font-size:11px;">Software-Only / Offline</div></div>
-            <div class="kv"><div class="k">Effect Active</div><div class="v" id="d2-active">NO</div></div>
-          </div>
-          <div class="form-grid">
-            <label>Live Attack Type (No Reset!)
-              <select id="t2-scenario">
-                <option value="gnss_spoofing" selected>GNSS / GPS Spoofing (Phantom Pull)</option>
-                <option value="comms_dos">Comms DoS / Jamming (Drop Sticks / RTH)</option>
-                <option value="replay">Replay Attack (Ghost Past Inputs)</option>
-                <option value="unauthorized_cmd">Unauthorized Command Hijack</option>
-                <option value="none">None (Clean Channel)</option>
-              </select>
-            </label>
-            <label>Hijack Command (for Unauth Cmd)
-              <select id="t2-unauth-cmd">
-                <option value="RTH">Force Return-To-Home (RTH)</option>
-                <option value="DIVERT">Hijack Divert (-110, 95, 25)</option>
-                <option value="HOVER">Force Freeze / Hover</option>
-              </select>
-            </label>
-            <label>Duration (s)
-              <input id="t2-dur" type="number" step="1" value="45.0" />
-            </label>
-            <label>Spoof Bias X / Y (m)
-              <div style="display:flex;gap:4px;">
-                <input id="t2-bx" type="number" value="45" style="width:50%;" />
-                <input id="t2-by" type="number" value="-35" style="width:50%;" />
-              </div>
-            </label>
-            <label>DoS Drop Rate (0–1)
-              <input id="t2-drop" type="number" step="0.05" min="0" max="1" value="0.90" />
-            </label>
-            <label>Replay Window (s)
-              <input id="t2-repwin" type="number" step="1" min="1" value="10" />
-            </label>
-          </div>
-          <div class="btn-row">
-            <label style="display:flex;align-items:center;gap:5px;font-size:11px;">
-              <input type="checkbox" id="t2-dos-blackout" checked /> Full DoS Blackout
-            </label>
-            <label style="display:flex;align-items:center;gap:5px;font-size:11px;">
-              <input type="checkbox" id="t2-reqauth" /> Target Requires Auth
-            </label>
-            <label style="display:flex;align-items:center;gap:5px;font-size:11px;">
-              <input type="checkbox" id="t2-autoabort" checked /> Auto Safety Abort
-            </label>
-          </div>
-          <div class="btn-row" style="margin-top:6px;">
-            <button id="btn-arm" class="primary">1. Authorize &amp; Arm</button>
-            <button id="btn-launch" class="warn">2. 🔥 Launch Live Attack NOW</button>
-            <button id="btn-stop-eff" class="danger">⏹ Stop Attack (Restore Pilot)</button>
-          </div>
-          <div style="color:var(--muted);font-size:11px;">
-            Selecting or launching an attack here <strong>never resets the drone</strong>—it injects directly into the live flying UAV in Tab 1!
-          </div>
-        </div>
-
-        <div class="card">
-          <h2>Safety Indicators (Separated Boundaries)</h2>
-          <div class="kv-grid">
-            <div class="kv">
-              <div class="k">Protected Zone Intrusion (Security)</div>
-              <div class="v" id="d2-prot">CLEAR</div>
-            </div>
-            <div class="kv">
-              <div class="k">Physical Safety Envelope (Safety)</div>
-              <div class="v" id="d2-safe">NOMINAL</div>
-            </div>
-          </div>
-          <div id="d2-safe-reasons" style="margin-top:6px;font-size:11px;color:#fca5a5;"></div>
-        </div>
-      </div>
-
-      <div>
-        <div class="card">
-          <h2>Real-Time Operations &amp; Telemetry Charts</h2>
-          <canvas id="chart-route2d" class="mini-chart" width="420" height="200" style="height:200px;"></canvas>
-          <canvas id="chart-ek" class="mini-chart" width="420" height="140"></canvas>
-          <canvas id="chart-link" class="mini-chart" width="420" height="140"></canvas>
-        </div>
-      </div>
-
-      <div>
-        <div class="card">
-          <h2>UAV Security Status Monitoring</h2>
-          <div class="kv-grid">
-            <div class="kv"><div class="k">Security Status</div><div class="v" id="d2-sec">NOMINAL</div></div>
-            <div class="kv"><div class="k">Nav Consistency</div><div class="v" id="d2-nav">NOMINAL</div></div>
-            <div class="kv"><div class="k">Link Health / Loss</div><div class="v" id="d2-link">100% / 0%</div></div>
-            <div class="kv"><div class="k">Message Age (Freshness)</div><div class="v" id="d2-age">0.0 s</div></div>
-          </div>
-        </div>
-
-        <div class="card">
-          <h2>Inconsistency Alerts (Monitoring Module)</h2>
-          <div class="scroll-list" id="alerts-list"></div>
-        </div>
-
-        <div class="card">
-          <h2>Shared Event Log</h2>
-          <div class="scroll-list" id="events-list"></div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- TAB 3: EVALUATION & LOGS -->
-  <section id="tab3" class="tab-panel">
-    <div class="card">
-      <h2>Batch Monte Carlo Evaluation &amp; Exports (All Values Simulated)</h2>
-      <div class="btn-row" style="align-items:center;">
-        <label style="font-size:12px;">Trials / Condition:
-          <input id="t3-trials" type="number" value="20" min="5" max="100" style="width:70px;" />
-        </label>
-        <button id="btn-run-eval" class="primary">Run Monte Carlo Evaluation</button>
-        <a href="/api/export/csv" target="_blank"><button>Export Current Telemetry CSV</button></a>
-        <a href="/api/export/json" target="_blank"><button>Export Live State JSON</button></a>
-        <span id="eval-status" style="color:var(--muted);font-size:12px;"></span>
-      </div>
-    </div>
-
-    <div class="grid-2col">
-      <div class="card">
-        <h2>PDF §8 Quantitative Performance Comparison (Simulated)</h2>
-        <div style="overflow-x:auto;">
-          <table class="metrics-table" id="eval-table">
-            <thead>
-              <tr>
-                <th>Scenario</th>
-                <th>Trials</th>
-                <th>Comp %</th>
-                <th>Safe Disr %</th>
-                <th>Safety Breach %</th>
-                <th>Max e(k)</th>
-                <th>Max Dev</th>
-                <th>Pre Delay</th>
-                <th>Post Delay</th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-          </table>
-        </div>
-      </div>
-
-      <div class="card">
-        <h2>Anomaly Detection Confusion Matrix (Simulated)</h2>
-        <div class="cm-grid" id="cm-grid">
-          <div class="cm-cell" style="background:rgba(20,83,45,0.45);"><div class="num" id="cm-tp">—</div><div>True Positive (TP)</div></div>
-          <div class="cm-cell" style="background:rgba(127,29,29,0.45);"><div class="num" id="cm-fn">—</div><div>False Negative (FN)</div></div>
-          <div class="cm-cell" style="background:rgba(120,53,15,0.45);"><div class="num" id="cm-fp">—</div><div>False Positive (FP)</div></div>
-          <div class="cm-cell" style="background:rgba(30,58,138,0.45);"><div class="num" id="cm-tn">—</div><div>True Negative (TN)</div></div>
-        </div>
-        <div class="kv-grid" style="margin-top:10px;" id="cm-metrics">
-          <div class="kv"><div class="k">Accuracy</div><div class="v" id="cm-acc">—</div></div>
-          <div class="kv"><div class="k">Precision</div><div class="v" id="cm-prec">—</div></div>
-          <div class="kv"><div class="k">Recall</div><div class="v" id="cm-rec">—</div></div>
-          <div class="kv"><div class="k">F1-Score / FPR</div><div class="v" id="cm-f1fpr">—</div></div>
-        </div>
-      </div>
-    </div>
-
-    <div class="card">
-      <h2>Generated Quantitative SVG Charts (Simulated)</h2>
-      <div class="svg-gallery" id="svg-gallery">
-        <img id="img-traj" alt="Run evaluation to generate trajectory chart" />
-        <img id="img-ek" alt="Run evaluation to generate e(k) chart" />
-        <img id="img-metrics" alt="Run evaluation to generate outcome metrics chart" />
-        <img id="img-cm" alt="Run evaluation to generate confusion matrix chart" />
-      </div>
-    </div>
-
-    <div class="card">
-      <h2>Interactive Run History</h2>
-      <div class="scroll-list" id="run-history-list"></div>
-    </div>
-  </section>
-
+  <script src="/map3d.js"></script>
   <script src="/viewport3d.js"></script>
   <script src="/app.js"></script>
 </body>

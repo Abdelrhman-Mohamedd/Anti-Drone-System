@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="referrer" content="no-referrer" />
+  <title>AERIS — Paired Attack Lab</title>
+  <link rel="icon" href="/assets/aeris-mark.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/lab.css" />
+  <script src="/lab.js" defer></script>
+</head>
+<body>
+  <header class="lab-header">
+    <a class="brand" href="/lab.html" aria-label="AERIS paired lab">
+      <span class="brand-mark" aria-hidden="true">A</span>
+      <span>
+        <strong>AERIS</strong>
+        <small>PORT SAID · PAIRED ATTACK LAB</small>
+      </span>
+    </a>
+    <div class="header-right">
+      <span class="sim-chip">SIMULATION ONLY</span>
+      <div class="connection" id="connection" data-state="off"><i></i><span id="connection-label">Not paired</span></div>
+    </div>
+  </header>
+
+  <main>
+    <section class="intro">
+      <div>
+        <span class="eyebrow">PAIRED CLASSROOM COMPANION</span>
+        <h1>Synthetic Cyber-Effect Controller</h1>
+        <p>Apply one of the three synthetic effects to the host’s live simulated flight. All effects operate strictly inside AERIS with automatic physical safety limits enabled.</p>
+      </div>
+    </section>
+
+    <section class="pair-card" id="pair-card" aria-labelledby="pair-title">
+      <div class="pair-copy">
+        <span class="step-number">01</span>
+        <h2 id="pair-title">Connect to the host simulator</h2>
+        <p>Ask the host operator to enable pairing in <strong>05 Lab &amp; Settings</strong>, then enter the temporary pairing key below. Both devices must be on the same trusted private LAN.</p>
+        <small id="host-address" class="mono"></small>
+      </div>
+      <form id="pair-form">
+        <label for="pair-code">Temporary pairing key</label>
+        <div class="pair-entry">
+          <input id="pair-code" type="password" required autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste temporary key from host" aria-describedby="pair-note" />
+          <button type="submit" id="pair-submit" class="primary">Connect ↗</button>
+        </div>
+        <small id="pair-note">Stored only in this tab’s session storage and sent via request header — never placed in the URL.</small>
+      </form>
+    </section>
+
+    <div class="paired-banner" id="paired-banner" hidden>
+      <div>
+        <span class="live-dot"></span>
+        <strong>Paired with host</strong>
+        <span id="paired-host" class="mono"></span>
+      </div>
+      <button type="button" id="disconnect" class="quiet">Disconnect this device</button>
+    </div>
+
+    <p class="feedback" id="feedback" role="status" aria-live="polite" hidden></p>
+
+    <section id="lab-workspace" aria-label="Simulated effect controls">
+      <div class="section-heading">
+        <div>
+          <span class="eyebrow">CHOOSE EXPERIMENT</span>
+          <h2>Select one synthetic effect</h2>
+        </div>
+        <span class="muted">Configuring or arming never activates an effect automatically.</span>
+      </div>
+
+      <div class="effect-cards" role="group" aria-label="Select a simulated effect">
+        <button type="button" class="effect-card selected" data-effect="gnss_spoofing" aria-pressed="true">
+          <div class="effect-top">
+            <span class="effect-number">01 · NAVIGATION</span>
+            <span class="card-status" id="card-status-gnss_spoofing" data-tone="neutral">Inactive</span>
+          </div>
+          <strong>GPS Spoofing</strong>
+          <span>Feeds a synthetic position offset into the simulated GPS receiver without teleporting the real UAV.</span>
+        </button>
+
+        <button type="button" class="effect-card" data-effect="comms_dos" aria-pressed="false">
+          <div class="effect-top">
+            <span class="effect-number">02 · COMMUNICATION</span>
+            <span class="card-status" id="card-status-comms_dos" data-tone="neutral">Inactive</span>
+          </div>
+          <strong>Communication Loss / DoS</strong>
+          <span>Drops or delays simulated control packets, triggering hover (2 s) and return-to-launch (5 s) failsafes.</span>
+        </button>
+
+        <button type="button" class="effect-card" data-effect="replay" aria-pressed="false">
+          <div class="effect-top">
+            <span class="effect-number">03 · MESSAGE FRESHNESS</span>
+            <span class="card-status" id="card-status-replay" data-tone="neutral">Inactive</span>
+          </div>
+          <strong>Replay Attack</strong>
+          <span>Replaces fresh control packets with older commands recorded earlier in this simulated flight.</span>
+        </button>
+      </div>
+
+      <div class="lab-grid">
+        <section class="card control-card" aria-labelledby="control-title">
+          <div class="card-heading">
+            <span class="step-number">02</span>
+            <h2 id="control-title">Configure &amp; Arm</h2>
+            <span class="status-pill" id="gate-label" data-tone="neutral">Inactive</span>
+          </div>
+          <p class="effect-description" id="effect-description">Feeds a synthetic position offset into the simulated GPS receiver. The real drone is never teleported—drift comes from the controller reacting to the false reading.</p>
+
+          <form id="effect-form">
+            <!-- GPS Spoofing Controls -->
+            <div id="gps-settings" class="settings">
+              <div class="preset-row" role="group" aria-label="GPS Spoofing presets">
+                <button type="button" class="preset-btn" data-preset="gnss_spoofing:gentle">Gentle (20 m)</button>
+                <button type="button" class="preset-btn" data-preset="gnss_spoofing:standard">Standard (45 m)</button>
+                <button type="button" class="preset-btn" data-preset="gnss_spoofing:strong">Strong (75 m)</button>
+              </div>
+              <div class="field-row">
+                <div>
+                  <label for="gps-east">East offset <span>m</span></label>
+                  <input id="gps-east" type="number" min="-100" max="100" step="1" value="36" required />
+                </div>
+                <div>
+                  <label for="gps-north">North offset <span>m</span></label>
+                  <input id="gps-north" type="number" min="-100" max="100" step="1" value="-27" required />
+                </div>
+              </div>
+              <details class="advanced-params">
+                <summary>Advanced parameters</summary>
+                <div class="field-row">
+                  <div>
+                    <label for="gps-z">Vertical offset Z <span>m</span></label>
+                    <input id="gps-z" type="number" min="-40" max="40" step="1" value="0" />
+                  </div>
+                  <div>
+                    <label for="gps-mode">Spoof profile</label>
+                    <select id="gps-mode">
+                      <option value="ramp" selected>Ramp (gradual)</option>
+                      <option value="step">Step (immediate)</option>
+                    </select>
+                  </div>
+                </div>
+                <div style="margin-top:10px;">
+                  <label for="gps-ramp">Ramp duration <span>s</span></label>
+                  <input id="gps-ramp" type="number" min="0.5" max="30" step="0.5" value="3.0" />
+                </div>
+              </details>
+            </div>
+
+            <!-- Comms DoS Controls -->
+            <div id="comms-settings" class="settings" hidden>
+              <div class="preset-row" role="group" aria-label="Communication Loss presets">
+                <button type="button" class="preset-btn" data-preset="comms_dos:partial">Partial drop (75%)</button>
+                <button type="button" class="preset-btn" data-preset="comms_dos:latency">High latency (2.0 s)</button>
+                <button type="button" class="preset-btn" data-preset="comms_dos:blackout">Full blackout</button>
+              </div>
+              <label class="check-label">
+                <input id="blackout" type="checkbox" checked />
+                <span>Complete message blackout (100% drop)</span>
+              </label>
+              <details class="advanced-params" id="comms-advanced">
+                <summary>Advanced parameters</summary>
+                <div id="loss-settings" class="field-row">
+                  <div>
+                    <label for="packet-loss">Packet drop rate <span>%</span></label>
+                    <input id="packet-loss" type="number" min="0" max="100" step="5" value="90" />
+                  </div>
+                  <div>
+                    <label for="latency">Added latency <span>s</span></label>
+                    <input id="latency" type="number" min="0" max="10" step="0.1" value="1.2" />
+                  </div>
+                </div>
+                <p class="field-note">Interrupts only the simulator’s virtual control stream; generates no network or radio traffic.</p>
+              </details>
+            </div>
+
+            <!-- Replay Controls -->
+            <div id="replay-settings" class="settings" hidden>
+              <div class="preset-row" role="group" aria-label="Replay presets">
+                <button type="button" class="preset-btn" data-preset="replay:recent">Recent (4 s)</button>
+                <button type="button" class="preset-btn" data-preset="replay:standard">Standard (10 s)</button>
+                <button type="button" class="preset-btn" data-preset="replay:deep">Deep history (20 s)</button>
+              </div>
+              <label for="replay-window">Replay history window <span>seconds</span></label>
+              <input id="replay-window" type="number" min="1" max="30" step="1" value="10" />
+              <details class="advanced-params">
+                <summary>Advanced notes</summary>
+                <p class="field-note">Ensure the host UAV has been flying for a few seconds so recorded simulated packets exist in the replay history buffer.</p>
+              </details>
+            </div>
+
+            <div class="duration-row">
+              <label for="duration">Effect duration <span>seconds</span></label>
+              <input id="duration" type="number" min="0.5" max="120" step="0.5" value="45" required />
+            </div>
+
+            <div class="safety-note">
+              <strong>Automatic physical safety stop is always active</strong>
+              <span>Host checks target authorization and safety envelope limits before arming and applying.</span>
+            </div>
+
+            <div class="actions">
+              <button type="button" id="arm" class="primary" disabled>1. Arm</button>
+              <button type="button" id="apply" class="warn" disabled>2. Apply</button>
+              <button type="button" id="stop" class="danger" disabled>Stop</button>
+            </div>
+          </form>
+          <p id="action-help" class="field-note">Pair with the host simulator to enable controls.</p>
+        </section>
+
+        <section class="card telemetry-card" aria-labelledby="telemetry-title">
+          <div class="card-heading">
+            <span class="step-number">03</span>
+            <h2 id="telemetry-title">Live Host Telemetry</h2>
+            <span class="status-pill" id="flight-state" data-tone="neutral">Waiting</span>
+          </div>
+
+          <div class="effect-status" id="effect-status" data-active="false">
+            <div>
+              <strong id="effect-status-title">Waiting for host telemetry</strong>
+              <p id="effect-status-description">Live measurements appear once paired.</p>
+            </div>
+          </div>
+
+          <div class="telemetry-grid">
+            <div><span>Position error e(k)</span><strong id="position-error" class="mono">—</strong><small>Actual vs. reported</small></div>
+            <div><span>Link health</span><strong id="link-health" class="mono">—</strong><small>Simulated C2 link</small></div>
+            <div><span>Message age</span><strong id="message-age" class="mono">—</strong><small>Packet freshness</small></div>
+            <div><span>Flight time</span><strong id="flight-time" class="mono">—</strong><small>Simulation clock</small></div>
+          </div>
+
+          <div class="position-readouts">
+            <div>
+              <span class="position-key actual"></span>
+              <div>
+                <span>Actual ENU <small>east / north / altitude (m)</small></span>
+                <strong id="actual-position" class="mono">—</strong>
+              </div>
+            </div>
+            <div>
+              <span class="position-key reported"></span>
+              <div>
+                <span>Reported ENU <small>east / north / altitude (m)</small></span>
+                <strong id="reported-position" class="mono">—</strong>
+              </div>
+            </div>
+          </div>
+
+          <div class="safety-state">
+            <span>Physical safety envelope</span>
+            <strong id="safety-state">Waiting for telemetry</strong>
+          </div>
+          <p class="field-note" id="last-update">No measurements received yet.</p>
+        </section>
+      </div>
+
+      <section class="card event-card">
+        <div class="card-heading">
+          <h2>Latest Host Events</h2>
+          <span class="muted">Recorded by the host simulator</span>
+        </div>
+        <ol id="event-list"><li class="empty-event">Pair to see the live experiment timeline.</li></ol>
+      </section>
+    </section>
+  </main>
+
+  <footer>
+    <span>AERIS · CCY4301 Cyber Physical Systems Security</span>
+    <span><strong>SIMULATION ONLY</strong> · Synthetic effects and telemetry.</span>
+  </footer>
+</body>
+</html>

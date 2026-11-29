@@ -1,0 +1,14 @@
+* text=auto
+*.cmd -text whitespace=cr-at-eol
+*.zip -text
+*.png -text
+*.jpg -text
+*.py text eol=lf
+*.js text eol=lf
+*.mjs text eol=lf
+*.css text eol=lf
+*.html text eol=lf
+*.md text eol=lf
+*.ps1 text eol=crlf
+runtime-packages/PYTHON-LICENSE.txt -whitespace
+anti_drone/web/static/vendor/** -whitespace

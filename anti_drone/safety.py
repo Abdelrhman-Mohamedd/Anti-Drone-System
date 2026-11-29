@@ -8,6 +8,7 @@ from typing import Any, Deque, Dict, List, Optional
 
 from .config import BuildingBox, ScenarioConfig
 from .event_bus import TelemetryEventBus
+from .geography import distance_to_footprint, nearby_collision_buildings
 from .models import (
     TrialSummary,
     UAVState,
@@ -21,6 +22,13 @@ def _distance_to_building(p: Vec3, b: BuildingBox) -> float:
     dy = max(b.y_min - p.y, 0.0, p.y - b.y_max)
     dz = max(0.0, p.z - b.height)
     return math.sqrt(dx * dx + dy * dy + dz * dz)
+
+
+def _geographic_collision_subset(half_size: float) -> tuple:
+    return tuple((building,
+                  min(p[0] for p in building["polygon"]), max(p[0] for p in building["polygon"]),
+                  min(p[1] for p in building["polygon"]), max(p[1] for p in building["polygon"]))
+                 for building in nearby_collision_buildings(half_size))
 
 
 class SafetyAndEvaluationModule:
@@ -37,6 +45,7 @@ class SafetyAndEvaluationModule:
         self._step_count: int = 0
         self._planned_polyline: List[Vec3] = []
         self._vz_history: Deque[float] = deque(maxlen=25)
+        self._geographic_obstacles = _geographic_collision_subset(self.cfg.site.outer_half_size + 20)
 
     def reset(self, config: Optional[ScenarioConfig] = None) -> None:
         if config is not None:
@@ -50,6 +59,7 @@ class SafetyAndEvaluationModule:
         self._vz_history.clear()
         start = Vec3(*self.cfg.site.default_start)
         self._planned_polyline = [start] + [Vec3(*wp) for wp in self.cfg.site.default_waypoints]
+        self._geographic_obstacles = _geographic_collision_subset(self.cfg.site.outer_half_size + 20)
 
     def evaluate_step(self, truth: UAVState) -> dict:
         p = truth.position
@@ -88,6 +98,22 @@ class SafetyAndEvaluationModule:
         for b in site.buildings:
             if _distance_to_building(p, b) < lim.min_clearance:
                 step_reasons.append(f"OBSTACLE_CLEARANCE({b.name})")
+                break
+
+        # The same bundled footprints/heights are rendered in both geographic views.
+        # The controlled training enclosure and approach corridor have already been
+        # removed from this extract, so only the visible surrounding city is checked.
+        for building, xmin, xmax, ymin, ymax in self._geographic_obstacles:
+            if (p.x < xmin - lim.min_clearance or p.x > xmax + lim.min_clearance
+                    or p.y < ymin - lim.min_clearance or p.y > ymax + lim.min_clearance):
+                continue
+            vertical = max(0.0, p.z - building["height"], -p.z)
+            if vertical >= lim.min_clearance:
+                continue
+            horizontal = distance_to_footprint(p.x, p.y, building["polygon"])
+            if math.hypot(horizontal, vertical) < lim.min_clearance:
+                label = building.get("name") or f"OSM-{building['id']}"
+                step_reasons.append(f"OBSTACLE_CLEARANCE({label})")
                 break
 
         self._vz_history.append(truth.velocity.z)

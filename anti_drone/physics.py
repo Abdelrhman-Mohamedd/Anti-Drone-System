@@ -13,6 +13,7 @@ from abc import ABC, abstractmethod
 from typing import Tuple
 
 from .models import Attitude, UAVState, Vec3, clamp
+from .geography import distance_to_footprint, load_world, nearby_collision_buildings
 
 
 def _wrap_deg(angle_deg: float) -> float:
@@ -83,6 +84,66 @@ class RigidBody6DoFUAVBackend(SimulationBackend):
         self._rates = Vec3()  # body angular rates (p, q, r) in rad/s
         self._rpms: list[float] = [self.hover_rpm] * 4
         self._state = UAVState(0.0, Vec3(), Vec3(), Attitude(), 0.0)
+        # Approximate physical body envelope; the UI may enlarge the model solely
+        # for visibility. World footprints/heights remain the exact shared data.
+        self.body_radius_m = 0.40
+        self.last_collision: str | None = None
+        self.set_collision_geometry(())
+
+    def set_collision_geometry(self, training_buildings, outer_half_size: float = 150.0) -> None:
+        """Cache broad-phase bounds for the visible city and configurable campus."""
+        # Index the whole bundled city, because interactive pilots may deliberately
+        # leave the containment envelope. Only nearby grid cells enter the hot path.
+        world_extent = max(abs(bound) for bound in load_world()["bounds"])
+        obstacles = list(nearby_collision_buildings(max(outer_half_size + 20, world_extent + 1)))
+        for building in training_buildings:
+            obstacles.append({"id": building.name, "name": building.name, "height": building.height,
+                              "polygon": [[building.x_min, building.y_min], [building.x_max, building.y_min],
+                                          [building.x_max, building.y_max], [building.x_min, building.y_max]]})
+        self._collision_obstacles = tuple(
+            (obstacle,
+             min(point[0] for point in obstacle["polygon"]), max(point[0] for point in obstacle["polygon"]),
+             min(point[1] for point in obstacle["polygon"]), max(point[1] for point in obstacle["polygon"]))
+            for obstacle in obstacles
+        )
+        self._collision_cell_m = 64.0
+        grid = {}
+        radius = self.body_radius_m
+        for entry in self._collision_obstacles:
+            _, xmin, xmax, ymin, ymax = entry
+            for col in range(math.floor((xmin - radius) / self._collision_cell_m),
+                             math.floor((xmax + radius) / self._collision_cell_m) + 1):
+                for row in range(math.floor((ymin - radius) / self._collision_cell_m),
+                                 math.floor((ymax + radius) / self._collision_cell_m) + 1):
+                    grid.setdefault((col, row), []).append(entry)
+        self._collision_grid = {key: tuple(entries) for key, entries in grid.items()}
+
+    def _resolve_building_contacts(self, previous: Vec3, position: Vec3, velocity: Vec3) -> tuple[Vec3, Vec3]:
+        """Inelastic contact against vertical footprint prisms at each physics substep.
+
+        This is a bounded teaching model, not structural damage or crash dynamics.
+        At the simulator's speed limits, five substeps keep travel below the body
+        diameter; polygon distances avoid invisible axis-aligned walls around
+        rotated real-world buildings.
+        """
+        radius = self.body_radius_m
+        cell = (math.floor(position.x / self._collision_cell_m), math.floor(position.y / self._collision_cell_m))
+        for building, xmin, xmax, ymin, ymax in self._collision_grid.get(cell, ()):
+            roof = building["height"]
+            if (position.z >= roof + radius or position.z < -radius
+                    or position.x < xmin - radius or position.x > xmax + radius
+                    or position.y < ymin - radius or position.y > ymax + radius):
+                continue
+            if distance_to_footprint(position.x, position.y, building["polygon"]) >= radius:
+                continue
+            self.last_collision = building.get("name") or f"OSM-{building['id']}"
+            if previous.z >= roof + radius - 1e-8:
+                position = Vec3(position.x, position.y, roof + radius)
+                velocity = Vec3(velocity.x, velocity.y, max(0.0, velocity.z))
+            else:
+                position = Vec3(previous.x, previous.y, position.z)
+                velocity = Vec3(0.0, 0.0, velocity.z)
+        return position, velocity
 
     def reset(self, start_pos: Vec3, seed: int) -> UAVState:
         self._rng = random.Random(seed)
@@ -94,6 +155,7 @@ class RigidBody6DoFUAVBackend(SimulationBackend):
         self._yaw = math.radians(35.0)
         self._rates = Vec3(0.0, 0.0, 0.0)
         self._rpms = [self.hover_rpm] * 4
+        self.last_collision = None
         self._state = UAVState(
             time_s=0.0,
             position=start_pos,
@@ -106,6 +168,7 @@ class RigidBody6DoFUAVBackend(SimulationBackend):
         return self._state
 
     def step(self, vel_cmd: Vec3, yaw_cmd_deg: float, dt: float) -> UAVState:
+        self.last_collision = None
         # Clamp outer velocity setpoint
         h_mag = math.hypot(vel_cmd.x, vel_cmd.y)
         if h_mag > self.max_horiz_speed and h_mag > 1e-9:
@@ -263,12 +326,14 @@ class RigidBody6DoFUAVBackend(SimulationBackend):
             self._roll *= 0.7
             self._pitch *= 0.7
 
-        self._p = Vec3(
+        candidate = Vec3(
             self._p.x + 0.5 * (self._v.x + new_vx) * dt,
             self._p.y + 0.5 * (self._v.y + new_vy) * dt,
             new_z,
         )
-        self._v = Vec3(new_vx, new_vy, new_vz)
+        self._p, self._v = self._resolve_building_contacts(
+            self._p, candidate, Vec3(new_vx, new_vy, new_vz)
+        )
 
     def get_ground_truth(self) -> UAVState:
         return self._state
