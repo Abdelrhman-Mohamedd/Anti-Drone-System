@@ -144,10 +144,15 @@ class SimulationEngine:
         )
 
         # 5. Counter-UAV decision step
+        decision_breach = (
+            safety_res["active_safety_breach"]
+            if self.controller.pilot_session
+            else safety_res["safety_breach"]
+        )
         self.decision.step_decision(
             time_s=new_truth.time_s,
             p_reference=new_truth.position,
-            safety_breach=safety_res["safety_breach"],
+            safety_breach=decision_breach,
             monitoring_anomaly=mon_res["step_anomaly"],
             attack_sim=self.attack_sim,
         )

@@ -701,8 +701,13 @@ class SimulationControllerState:
                         "reason": "Parameters changed since arming. Authorize and arm again.",
                         "state": self.get_state(),
                     }
+                gate_breach = (
+                    self.engine.safety.active_safety_breach
+                    if self.engine.controller.pilot_session
+                    else self.engine.safety.safety_breach
+                )
                 safe, reason = self.engine.decision.check_authorization_and_safety(
-                    truth_pos, self.engine.safety.safety_breach
+                    truth_pos, gate_breach
                 )
                 if not safe:
                     self.engine.attack_sim.armed = False
@@ -818,8 +823,13 @@ class SimulationControllerState:
                         "reason": "Select an active experiment before authorizing and arming.",
                         "state": self.get_state(),
                     }
+                gate_breach = (
+                    self.engine.safety.active_safety_breach
+                    if self.engine.controller.pilot_session
+                    else self.engine.safety.safety_breach
+                )
                 ok, reason = self.engine.decision.check_authorization_and_safety(
-                    truth_pos, self.engine.safety.safety_breach
+                    truth_pos, gate_breach
                 )
                 self.engine.decision.timeline.threat_identified_s = (
                     self.engine.decision.timeline.threat_identified_s or t_now
