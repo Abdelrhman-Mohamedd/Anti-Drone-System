@@ -4,8 +4,19 @@
 (function () {
   'use strict';
 
-  const ORIGIN = [32.302, 31.265]; // [lon, lat] matching anti_drone/geography.py
+  const ORIGIN = [-73.9385, 40.8472]; // Default [lon, lat] (NY I-95); dynamically synced per world
+  const PORT_SAID_ORIGIN = [32.302, 31.265];
   const METERS_PER_DEGREE = 111319.490793;
+  const WORLD_URLS = {
+    ny_i95: '/assets/ny-i95-world.json',
+    port_said: '/assets/port-said-world.json',
+  };
+
+  function formatLatLon(lat, lon) {
+    const ns = lat >= 0 ? 'N' : 'S';
+    const ew = lon >= 0 ? 'E' : 'W';
+    return `${Math.abs(lat).toFixed(5)}° ${ns} · ${Math.abs(lon).toFixed(5)}° ${ew}`;
+  }
 
   const collection = (features) => ({ type: 'FeatureCollection', features });
   const feature = (geometry, properties = {}) => ({ type: 'Feature', geometry, properties });
@@ -17,6 +28,8 @@
       this.loading = false;
       this.state = null;
       this.world = null;
+      this.worldId = 'ny_i95';
+      this._worldReqSeq = 0;
       this.lastUpdate = 0;
       this.origin = [...ORIGIN];
       this.follow = true;
@@ -81,9 +94,10 @@
       if (status) status.hidden = false;
 
       try {
+        const worldUrl = WORLD_URLS[this.worldId] || WORLD_URLS.ny_i95;
         const [lib, response] = await Promise.all([
           import('/vendor/maplibre-gl.mjs'),
-          fetch('/assets/port-said-world.json'),
+          fetch(worldUrl),
         ]);
         if (!response.ok) throw Error('World data unavailable');
         this.world = await response.json();
@@ -96,15 +110,15 @@
           style: {
             version: 8,
             sources: {},
-            layers: [{ id: 'ground', type: 'background', paint: { 'background-color': '#e9ece2' } }],
+            layers: [{ id: 'ground', type: 'background', paint: { 'background-color': '#e4e8df' } }],
             light: { anchor: 'viewport', color: '#fff8e7', intensity: 0.48, position: [1.5, 195, 42] },
           },
           center: this.origin,
-          zoom: 16.2,
-          pitch: 52,
-          bearing: -24,
+          zoom: this.worldId === 'ny_i95' ? 15.6 : 16.2,
+          pitch: 54,
+          bearing: this.worldId === 'ny_i95' ? 62 : -24,
           maxZoom: 20,
-          minZoom: 14,
+          minZoom: 13.5,
           attributionControl: false,
           canvasContextAttributes: { antialias: true },
         });
@@ -202,54 +216,102 @@
       this.map.addSource(name, { type: 'geojson', data: collection(features) });
     }
 
-    addWorld() {
-      const map = this.map;
-      const w = this.world;
-
-      this.addSource('parks', (w.landuse || []).map((p) => this.polygon(p.polygon)));
-      map.addLayer({ id: 'parks', type: 'fill', source: 'parks', paint: { 'fill-color': '#d4e2c9', 'fill-opacity': 0.82 } });
-
-      this.addSource('water', (w.water || []).map((p) => this.polygon(p.polygon)));
-      map.addLayer({ id: 'water', type: 'fill', source: 'water', paint: { 'fill-color': '#a8cfd1' } });
-
-      this.addSource(
-        'roads',
-        (w.roads || []).map((r) =>
-          feature(
-            { type: 'LineString', coordinates: r.points.map((p) => this.toGeographic(p[0], p[1])) },
-            { width: r.width || 6 }
-          )
+    _buildWorldFeatures(w) {
+      const parks = (w.landuse || []).map((p) => this.polygon(p.polygon));
+      const water = (w.water || []).map((p) => this.polygon(p.polygon));
+      const roads = (w.roads || []).map((r) =>
+        feature(
+          { type: 'LineString', coordinates: r.points.map((p) => this.toGeographic(p[0], p[1])) },
+          { width: r.width || 6 }
         )
       );
+      const colorForBuilding = (b) => {
+        if (b.height_source === 'training') return '#b2bfad';
+        if (b.kind === 'bridge') return '#93a6b4';
+        if (b.kind === 'tower') return '#8796a6';
+        if (b.kind === 'apartments') return '#c7beb0';
+        if (b.kind === 'garages') return '#b5bcc1';
+        return '#caccc0';
+      };
+      const city = (w.buildings || []).map((b) =>
+        this.polygon(b.polygon, {
+          height: Number(b.height) || 6,
+          base_z: Number(b.base_z) || 0,
+          name: b.name || 'Building',
+          color: colorForBuilding(b),
+        })
+      );
+      return { parks, water, roads, city };
+    }
+
+    async setWorld(worldId) {
+      if (!WORLD_URLS[worldId] || worldId === this.worldId) return;
+      this.worldId = worldId;
+      this.origin = worldId === 'ny_i95' ? [...ORIGIN] : [...PORT_SAID_ORIGIN];
+      this.startMarker = null;
+      this._trainingKey = '';
+      this._lastBackendStartKey = '';
+      const reqId = ++this._worldReqSeq;
+      if (!this.map || !this.ready) return;
+      try {
+        const resp = await fetch(WORLD_URLS[worldId]);
+        if (!resp.ok || reqId !== this._worldReqSeq) return;
+        const w = await resp.json();
+        this.world = w;
+        if (Array.isArray(w.origin) && w.origin.length >= 2) {
+          this.origin = [Number(w.origin[0]), Number(w.origin[1])];
+        }
+        const feats = this._buildWorldFeatures(w);
+        this.map.getSource('parks')?.setData(collection(feats.parks));
+        this.map.getSource('water')?.setData(collection(feats.water));
+        this.map.getSource('roads')?.setData(collection(feats.roads));
+        this.map.getSource('city')?.setData(collection(feats.city));
+        this.map.getSource('training')?.setData(collection([]));
+        this.map.getSource('aeris-start-pin')?.setData(collection([]));
+        this.map.jumpTo({
+          center: this.origin,
+          zoom: worldId === 'ny_i95' ? 15.6 : 16.2,
+          pitch: 54,
+          bearing: worldId === 'ny_i95' ? 62 : -24,
+        });
+        this.update(this.state, true);
+      } catch (_) {
+        /* keep current map source on transient error */
+      }
+    }
+
+    addWorld() {
+      const map = this.map;
+      const feats = this._buildWorldFeatures(this.world || {});
+
+      this.addSource('parks', feats.parks);
+      map.addLayer({ id: 'parks', type: 'fill', source: 'parks', paint: { 'fill-color': '#cfe0c3', 'fill-opacity': 0.84 } });
+
+      this.addSource('water', feats.water);
+      map.addLayer({ id: 'water', type: 'fill', source: 'water', paint: { 'fill-color': '#8fbcc6' } });
+
+      this.addSource('roads', feats.roads);
       map.addLayer({
         id: 'roads-edge',
         type: 'line',
         source: 'roads',
-        paint: { 'line-color': '#cecdbe', 'line-width': ['interpolate', ['linear'], ['zoom'], 14, 1, 18, 16] },
+        paint: { 'line-color': '#c6c5b8', 'line-width': ['interpolate', ['linear'], ['zoom'], 14, 1, 18, 16] },
       });
       map.addLayer({
         id: 'roads',
         type: 'line',
         source: 'roads',
-        paint: { 'line-color': '#faf9ee', 'line-width': ['interpolate', ['linear'], ['zoom'], 14, 0.5, 18, 12] },
+        paint: { 'line-color': '#f7f6ec', 'line-width': ['interpolate', ['linear'], ['zoom'], 14, 0.5, 18, 12] },
       });
 
-      this.addSource(
-        'city',
-        (w.buildings || []).map((b) =>
-          this.polygon(b.polygon, {
-            height: b.height,
-            name: b.name || 'Building',
-            color: b.height_source === 'training' ? '#b2bfad' : '#caccc0',
-          })
-        )
-      );
+      this.addSource('city', feats.city);
       map.addLayer({
         id: 'city',
         type: 'fill-extrusion',
         source: 'city',
         paint: {
           'fill-extrusion-color': ['get', 'color'],
+          'fill-extrusion-base': ['coalesce', ['get', 'base_z'], 0],
           'fill-extrusion-height': ['get', 'height'],
           'fill-extrusion-opacity': 1,
           'fill-extrusion-vertical-gradient': true,
@@ -519,10 +581,10 @@
 
       if (awaitingStart) {
         if (this.startMarker) {
-          label.textContent = `${this.startMarker.lat.toFixed(5)}° N · ${this.startMarker.lon.toFixed(5)}° E`;
+          label.textContent = formatLatLon(this.startMarker.lat, this.startMarker.lon);
         } else if (state.start_location_selected && state.start_location) {
           const pos = this.toGeographic(state.start_location.x, state.start_location.y);
-          label.textContent = `${pos[1].toFixed(5)}° N · ${pos[0].toFixed(5)}° E`;
+          label.textContent = formatLatLon(pos[1], pos[0]);
         } else {
           label.textContent = 'Click map to set launch point';
         }
@@ -532,9 +594,9 @@
       const p = state?.latest?.p_reference;
       if (p) {
         const pos = this.toGeographic(p.x, p.y);
-        label.textContent = `${pos[1].toFixed(5)}° N · ${pos[0].toFixed(5)}° E`;
+        label.textContent = formatLatLon(pos[1], pos[0]);
       } else if (this.startMarker) {
-        label.textContent = `${this.startMarker.lat.toFixed(5)}° N · ${this.startMarker.lon.toFixed(5)}° E`;
+        label.textContent = formatLatLon(this.startMarker.lat, this.startMarker.lon);
       }
     }
 

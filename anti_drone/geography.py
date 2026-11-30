@@ -1,42 +1,88 @@
-"""Shared, offline geographic definition used by rendering and collision checks."""
+"""Shared, offline geographic definitions used by rendering and collision checks."""
 from __future__ import annotations
 
 from functools import lru_cache
 import json
 import math
 from pathlib import Path
+from typing import Any
 
-ORIGIN = (32.302, 31.265)  # longitude, latitude
+ORIGIN = (32.302, 31.265)  # Port Said [longitude, latitude]
+NY_I95_ORIGIN = (-73.9385, 40.8472)  # NYC I-95 Washington Heights [longitude, latitude]
 METERS_PER_DEGREE = 111319.490793
-WORLD_PATH = Path(__file__).resolve().parent / 'web/static/assets/port-said-world.json'
+ASSETS_DIR = Path(__file__).resolve().parent / 'web/static/assets'
+WORLD_PATH = ASSETS_DIR / 'port-said-world.json'
+NY_WORLD_PATH = ASSETS_DIR / 'ny-i95-world.json'
+
+WORLDS: dict[str, dict[str, Any]] = {
+    'port_said': {
+        'world_id': 'port_said',
+        'name': 'Port Said coast',
+        'origin': ORIGIN,
+        'path': WORLD_PATH,
+        'world_url': '/assets/port-said-world.json',
+        'scene_bin_url': None,
+        'height_note': 'Building heights without OSM height/level tags are estimated.',
+    },
+    'ny_i95': {
+        'world_id': 'ny_i95',
+        'name': 'New York · Interstate 95',
+        'origin': NY_I95_ORIGIN,
+        'path': NY_WORLD_PATH,
+        'world_url': '/assets/ny-i95-world.json',
+        'scene_bin_url': '/assets/ny_i95_scene.bin',
+        'height_note': '3D building and overpass elevations extracted directly from the NY I-95 ENU mesh.',
+    },
+}
 
 
-def to_geographic(x: float, y: float) -> tuple[float, float]:
-    """Convert local east/north metres to longitude/latitude at the shared origin."""
-    return (ORIGIN[0] + x / (METERS_PER_DEGREE * math.cos(math.radians(ORIGIN[1]))),
-            ORIGIN[1] + y / METERS_PER_DEGREE)
+def _spec(world_id: str = 'port_said') -> dict[str, Any]:
+    if world_id not in WORLDS:
+        raise ValueError(f'Unknown geographic world: {world_id}')
+    return WORLDS[world_id]
 
 
-def to_local(lon: float, lat: float) -> tuple[float, float]:
-    return ((lon - ORIGIN[0]) * METERS_PER_DEGREE * math.cos(math.radians(ORIGIN[1])),
-            (lat - ORIGIN[1]) * METERS_PER_DEGREE)
+def to_geographic(x: float, y: float, world_id: str = 'port_said') -> tuple[float, float]:
+    """Convert local east/north metres to longitude/latitude at the active world origin."""
+    origin = _spec(world_id)['origin']
+    return (origin[0] + x / (METERS_PER_DEGREE * math.cos(math.radians(origin[1]))),
+            origin[1] + y / METERS_PER_DEGREE)
 
 
-@lru_cache(maxsize=1)
-def load_world() -> dict:
+def to_local(lon: float, lat: float, world_id: str = 'port_said') -> tuple[float, float]:
+    origin = _spec(world_id)['origin']
+    return ((lon - origin[0]) * METERS_PER_DEGREE * math.cos(math.radians(origin[1])),
+            (lat - origin[1]) * METERS_PER_DEGREE)
+
+
+@lru_cache(maxsize=4)
+def load_world(world_id: str = 'port_said') -> dict:
     """Load the versioned bundled extract once; no runtime network requests."""
-    world = json.loads(WORLD_PATH.read_text(encoding='utf-8'))
-    if world.get('version') != 1 or world.get('origin') != list(ORIGIN):
-        raise ValueError('Unsupported or mismatched Port Said world data')
+    spec = _spec(world_id)
+    world = json.loads(spec['path'].read_text(encoding='utf-8'))
+    if world.get('version') != 1 or world.get('origin') != list(spec['origin']):
+        raise ValueError(f"Unsupported or mismatched {spec['name']} world data")
     return world
 
 
-def geography_metadata() -> dict:
-    world = load_world()
-    return {'name': 'Port Said coast', 'origin': list(ORIGIN), 'coordinate_system': world['coordinate_system'],
-            'world_url': '/assets/port-said-world.json', 'ground_z': 0,
-            'attribution': world['attribution'], 'training_site': world['training_site'],
-            'building_count': len(world['buildings']), 'height_note': 'Building heights without OSM height/level tags are estimated.'}
+def geography_metadata(world_id: str = 'port_said') -> dict:
+    spec = _spec(world_id)
+    world = load_world(world_id)
+    return {
+        'world_id': spec['world_id'],
+        'available_worlds': ['ny_i95', 'port_said'],
+        'name': spec['name'],
+        'origin': list(spec['origin']),
+        'coordinate_system': world['coordinate_system'],
+        'world_url': spec['world_url'],
+        'scene_bin_url': spec['scene_bin_url'],
+        'ground_z': world.get('ground_z', 0),
+        'sea_level': world.get('sea_level', -1.2),
+        'attribution': world['attribution'],
+        'training_site': world['training_site'],
+        'building_count': len(world['buildings']),
+        'height_note': spec['height_note'],
+    }
 
 
 def distance_to_footprint(x: float, y: float, polygon: list) -> float:
@@ -53,10 +99,10 @@ def distance_to_footprint(x: float, y: float, polygon: list) -> float:
     return 0.0 if inside else best
 
 
-@lru_cache(maxsize=8)
-def nearby_collision_buildings(half_size: float = 170) -> tuple[dict, ...]:
+@lru_cache(maxsize=16)
+def nearby_collision_buildings(half_size: float = 170, world_id: str = 'port_said') -> tuple[dict, ...]:
     """Only include footprints near the containment area in the physics hot path."""
-    return tuple(b for b in load_world()['buildings'] if b.get('collision') and
+    return tuple(b for b in load_world(world_id)['buildings'] if b.get('collision') and
                  min(p[0] for p in b['polygon']) <= half_size and
                  max(p[0] for p in b['polygon']) >= -half_size and
                  min(p[1] for p in b['polygon']) <= half_size and

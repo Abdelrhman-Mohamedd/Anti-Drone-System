@@ -8,3 +8,6 @@ work/
 *.log
 .DS_Store
 Thumbs.db
+drone_3d_assets/
+map_3d_assets/
+fixed_new_york_highway_interstate_95.glb

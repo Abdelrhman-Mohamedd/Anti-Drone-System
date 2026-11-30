@@ -37,11 +37,23 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=8765, help="Bind port (default: 8765)")
     parser.add_argument("--no-browser", action="store_true", help="Do not auto-open browser")
     parser.add_argument("--lan", action="store_true", help="Allow an explicitly paired lab device on your private network")
+    parser.add_argument(
+        "--world",
+        choices=("ny_i95", "port_said"),
+        default="ny_i95",
+        help="Initial 3D geographic environment (default: ny_i95)",
+    )
     args = parser.parse_args()
 
     try:
         bind_host = "0.0.0.0" if args.lan else args.host
-        server, controller = create_server(host=bind_host, port=args.port, start_live_pilot=True, lan_enabled=args.lan)
+        server, controller = create_server(
+            host=bind_host,
+            port=args.port,
+            start_live_pilot=True,
+            lan_enabled=args.lan,
+            default_world=args.world,
+        )
     except OSError as error:
         parser.exit(1, f"Could not start the server: {error}\nTry --port 0 to use an available port.\n")
     port = server.server_address[1]

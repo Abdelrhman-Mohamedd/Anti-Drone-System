@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AERIS — Port Said Flight &amp; Counter-UAV Lab</title>
+  <title>AERIS — New York I-95 &amp; Port Said Counter-UAV Flight Lab</title>
   <link rel="icon" href="/assets/aeris-mark.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="/vendor/maplibre-gl.css" />
   <link rel="stylesheet" href="/styles.css" />
@@ -17,7 +17,7 @@
       <span class="brand-mark" aria-hidden="true">A</span>
       <span class="brand-text">
         <strong>AERIS</strong>
-        <small>PORT SAID · FLIGHT LAB</small>
+        <small id="brand-world-sub">NEW YORK I-95 · FLIGHT LAB</small>
       </span>
     </a>
 
@@ -65,8 +65,8 @@
   <div class="workspace-shell">
     <header class="topbar">
       <div class="workspace-name">
-        <strong>Port Said Coastal Airspace</strong>
-        <span>31.265° N · 32.302° E · Virtual research enclosure</span>
+        <strong id="topbar-world-title">New York · Interstate 95 Airspace</strong>
+        <span id="topbar-world-sub">40.847° N · 73.939° W · Trans-Manhattan Expressway Corridor</span>
       </div>
       <div class="header-pills">
         <span class="sim-chip">SIMULATION ONLY</span>
@@ -94,7 +94,11 @@
               <div class="scene-header">
                 <div class="scene-title-group">
                   <h2><span class="live-dot"></span>3D Flight Scene</h2>
-                  <span class="scene-location">PORT SAID COAST</span>
+                  <span class="scene-location" id="scene-location-badge">NEW YORK · I-95</span>
+                  <div class="world-switcher" role="group" aria-label="3D Environment Map">
+                    <button type="button" id="world-ny-btn" class="world-switch-btn active" aria-pressed="true">New York · I-95 3D</button>
+                    <button type="button" id="world-ps-btn" class="world-switch-btn" aria-pressed="false">Port Said · OSM</button>
+                  </div>
                 </div>
                 <div class="scene-state">
                   <span class="pill">Effect <strong id="hdr-scenario">Baseline</strong></span>
@@ -199,8 +203,8 @@
               </div>
 
               <div id="map3d-wrap" class="map3d-wrap">
-                <div id="geographic-map3d" aria-label="Live 3D tracking map of Port Said"></div>
-                <div id="map3d-status" class="map3d-status" role="status">Loading Port Said 3D world…</div>
+                <div id="geographic-map3d" aria-label="Live 3D tracking map"></div>
+                <div id="map3d-status" class="map3d-status" role="status">Loading 3D geographic twin…</div>
                 <div id="map-pick-hint" class="map-pick-hint">Click map to pick launch point</div>
                 <div class="map-compass" aria-hidden="true">N ↑</div>
               </div>
@@ -226,26 +230,26 @@
                 </div>
 
                 <div id="coord-fields-geo" class="coord-grid" hidden>
-                  <label>Latitude (°N)
-                    <input id="start-lat" type="number" step="0.00005" placeholder="31.26419" />
+                  <label>Latitude (°)
+                    <input id="start-lat" type="number" step="0.00005" placeholder="40.84639" />
                   </label>
-                  <label>Longitude (°E)
-                    <input id="start-lon" type="number" step="0.00005" placeholder="32.30069" />
+                  <label>Longitude (°)
+                    <input id="start-lon" type="number" step="0.00005" placeholder="-73.93999" />
                   </label>
                 </div>
 
                 <div class="coord-alt-row">
                   <label>Altitude (m)
-                    <input id="start-z" type="number" min="2" max="60" step="1" value="20" />
+                    <input id="start-z" type="number" min="2" max="160" step="1" value="22" />
                   </label>
                   <button type="button" id="btn-apply-start" class="btn-secondary">Validate point</button>
                 </div>
 
-                <div class="quick-spots" aria-label="Optional quick-fill Port Said coordinates">
+                <div class="quick-spots" aria-label="Optional quick-fill launch coordinates">
                   <span class="quick-spots-label">Quick fill:</span>
-                  <button type="button" class="spot-chip" data-spot="-125,-90,22">Approach Corridor</button>
-                  <button type="button" class="spot-chip" data-spot="-85,35,20">West Boulevard</button>
-                  <button type="button" class="spot-chip" data-spot="25,110,20">Coastal Promenade</button>
+                  <button type="button" id="spot-1" class="spot-chip" data-spot="-125,-90,22">I-95 West Approach</button>
+                  <button type="button" id="spot-2" class="spot-chip" data-spot="155,-10,16">Overpass Underpass</button>
+                  <button type="button" id="spot-3" class="spot-chip" data-spot="-45,25,58">Skyline Overlook</button>
                 </div>
 
                 <div id="start-validation" class="validation-box" data-state="idle" role="status">
@@ -265,10 +269,10 @@
               </div>
 
               <div class="map-attribution">
-                <span>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a></span>
+                <span id="map-attribution-text">NY I-95 3D Scene (CC BY 4.0) · Switchable Port Said OSM Twin</span>
                 <details class="world-notes">
                   <summary>World notes</summary>
-                  <p>Real Port Said OSM footprints (711 buildings; 707 estimated heights), flat coastal ground plane, and a fictional 118×118 m virtual research training enclosure replacing 6 mapped structures. Rendering and physics share one local ENU dataset.</p>
+                  <p id="world-notes-text">Full 112,024-triangle PBR New York Interstate 95 environment (47 materials, multi-level overpass bridges with real underpass clearance, Washington Heights blocks, and Hudson/Harlem River), paired with a switchable Port Said OpenStreetMap twin.</p>
                 </details>
               </div>
             </div>
@@ -912,7 +916,7 @@
     </main>
 
     <footer class="workspace-footer">
-      <span>AERIS · Port Said Coastal Flight Lab (CCY4301)</span>
+      <span id="footer-world-label">AERIS · New York I-95 &amp; Port Said Flight Lab (CCY4301)</span>
       <span><strong>SIMULATION ONLY</strong> · All flight telemetry and cyber effects are synthetic.</span>
     </footer>
   </div>

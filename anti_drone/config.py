@@ -58,9 +58,11 @@ class SiteGeometry:
         ]
     )
     buildings: List[BuildingBox] = field(default_factory=default_buildings)
+    world_id: str = "port_said"
 
     def to_dict(self) -> Dict[str, Any]:
         return {
+            "world_id": self.world_id,
             "outer_half_size": self.outer_half_size,
             "protected_half_size": self.protected_half_size,
             "protected_max_alt": self.protected_max_alt,
@@ -71,7 +73,7 @@ class SiteGeometry:
             "default_start": list(self.default_start),
             "default_waypoints": [list(wp) for wp in self.default_waypoints],
             "buildings": [b.to_dict() for b in self.buildings],
-            "geography": geography_metadata(),
+            "geography": geography_metadata(self.world_id),
         }
 
 
@@ -165,3 +167,17 @@ class ScenarioConfig:
             "safety": self.safety.to_dict(),
             "attack": self.attack.to_dict(),
         }
+
+
+def apply_world_profile(cfg: ScenarioConfig, world_id: str) -> ScenarioConfig:
+    """Configure site obstacles and vertical flight envelope for the selected geographic world."""
+    if world_id not in ("port_said", "ny_i95"):
+        raise ValueError(f"Unknown world_id: {world_id}")
+    cfg.site.world_id = world_id
+    if world_id == "ny_i95":
+        cfg.site.buildings = []
+        cfg.safety.max_alt = 160.0
+    else:
+        cfg.site.buildings = default_buildings()
+        cfg.safety.max_alt = 60.0
+    return cfg

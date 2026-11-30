@@ -2,10 +2,53 @@
 (function () {
   "use strict";
 
-  const ORIGIN_LON = 32.302;
-  const ORIGIN_LAT = 31.265;
+  const ORIGIN_LON = -73.9385;
+  const ORIGIN_LAT = 40.8472;
   const METERS_PER_DEGREE = 111319.490793;
   const CORE_ATTACKS = ["gnss_spoofing", "comms_dos", "replay"];
+
+  const WORLD_UI_PROFILES = {
+    ny_i95: {
+      brandSub: "NEW YORK I-95 · FLIGHT LAB",
+      topTitle: "New York · Interstate 95 Airspace",
+      topSub: "40.847° N · 73.939° W · Trans-Manhattan Expressway Corridor",
+      badge: "NEW YORK · I-95",
+      footer: "AERIS · New York I-95 Flight Lab (CCY4301)",
+      maxAlt: 160,
+      latPlaceholder: "40.84639",
+      lonPlaceholder: "-73.93999",
+      attribution: "NY I-95 3D Scene (Sketchfab CC BY 4.0) · ENU Twin",
+      notes: "Full 112,024-triangle PBR New York Interstate 95 environment (47 materials, multi-level overpass bridges with real underpass clearance, Washington Heights blocks, and Hudson/Harlem River).",
+      spots: [
+        ["-125,-90,22", "I-95 West Approach"],
+        ["155,-10,16", "Overpass Underpass"],
+        ["-45,25,58", "Skyline Overlook"],
+      ],
+    },
+    port_said: {
+      brandSub: "PORT SAID · FLIGHT LAB",
+      topTitle: "Port Said Coastal Airspace",
+      topSub: "31.265° N · 32.302° E · Virtual research enclosure",
+      badge: "PORT SAID COAST",
+      footer: "AERIS · Port Said Coastal Flight Lab (CCY4301)",
+      maxAlt: 60,
+      latPlaceholder: "31.26419",
+      lonPlaceholder: "32.30069",
+      attribution: "© OpenStreetMap contributors (ODbL 1.0) · Bundled offline extract",
+      notes: "Real Port Said OSM footprints (711 buildings; 707 estimated heights), flat coastal ground plane, and a fictional 118×118 m virtual research training enclosure replacing 6 mapped structures.",
+      spots: [
+        ["-125,-90,22", "Approach Corridor"],
+        ["-85,35,20", "West Boulevard"],
+        ["25,110,20", "Coastal Promenade"],
+      ],
+    },
+  };
+
+  function formatGeoCoord(lat, lon) {
+    const ns = lat >= 0 ? "N" : "S";
+    const ew = lon >= 0 ? "E" : "W";
+    return `${Math.abs(lat).toFixed(5)}° ${ns}, ${Math.abs(lon).toFixed(5)}° ${ew}`;
+  }
 
   const ATTACK_NAMES = {
     baseline: "No-Action Baseline",
@@ -41,6 +84,9 @@
   };
 
   // Start-location picker state
+  let activeWorldId = "ny_i95";
+  let userChoseWorld = false;
+  let initialWorldSynced = false;
   let coordInputMode = "enu"; // "enu" | "geo"
   let launchDockForceOpen = false;
   let mapPickActive = false;
@@ -290,14 +336,71 @@
     $("coord-fields-geo").hidden = isEnu;
   }
 
+  function applyWorldUiProfile(worldId) {
+    const wid = WORLD_UI_PROFILES[worldId] ? worldId : "ny_i95";
+    activeWorldId = wid;
+    const p = WORLD_UI_PROFILES[wid];
+    $("brand-world-sub").textContent = p.brandSub;
+    $("topbar-world-title").textContent = p.topTitle;
+    $("topbar-world-sub").textContent = p.topSub;
+    $("scene-location-badge").textContent = p.badge;
+    $("footer-world-label").textContent = p.footer;
+    $("start-z").max = String(p.maxAlt);
+    $("start-lat").placeholder = p.latPlaceholder;
+    $("start-lon").placeholder = p.lonPlaceholder;
+    $("map-attribution-text").textContent = p.attribution;
+    $("world-notes-text").textContent = p.notes;
+
+    const isNy = wid === "ny_i95";
+    $("world-ny-btn").classList.toggle("active", isNy);
+    $("world-ny-btn").setAttribute("aria-pressed", String(isNy));
+    $("world-ps-btn").classList.toggle("active", !isNy);
+    $("world-ps-btn").setAttribute("aria-pressed", String(!isNy));
+
+    ["spot-1", "spot-2", "spot-3"].forEach((id, idx) => {
+      const chip = $(id);
+      chip.dataset.spot = p.spots[idx][0];
+      chip.textContent = p.spots[idx][1];
+    });
+
+    if (viewport && typeof viewport.setWorld === "function") {
+      viewport.setWorld(wid);
+    }
+    if (typeof geographicView.setWorld === "function") {
+      geographicView.setWorld(wid);
+    }
+  }
+
+  async function switchWorld(worldId) {
+    if (!WORLD_UI_PROFILES[worldId]) return;
+    userChoseWorld = true;
+    releasePilotInput();
+    launchDockForceOpen = true;
+    startSelectionError = false;
+    applyWorldUiProfile(worldId);
+    $("start-x").value = "";
+    $("start-y").value = "";
+    $("start-lat").value = "";
+    $("start-lon").value = "";
+    setValidationMessage("idle", `Switched to ${WORLD_UI_PROFILES[worldId].topTitle}. Click the 3D map or pick a quick-fill launch point.`);
+    try {
+      const nextState = await api("/api/control", "POST", { action: "set_world", world_id: worldId }, { silent: true });
+      renderState(nextState);
+      showFeedback(`Environment switched to ${WORLD_UI_PROFILES[worldId].topTitle}.`, "ok");
+    } catch (_) {
+      /* Frontend 3D world still switches cleanly even if connected to an older backend session */
+    }
+  }
+
   function fillStartInputs(x, y, z) {
     const geo = toGeographic(x, y);
+    const maxAlt = WORLD_UI_PROFILES[activeWorldId]?.maxAlt || 160;
     $("start-x").value = Number(x).toFixed(1);
     $("start-y").value = Number(y).toFixed(1);
     $("start-lat").value = geo.lat.toFixed(5);
     $("start-lon").value = geo.lon.toFixed(5);
     if (Number.isFinite(z)) {
-      $("start-z").value = String(Math.round(clampVal(z, 2, 60)));
+      $("start-z").value = String(Math.round(clampVal(z, 2, maxAlt)));
     }
   }
 
@@ -309,7 +412,8 @@
 
   async function submitStartLocation(payload) {
     try {
-      setValidationMessage("idle", "Validating launch clearance against Port Said buildings…");
+      const worldLabel = activeWorldId === "ny_i95" ? "New York I-95" : "Port Said";
+      setValidationMessage("idle", `Validating launch clearance against ${worldLabel} structures…`);
       const nextState = await api("/api/control", "POST", { action: "set_start_location", ...payload }, { silent: true });
       startSelectionError = false;
       const loc = nextState.start_location;
@@ -319,7 +423,7 @@
           geographicView.setStartMarker(loc);
         }
         if (typeof geographicView.focusLocation === "function") {
-          geographicView.focusLocation(loc.x, loc.y, 16.8);
+          geographicView.focusLocation(loc.x, loc.y, activeWorldId === "ny_i95" ? 16.3 : 16.8);
         }
         if (viewport && typeof viewport.setStartPreview === "function") {
           viewport.setStartPreview(loc);
@@ -336,7 +440,7 @@
         } else {
           setValidationMessage(
             "valid",
-            `Clear launch point · Ready (${loc.x.toFixed(0)} m E, ${loc.y.toFixed(0)} m N, ${loc.z.toFixed(0)} m alt · ${loc.lat.toFixed(5)}° N, ${loc.lon.toFixed(5)}° E)`
+            `Clear launch point · Ready (${loc.x.toFixed(0)} m E, ${loc.y.toFixed(0)} m N, ${loc.z.toFixed(0)} m alt · ${formatGeoCoord(loc.lat, loc.lon)})`
           );
         }
       }
@@ -1221,6 +1325,21 @@
     const l = state.latest;
     const sessionStarted = state.session_started !== false;
 
+    const serverWorldId = state.config?.site?.world_id;
+    if (!initialWorldSynced) {
+      initialWorldSynced = true;
+      if (serverWorldId === "port_said" && !userChoseWorld && !sessionStarted && !state.start_location_selected) {
+        // Fresh browser session connected to a server still on default port_said: promote to NY I-95 default
+        api("/api/control", "POST", { action: "set_world", world_id: "ny_i95" }, { silent: true })
+          .then(renderState)
+          .catch(() => {});
+      } else if (serverWorldId && serverWorldId !== activeWorldId) {
+        applyWorldUiProfile(serverWorldId);
+      }
+    } else if (serverWorldId && serverWorldId !== activeWorldId && !userChoseWorld) {
+      applyWorldUiProfile(serverWorldId);
+    }
+
     // Header & status pills
     if (!sessionStarted) {
       $("hdr-sim-state").textContent = state.start_location_selected ? "Ready" : "Standby";
@@ -1269,8 +1388,8 @@
         : 5200;
       $("tel-ref").textContent = `${l.p_reference.x.toFixed(1)}, ${l.p_reference.y.toFixed(1)}, ${l.p_reference.z.toFixed(1)} m`;
       $("tel-rep").textContent = `${l.p_reported.x.toFixed(1)}, ${l.p_reported.y.toFixed(1)}, ${l.p_reported.z.toFixed(1)} m`;
-      $("tel-ref-geo").textContent = `${refGeo.lat.toFixed(5)}° N, ${refGeo.lon.toFixed(5)}° E`;
-      $("tel-rep-geo").textContent = `${repGeo.lat.toFixed(5)}° N, ${repGeo.lon.toFixed(5)}° E`;
+      $("tel-ref-geo").textContent = formatGeoCoord(refGeo.lat, refGeo.lon);
+      $("tel-rep-geo").textContent = formatGeoCoord(repGeo.lat, repGeo.lon);
       $("tel-ek").textContent = `${l.e_k.toFixed(2)} m`;
       $("tel-dev").textContent = `${l.path_deviation.toFixed(2)} m`;
       $("tel-att").textContent = `${l.attitude.roll_deg.toFixed(1)}° / ${l.attitude.pitch_deg.toFixed(1)}° / ${l.attitude.yaw_deg.toFixed(0)}°`;
@@ -1507,6 +1626,9 @@
     }
 
     geographicView.open();
+    applyWorldUiProfile("ny_i95");
+    $("world-ny-btn").addEventListener("click", () => switchWorld("ny_i95"));
+    $("world-ps-btn").addEventListener("click", () => switchWorld("port_said"));
     syncOverlays();
     setupLaunchDock();
     setupAttackLab();

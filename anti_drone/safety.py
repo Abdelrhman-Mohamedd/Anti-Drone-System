@@ -24,11 +24,11 @@ def _distance_to_building(p: Vec3, b: BuildingBox) -> float:
     return math.sqrt(dx * dx + dy * dy + dz * dz)
 
 
-def _geographic_collision_subset(half_size: float) -> tuple:
+def _geographic_collision_subset(half_size: float, world_id: str = "port_said") -> tuple:
     return tuple((building,
                   min(p[0] for p in building["polygon"]), max(p[0] for p in building["polygon"]),
                   min(p[1] for p in building["polygon"]), max(p[1] for p in building["polygon"]))
-                 for building in nearby_collision_buildings(half_size))
+                 for building in nearby_collision_buildings(half_size, world_id=world_id))
 
 
 class SafetyAndEvaluationModule:
@@ -46,7 +46,9 @@ class SafetyAndEvaluationModule:
         self._step_count: int = 0
         self._planned_polyline: List[Vec3] = []
         self._vz_history: Deque[float] = deque(maxlen=25)
-        self._geographic_obstacles = _geographic_collision_subset(self.cfg.site.outer_half_size + 20)
+        self._geographic_obstacles = _geographic_collision_subset(
+            self.cfg.site.outer_half_size + 20, world_id=self.cfg.site.world_id
+        )
 
     def reset(self, config: Optional[ScenarioConfig] = None) -> None:
         if config is not None:
@@ -61,7 +63,9 @@ class SafetyAndEvaluationModule:
         self._vz_history.clear()
         start = Vec3(*self.cfg.site.default_start)
         self._planned_polyline = [start] + [Vec3(*wp) for wp in self.cfg.site.default_waypoints]
-        self._geographic_obstacles = _geographic_collision_subset(self.cfg.site.outer_half_size + 20)
+        self._geographic_obstacles = _geographic_collision_subset(
+            self.cfg.site.outer_half_size + 20, world_id=self.cfg.site.world_id
+        )
 
     def evaluate_step(self, truth: UAVState) -> dict:
         p = truth.position
@@ -109,7 +113,8 @@ class SafetyAndEvaluationModule:
             if (p.x < xmin - lim.min_clearance or p.x > xmax + lim.min_clearance
                     or p.y < ymin - lim.min_clearance or p.y > ymax + lim.min_clearance):
                 continue
-            vertical = max(0.0, p.z - building["height"], -p.z)
+            base_z = float(building.get("base_z", 0.0))
+            vertical = max(0.0, p.z - float(building["height"]), base_z - p.z)
             if vertical >= lim.min_clearance:
                 continue
             horizontal = distance_to_footprint(p.x, p.y, building["polygon"])

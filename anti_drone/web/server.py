@@ -21,9 +21,9 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urlparse
 
-from ..config import AttackConfig, ScenarioConfig, SiteGeometry
+from ..config import AttackConfig, ScenarioConfig, SiteGeometry, apply_world_profile
 from ..experiments import run_monte_carlo_suite
-from ..geography import distance_to_footprint, load_world, to_geographic, to_local
+from ..geography import WORLDS, distance_to_footprint, load_world, to_geographic, to_local
 from ..models import Vec3
 from ..simulation import SimulationEngine
 
@@ -46,11 +46,13 @@ def _number(body: Dict[str, Any], key: str, low: float, high: float) -> None:
         raise ValueError(f"{key} must be between {low:g} and {high:g}")
 
 
-@lru_cache(maxsize=1)
-def _all_world_collision_buildings() -> Tuple[Tuple[Dict[str, Any], float, float, float, float], ...]:
-    """Precompute AABBs for all collision buildings in the bundled Port Said world."""
+@lru_cache(maxsize=4)
+def _all_world_collision_buildings(
+    world_id: str = "port_said",
+) -> Tuple[Tuple[Dict[str, Any], float, float, float, float], ...]:
+    """Precompute AABBs for all collision buildings in the bundled geographic world."""
     entries: List[Tuple[Dict[str, Any], float, float, float, float]] = []
-    for building in load_world()["buildings"]:
+    for building in load_world(world_id)["buildings"]:
         if not building.get("collision"):
             continue
         poly = building["polygon"]
@@ -122,7 +124,7 @@ def _finite_number(value: Any, name: str) -> float:
 
 
 def _format_start_location(x: float, y: float, z: float, cfg: ScenarioConfig) -> Dict[str, Any]:
-    lon, lat = to_geographic(x, y)
+    lon, lat = to_geographic(x, y, world_id=cfg.site.world_id)
     safety_lim = cfg.site.outer_half_size - 5.0
     engage_lim = cfg.site.outer_half_size - cfg.safety.safety_abort_margin_m
     return {
@@ -138,6 +140,7 @@ def _format_start_location(x: float, y: float, z: float, cfg: ScenarioConfig) ->
 
 def _parse_and_validate_start_location(raw: Any, cfg: ScenarioConfig) -> Tuple[float, float, float]:
     """Parse local (x, y, z) or geographic (lat, lon, z) start location and check bounds/obstacles."""
+    world_id = cfg.site.world_id
     if isinstance(raw, (list, tuple)):
         if len(raw) not in (2, 3):
             raise ValueError("start list must be [x, y, z] or [x, y]")
@@ -165,7 +168,7 @@ def _parse_and_validate_start_location(raw: Any, cfg: ScenarioConfig) -> Tuple[f
             lon = _finite_number(raw["lon"], "lon")
             if not (-90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0):
                 raise ValueError("lat must be in [-90, 90] and lon in [-180, 180]")
-            gx, gy = to_local(lon, lat)
+            gx, gy = to_local(lon, lat, world_id=world_id)
             if math.hypot(x - gx, y - gy) > 1.0:
                 raise ValueError("Local (x, y) and geographic (lat, lon) coordinates do not match")
         elif has_geo:
@@ -173,7 +176,7 @@ def _parse_and_validate_start_location(raw: Any, cfg: ScenarioConfig) -> Tuple[f
             lon = _finite_number(raw["lon"], "lon")
             if not (-90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0):
                 raise ValueError("lat must be in [-90, 90] and lon in [-180, 180]")
-            x, y = to_local(lon, lat)
+            x, y = to_local(lon, lat, world_id=world_id)
         else:
             x = _finite_number(raw["x"], "x")
             y = _finite_number(raw["y"], "y")
@@ -184,13 +187,15 @@ def _parse_and_validate_start_location(raw: Any, cfg: ScenarioConfig) -> Tuple[f
     if not (min_alt <= z <= max_alt):
         raise ValueError(f"z must be between {min_alt:g} and {max_alt:g}")
 
-    bounds = load_world()["bounds"]
+    world = load_world(world_id)
+    bounds = world["bounds"]
     inset = 20.0
     min_x, min_y = float(bounds[0]) + inset, float(bounds[1]) + inset
     max_x, max_y = float(bounds[2]) - inset, float(bounds[3]) - inset
     if not (min_x <= x <= max_x and min_y <= y <= max_y):
+        wname = WORLDS.get(world_id, {}).get("name", "bundled")
         raise ValueError(
-            f"Start location ({x:.1f} m E, {y:.1f} m N) is outside the bundled Port Said world bounds "
+            f"Start location ({x:.1f} m E, {y:.1f} m N) is outside the bundled {wname} world bounds "
             f"(E: {min_x:.0f}..{max_x:.0f} m, N: {min_y:.0f}..{max_y:.0f} m)."
         )
 
@@ -212,7 +217,7 @@ def _parse_and_validate_start_location(raw: Any, cfg: ScenarioConfig) -> Tuple[f
                     f"Choose a clear location or set altitude >= {safe_alt:.1f} m."
                 )
 
-    for building, xmin, xmax, ymin, ymax in _all_world_collision_buildings():
+    for building, xmin, xmax, ymin, ymax in _all_world_collision_buildings(world_id):
         if (
             x < xmin - min_clearance
             or x > xmax + min_clearance
@@ -221,7 +226,8 @@ def _parse_and_validate_start_location(raw: Any, cfg: ScenarioConfig) -> Tuple[f
         ):
             continue
         height = float(building["height"])
-        vertical = max(0.0, z - height, -z)
+        base_z = float(building.get("base_z", 0.0))
+        vertical = max(0.0, z - height, base_z - z)
         if vertical >= min_clearance:
             continue
         horiz = distance_to_footprint(x, y, building["polygon"])
@@ -260,10 +266,12 @@ def _validate_attack(body: Dict[str, Any], core_only: bool = False) -> None:
 def _validate_control(body: Dict[str, Any]) -> None:
     allowed = {"play", "pause", "step", "reset", "set_speed", "set_seed", "set_scenario", "set_mode",
                "pilot_input", "takeoff", "land", "hold", "abort_mission", "manual_input", "set_waypoints",
-               "set_start_location", "start_session", "clear_start"}
+               "set_start_location", "start_session", "clear_start", "set_world"}
     action = body.get("action")
     if action not in allowed:
         raise ValueError("Unknown flight action")
+    if action == "set_world" and body.get("world_id") not in WORLDS:
+        raise ValueError("Unknown geographic world")
     for key, low, high in (("fwd", -9.5, 9.5), ("right", -9.5, 9.5), ("up", -4, 4),
                            ("yaw_rate", -120, 120), ("vx", -9.5, 9.5), ("vy", -9.5, 9.5),
                            ("vz", -4, 4), ("sim_speed", .5, 5), ("seed", 0, 2147483647)):
@@ -286,7 +294,7 @@ def _validate_control(body: Dict[str, Any]) -> None:
         for point in points:
             if not isinstance(point, list) or len(point) != 3:
                 raise ValueError("Each waypoint needs east, north and altitude")
-            for value, low, high in zip(point, (-150, -150, 2), (150, 150, 60)):
+            for value, low, high in zip(point, (-150, -150, 2), (150, 150, 160)):
                 _number({"waypoint": value}, "waypoint", low, high)
 
 
@@ -356,10 +364,15 @@ class LabAccess:
 class SimulationControllerState:
     """Thread-safe holder for live interactive game flight and batch evaluations."""
 
-    def __init__(self, results_dir: Path | None = None, start_live_pilot: bool = False) -> None:
+    def __init__(
+        self,
+        results_dir: Path | None = None,
+        start_live_pilot: bool = False,
+        default_world: str = "port_said",
+    ) -> None:
         self.lock = threading.RLock()
         self.results_dir = results_dir or Path("results")
-        cfg = ScenarioConfig(dt=0.04 if start_live_pilot else 0.1)
+        cfg = apply_world_profile(ScenarioConfig(dt=0.04 if start_live_pilot else 0.1), default_world)
         self.engine = SimulationEngine(cfg, auto_decision=not start_live_pilot)
         if start_live_pilot:
             self.engine.reset(cfg, auto_decision=False, pilot_mode=True)
@@ -452,12 +465,28 @@ class SimulationControllerState:
         with self.lock:
             if action in {
                 "reset", "set_seed", "set_scenario", "set_mode", "hold", "abort_mission",
-                "set_start_location", "start_session", "clear_start",
+                "set_start_location", "start_session", "clear_start", "set_world",
             }:
                 self._pilot_input_at = None
                 self.engine.controller.pilot_body_vel = Vec3()
                 self.engine.controller.pilot_yaw_rate_dps = 0.0
-            if action == "set_start_location":
+            if action == "set_world":
+                world_id = str(body.get("world_id", "ny_i95"))
+                self.running = False
+                self.session_started = False
+                self.start_location_selected = False
+                self.start_location = None
+                self._recorded_current_finish = False
+                self._armed_attack_snapshot = None
+                apply_world_profile(self.engine.cfg, world_id)
+                benchmark_site = SiteGeometry()
+                self.engine.cfg.site.default_start = benchmark_site.default_start
+                self.engine.cfg.site.default_waypoints = list(benchmark_site.default_waypoints)
+                self.engine.cfg.dt = 0.04
+                self.engine.cfg.authorized_uav = False
+                self.engine.cfg.attack.attack_type = "none"
+                self.engine.reset(self.engine.cfg, auto_decision=False, pilot_mode=True)
+            elif action == "set_start_location":
                 x, y, z = _parse_and_validate_start_location(body, self.engine.cfg)
                 self.engine.cfg.site.default_start = (x, y, z)
                 self.engine.cfg.dt = 0.04
@@ -1138,8 +1167,13 @@ def create_server(
     results_dir: Path | None = None,
     start_live_pilot: bool = False,
     lan_enabled: bool = False,
+    default_world: str = "port_said",
 ) -> Tuple[ThreadingHTTPServer, SimulationControllerState]:
-    ctrl = SimulationControllerState(results_dir=results_dir, start_live_pilot=start_live_pilot)
+    ctrl = SimulationControllerState(
+        results_dir=results_dir,
+        start_live_pilot=start_live_pilot,
+        default_world=default_world,
+    )
     lab = LabAccess(enabled=lan_enabled)
     try:
         server = ThreadingHTTPServer((host, port), _make_handler(ctrl, lab))

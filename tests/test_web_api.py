@@ -83,13 +83,41 @@ class TestWebAPI(unittest.TestCase):
         _, script_bytes = self._get("/app.js")
         bound_ids = set(re.findall(r'\$\("([^"]+)"\)', script_bytes.decode("utf-8")))
         self.assertFalse(bound_ids - set(ids), f"Missing UI elements: {bound_ids - set(ids)}")
-        for path in ("/map3d.js", "/assets/icons.svg"):
+        for path in (
+            "/map3d.js",
+            "/assets/icons.svg",
+            "/assets/drone_pbr.bin",
+            "/assets/drone_diffuse.png",
+            "/assets/drone_specgloss.png",
+            "/assets/drone_normal.png",
+            "/assets/drone_ao.png",
+            "/assets/ny_i95_scene.bin",
+            "/assets/ny-i95-world.json",
+            "/assets/port-said-world.json",
+        ):
             status, data = self._get(path)
             self.assertEqual(status, 200)
             self.assertTrue(data)
+        _, ny_bin = self._get("/assets/ny_i95_scene.bin")
+        self.assertEqual(ny_bin[:8], b"NYI95P01")
         status, image = self._get("/assets/drone.png")
         self.assertEqual(status, 200)
         self.assertTrue(image.startswith(b"\x89PNG\r\n\x1a\n"))
+
+        # Verify live world switching between NY I-95 and Port Said
+        status, ny_st = self._post("/api/control", {"action": "set_world", "world_id": "ny_i95"})
+        self.assertEqual(status, 200)
+        self.assertEqual(ny_st["config"]["site"]["world_id"], "ny_i95")
+        self.assertEqual(ny_st["config"]["safety"]["max_alt"], 160.0)
+        # High-altitude skyline launch (e.g. 95 m) is valid in NY I-95
+        status, hi_st = self._post("/api/control", {"action": "set_start_location", "x": -45.0, "y": 25.0, "z": 95.0})
+        self.assertEqual(status, 200)
+        self.assertLess(hi_st["start_location"]["lon"], -73.9)
+
+        status, ps_st = self._post("/api/control", {"action": "set_world", "world_id": "port_said"})
+        self.assertEqual(status, 200)
+        self.assertEqual(ps_st["config"]["site"]["world_id"], "port_said")
+        self.assertEqual(ps_st["config"]["safety"]["max_alt"], 60.0)
 
     def test_live_pilot_mid_flight_tab2_attack_and_restore(self) -> None:
         # Switch to PILOT mode and feed live WASD input

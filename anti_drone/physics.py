@@ -90,14 +90,19 @@ class RigidBody6DoFUAVBackend(SimulationBackend):
         self.last_collision: str | None = None
         self.set_collision_geometry(())
 
-    def set_collision_geometry(self, training_buildings, outer_half_size: float = 150.0) -> None:
+    def set_collision_geometry(
+        self,
+        training_buildings,
+        outer_half_size: float = 150.0,
+        world_id: str = "port_said",
+    ) -> None:
         """Cache broad-phase bounds for the visible city and configurable campus."""
         # Index the whole bundled city, because interactive pilots may deliberately
         # leave the containment envelope. Only nearby grid cells enter the hot path.
-        world_extent = max(abs(bound) for bound in load_world()["bounds"])
-        obstacles = list(nearby_collision_buildings(max(outer_half_size + 20, world_extent + 1)))
+        world_extent = max(abs(bound) for bound in load_world(world_id)["bounds"])
+        obstacles = list(nearby_collision_buildings(max(outer_half_size + 20, world_extent + 1), world_id=world_id))
         for building in training_buildings:
-            obstacles.append({"id": building.name, "name": building.name, "height": building.height,
+            obstacles.append({"id": building.name, "name": building.name, "height": building.height, "base_z": 0.0,
                               "polygon": [[building.x_min, building.y_min], [building.x_max, building.y_min],
                                           [building.x_max, building.y_max], [building.x_min, building.y_max]]})
         self._collision_obstacles = tuple(
@@ -119,18 +124,13 @@ class RigidBody6DoFUAVBackend(SimulationBackend):
         self._collision_grid = {key: tuple(entries) for key, entries in grid.items()}
 
     def _resolve_building_contacts(self, previous: Vec3, position: Vec3, velocity: Vec3) -> tuple[Vec3, Vec3]:
-        """Inelastic contact against vertical footprint prisms at each physics substep.
-
-        This is a bounded teaching model, not structural damage or crash dynamics.
-        At the simulator's speed limits, five substeps keep travel below the body
-        diameter; polygon distances avoid invisible axis-aligned walls around
-        rotated real-world buildings.
-        """
+        """Inelastic contact against vertical footprint prisms and elevated bridge decks."""
         radius = self.body_radius_m
         cell = (math.floor(position.x / self._collision_cell_m), math.floor(position.y / self._collision_cell_m))
         for building, xmin, xmax, ymin, ymax in self._collision_grid.get(cell, ()):
-            roof = building["height"]
-            if (position.z >= roof + radius or position.z < -radius
+            roof = float(building["height"])
+            base = float(building.get("base_z", 0.0))
+            if (position.z >= roof + radius or position.z < base - radius
                     or position.x < xmin - radius or position.x > xmax + radius
                     or position.y < ymin - radius or position.y > ymax + radius):
                 continue
@@ -140,6 +140,9 @@ class RigidBody6DoFUAVBackend(SimulationBackend):
             if previous.z >= roof + radius - 1e-8:
                 position = Vec3(position.x, position.y, roof + radius)
                 velocity = Vec3(velocity.x, velocity.y, max(0.0, velocity.z))
+            elif base > 0.0 and previous.z <= base - radius + 1e-8:
+                position = Vec3(position.x, position.y, base - radius)
+                velocity = Vec3(velocity.x, velocity.y, min(0.0, velocity.z))
             else:
                 position = Vec3(previous.x, previous.y, position.z)
                 velocity = Vec3(0.0, 0.0, velocity.z)

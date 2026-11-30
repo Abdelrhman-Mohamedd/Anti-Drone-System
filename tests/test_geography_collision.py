@@ -114,6 +114,38 @@ class TestGeographicCollision(unittest.TestCase):
         self.assertEqual(result.outcome, 'completed')
         self.assertFalse(result.safety_breach)
 
+    def test_elevated_bridge_span_allows_underpass_flight_and_blocks_deck_hit(self):
+        span = {
+            'id': 'bridge-span-1',
+            'name': 'I-95 Overpass Span',
+            'height': 32.0,
+            'base_z': 24.0,
+            'polygon': [[40, -20], [55, -20], [55, 20], [40, 20], [40, -20]],
+            'collision': True,
+        }
+        with patch('anti_drone.physics.nearby_collision_buildings', return_value=(span,)):
+            backend = RigidBody6DoFUAVBackend(wind_std=0)
+        # Underpass at z=14m passes freely with zero collision
+        pos_under, vel_under = backend._resolve_building_contacts(Vec3(39, 0, 14), Vec3(45, 0, 14), Vec3(6, 0, 0))
+        self.assertEqual(pos_under, Vec3(45, 0, 14))
+        self.assertEqual(vel_under, Vec3(6, 0, 0))
+        self.assertIsNone(backend.last_collision)
+        # Hitting bridge deck side at z=27m stops horizontal penetration
+        pos_deck, vel_deck = backend._resolve_building_contacts(Vec3(39, 0, 27), Vec3(40.2, 0, 27), Vec3(6, 0, 0))
+        self.assertEqual(pos_deck, Vec3(39, 0, 27))
+        self.assertEqual(vel_deck, Vec3(0, 0, 0))
+        self.assertEqual(backend.last_collision, 'I-95 Overpass Span')
+
+        cfg = ScenarioConfig()
+        cfg.site.buildings = []
+        with patch('anti_drone.safety.nearby_collision_buildings', return_value=(span,)):
+            safety = SafetyAndEvaluationModule(cfg, TelemetryEventBus())
+            safety.reset()
+        self.assertFalse(safety.evaluate_step(UAVState(1, Vec3(47, 0, 14), Vec3(), Attitude(), 0))['safety_breach'])
+        breach = safety.evaluate_step(UAVState(2, Vec3(47, 0, 27), Vec3(), Attitude(), 0))
+        self.assertTrue(breach['safety_breach'])
+        self.assertIn('OBSTACLE_CLEARANCE(I-95 Overpass Span)', breach['safety_reasons'])
+
 
 if __name__ == '__main__':
     unittest.main()

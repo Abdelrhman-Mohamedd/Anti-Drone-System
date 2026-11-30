@@ -61,7 +61,11 @@ class SimulationEngine:
         self.bus.reset()
         if isinstance(self.backend, DeterministicUAVBackend):
             self.backend.wind_std = self.cfg.wind_std
-            self.backend.set_collision_geometry(self.cfg.site.buildings, self.cfg.site.outer_half_size)
+            self.backend.set_collision_geometry(
+                self.cfg.site.buildings,
+                self.cfg.site.outer_half_size,
+                world_id=self.cfg.site.world_id,
+            )
         start = Vec3(*self.cfg.site.default_start)
         truth = self.backend.reset(start, self.cfg.seed)
         self.attack_sim.reset(self.cfg)
@@ -278,8 +282,9 @@ class SimulationEngine:
         latest_dict: Optional[Dict[str, Any]] = None
         if latest is not None:
             latest_dict = latest.to_dict()
-            ref_lon, ref_lat = to_geographic(latest.p_reference.x, latest.p_reference.y)
-            rep_lon, rep_lat = to_geographic(latest.p_reported.x, latest.p_reported.y)
+            wid = self.cfg.site.world_id
+            ref_lon, ref_lat = to_geographic(latest.p_reference.x, latest.p_reference.y, world_id=wid)
+            rep_lon, rep_lat = to_geographic(latest.p_reported.x, latest.p_reported.y, world_id=wid)
             latest_dict["p_reference_geo"] = {"lat": round(ref_lat, 8), "lon": round(ref_lon, 8)}
             latest_dict["p_reported_geo"] = {"lat": round(rep_lat, 8), "lon": round(rep_lon, 8)}
         return {
