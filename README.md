@@ -113,4 +113,8 @@ and runs the clean-download launcher check on Windows.
 - `anti_drone/simulation.py` — `SimulationEngine` closed-loop orchestrator.
 - `anti_drone/charts.py` & `anti_drone/experiments.py` — SVG plot generator & fixed-seed Monte Carlo suite.
 - `anti_drone/web/` — local `ThreadingHTTPServer` + offline 5-workspace 3D frontend (`index.html`, `app.js`, `viewport3d.js`, `map3d.js`), paired companion (`lab.html`, `lab.js`), and offline field guide (`help.html`).
-- `docs/REQUIREMENTS.md`, `docs/GEOGRAPHY.md`, `docs/LAB_CONNECTION.md`, `docs/diagrams.md` — course traceability, geographic reconstruction notes, paired-lab contract, and Mermaid architecture/attack diagrams.
+- `docs/technical_report.md` — final CCY4301 Technical Report (background, scenario, 5-module CPS architecture, threat model, 180-trial simulated findings, safety & limitations).
+- `docs/diagrams.md` — Mermaid system architecture, 5-workspace GUI/paired-lab integration diagram, and per-attack flowcharts.
+- `docs/presentation_and_demo.md` — 12-slide presentation outline and rehearsed 10–15 minute live demo script (PDF §11 flow).
+- `docs/individual_contributions.md` — individual contribution statement template (≤ 8 students).
+- `docs/REQUIREMENTS.md`, `docs/GEOGRAPHY.md`, `docs/LAB_CONNECTION.md` — course traceability, geographic reconstruction notes, and paired-lab contract.

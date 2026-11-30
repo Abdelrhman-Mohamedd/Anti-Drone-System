@@ -31,12 +31,12 @@ Reference: the five-page CCY4301 project description supplied on 29 November 202
 - **04 Results** pairs plain-language per-scenario cards with the full scientific comparison table (`C/I/D/L` outcome breakdown, `e(k)`, route offset, pre/post delays), 2×2 anomaly detection confusion matrix, generated SVG plots, Run History, and Telemetry CSV / State JSON exports.
 - Batch evaluations vary across deterministic seeds under a shared scene and mission definition; no figures are invented or described as measurements from a real UAV.
 
-## Submission items that remain team responsibilities
+## Academic deliverables in `docs/`
 
-- A final technical report discussing assumptions, procedure, findings, limits and safety.
-- An architecture diagram and a flowchart per chosen effect. Existing diagram sources are in `docs/diagrams.md`; review them against the final implementation.
-- A 10–15 minute presentation and live demonstration.
-- An individual contribution statement for the actual group members, up to eight students. Do not attribute work to people without their confirmation.
+- **Technical Report:** `docs/technical_report.md` — covers background, Port Said restricted-area scenario, 5-module UAV CPS architecture, threat model, experimental procedure, 180-trial simulated findings, limitations, and safety discussion.
+- **Architecture & Attack Flowcharts:** `docs/diagrams.md` — synced to the final Port Said 5-workspace & paired-lab implementation (`RigidBody6DoFUAVBackend`, `geography.py`, and all 4 modeled scenarios).
+- **10–15 Minute Presentation & Demo Script:** `docs/presentation_and_demo.md` — 12-slide outline plus rehearsed PDF §11 live demonstration flow (single-laptop or 2-laptop `--lan` paired lab).
+- **Individual Contribution Statement:** `docs/individual_contributions.md` — structured role/deliverable table for up to 8 confirmed group members (fill in confirmed student names and AAST IDs before submission).
 
 ## Limits to state in the demonstration
 
