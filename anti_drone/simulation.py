@@ -287,6 +287,8 @@ class SimulationEngine:
             rep_lon, rep_lat = to_geographic(latest.p_reported.x, latest.p_reported.y, world_id=wid)
             latest_dict["p_reference_geo"] = {"lat": round(ref_lat, 8), "lon": round(ref_lon, 8)}
             latest_dict["p_reported_geo"] = {"lat": round(rep_lat, 8), "lon": round(rep_lon, 8)}
+            latest_dict["active_safety_breach"] = self.safety.active_safety_breach
+            latest_dict["active_safety_reasons"] = list(self.safety.active_safety_reasons)
         return {
             "simulated": True,
             "backend": self.backend.name,

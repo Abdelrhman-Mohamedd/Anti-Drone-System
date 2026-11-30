@@ -108,11 +108,15 @@ class TestWebAPI(unittest.TestCase):
         status, ny_st = self._post("/api/control", {"action": "set_world", "world_id": "ny_i95"})
         self.assertEqual(status, 200)
         self.assertEqual(ny_st["config"]["site"]["world_id"], "ny_i95")
-        self.assertEqual(ny_st["config"]["safety"]["max_alt"], 160.0)
-        # High-altitude skyline launch (e.g. 95 m) is valid in NY I-95
-        status, hi_st = self._post("/api/control", {"action": "set_start_location", "x": -45.0, "y": 25.0, "z": 95.0})
+        self.assertEqual(ny_st["config"]["safety"]["max_alt"], 220.0)
+        self.assertEqual(ny_st["config"]["site"]["outer_half_size"], 1200.0)
+        # Overpass Underpass spot (x=155 > old 150m limit) can start AND arm cleanly in NY I-95!
+        status, hi_st = self._post("/api/control", {"action": "start_session", "mode": "PILOT", "start": [155.0, -10.0, 16.0]})
         self.assertEqual(status, 200)
         self.assertLess(hi_st["start_location"]["lon"], -73.9)
+        status, arm_ny = self._post("/api/attack", {"action": "authorize_arm", "attack_type": "gnss_spoofing"})
+        self.assertEqual(status, 200)
+        self.assertTrue(arm_ny["ok"], arm_ny.get("reason"))
 
         status, ps_st = self._post("/api/control", {"action": "set_world", "world_id": "port_said"})
         self.assertEqual(status, 200)

@@ -32,15 +32,21 @@ class CounterUAVDecisionModule:
         self.threat_detected = False
         self.auto_mode = auto_mode
 
-    def check_authorization_and_safety(self, pos: Vec3, safety_breach: bool) -> tuple[bool, str]:
+    def check_authorization_and_safety(
+        self,
+        pos: Vec3,
+        safety_breach: bool,
+        breach_reasons: Optional[list[str]] = None,
+    ) -> tuple[bool, str]:
         """Pre-check before arming/launching any simulated counter-UAV effect."""
         if self.cfg.authorized_uav:
             return False, "Target is marked as an authorized UAV; counter-effect blocked"
         if safety_breach:
-            return False, "Active safety envelope breach; counter-effect blocked"
+            detail = f" ({', '.join(breach_reasons)})" if breach_reasons else ""
+            return False, f"Active safety envelope breach{detail}; counter-effect blocked"
         outer_lim = self.cfg.site.outer_half_size - self.cfg.safety.safety_abort_margin_m
         if abs(pos.x) > outer_lim or abs(pos.y) > outer_lim:
-            return False, "UAV too close to outer containment perimeter for safe diversion"
+            return False, f"UAV outside ±{outer_lim:.0f} m safe engagement perimeter; counter-effect blocked"
         return True, "Authorized: unauthorized UAV within safe engagement envelope"
 
     def step_decision(

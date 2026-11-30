@@ -735,8 +735,13 @@ class SimulationControllerState:
                     if self.engine.controller.pilot_session
                     else self.engine.safety.safety_breach
                 )
+                gate_reasons = (
+                    self.engine.safety.active_safety_reasons
+                    if self.engine.controller.pilot_session
+                    else self.engine.safety.safety_reasons
+                )
                 safe, reason = self.engine.decision.check_authorization_and_safety(
-                    truth_pos, gate_breach
+                    truth_pos, gate_breach, gate_reasons
                 )
                 if not safe:
                     self.engine.attack_sim.armed = False
@@ -857,8 +862,13 @@ class SimulationControllerState:
                     if self.engine.controller.pilot_session
                     else self.engine.safety.safety_breach
                 )
+                gate_reasons = (
+                    self.engine.safety.active_safety_reasons
+                    if self.engine.controller.pilot_session
+                    else self.engine.safety.safety_reasons
+                )
                 ok, reason = self.engine.decision.check_authorization_and_safety(
-                    truth_pos, gate_breach
+                    truth_pos, gate_breach, gate_reasons
                 )
                 self.engine.decision.timeline.threat_identified_s = (
                     self.engine.decision.timeline.threat_identified_s or t_now

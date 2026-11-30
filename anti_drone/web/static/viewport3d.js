@@ -1007,6 +1007,7 @@
       this.pitch = 0.30;
       this.dist = 195.0;
       this.chaseDist = 1.95; // Close studio framing for the 83,712-triangle PBR quadrotor
+      this.inspectDist = 1.08; // Ultra-close hero framing centered on the PBR quadrotor
       this.target = { x: 45, y: 0, z: 22 };
       this.freeEye = { x: -145, y: -108, z: 34 };
       this.freeYaw = 0.62;
@@ -1021,13 +1022,19 @@
       this._lastSessionStarted = undefined;
       this._lastStartPinKey = "";
 
-      // Smooth chase camera & 60 FPS interpolated drone pose
-      this._chaseEye = null;
-      this._chaseLook = null;
-      this._chasePitchOffset = 0.0;
+      // Smooth third-person game chase camera & 60 FPS dead-reckoned drone pose
+      this._chaseYawRad = null;
+      this._chasePitchRad = 0.26;
+      this._smoothCamDist = null;
+      this._manualLookTimer = 0.0;
       this._smoothRef = null;
       this._smoothRep = null;
       this._smoothAtt = null;
+      this._smoothVel = { x: 0, y: 0, z: 0 };
+      this._snapTimeS = -1;
+      this._snapPerfMs = 0;
+      this._snapYawDeg = undefined;
+      this._estYawRateDps = 0.0;
       this.mouseSteerEnabled = false;
       this._pendingMouseDeltaX = 0.0;
       this._lastTrailKey = "";
@@ -1953,11 +1960,24 @@
         this.lastX = e.clientX;
         this.lastY = e.clientY;
       });
+      this.canvas.addEventListener("dblclick", () => {
+        const awaitingStart = Boolean(this.state && this.state.session_started === false);
+        if (!awaitingStart && (this.cameraMode === "chase" || this.cameraMode === "inspect") && document.pointerLockElement !== this.canvas) {
+          this.mouseSteerEnabled = true;
+          this.canvas.requestPointerLock?.();
+        }
+      });
       window.addEventListener("mouseup", () => { this.dragging = false; });
       window.addEventListener("mousemove", (e) => {
         if (document.pointerLockElement === this.canvas) {
+          // Direct 60 FPS third-person mouse-aim rotation around the drone
+          const yawDelta = -e.movementX * 0.0042;
+          if (this._chaseYawRad !== null) {
+            this._chaseYawRad = this._wrapRad(this._chaseYawRad + yawDelta);
+          }
+          this._manualLookTimer = 0.35;
+          this._chasePitchRad = clamp(this._chasePitchRad + e.movementY * 0.0038, -0.22, 0.98);
           this._pendingMouseDeltaX = clamp(this._pendingMouseDeltaX + e.movementX, -180, 180);
-          this._chasePitchOffset = clamp(this._chasePitchOffset - e.movementY * 0.015, -2.5, 4.5);
           return;
         }
         if (!this.dragging) return;
@@ -1965,6 +1985,7 @@
         const dy = e.clientY - this.lastY;
         this.lastX = e.clientX;
         this.lastY = e.clientY;
+        if (dx === 0 && dy === 0) return;
         const awaitingStart = Boolean(this.state && this.state.session_started === false);
         if (awaitingStart) this._preStartUserMoved = true;
 
@@ -1979,16 +2000,15 @@
           const s = this.dist * 0.0018;
           this.target.x -= (-dx * Math.sin(this.yaw) + dy * Math.cos(this.yaw)) * s;
           this.target.y -= (dx * Math.cos(this.yaw) + dy * Math.sin(this.yaw)) * s;
-        } else {
-          if (this.cameraMode === "chase") {
-            this.cameraMode = "orbit";
-            if (!awaitingStart && this.state && this.state.latest) {
-              const p = this.state.latest.p_reference;
-              this.target = { x: p.x, y: p.y, z: p.z };
-              this.dist = 3.5;
-            }
-            if (this.onCameraModeChange) this.onCameraModeChange("orbit");
+        } else if ((this.cameraMode === "chase" || this.cameraMode === "inspect") && !awaitingStart) {
+          // Stay in Chase / Inspect mode! Orbit world-space yaw directly around the moving drone.
+          if (this._chaseYawRad === null) {
+            this._chaseYawRad = this.getChaseHeadingRad();
           }
+          this._chaseYawRad = this._wrapRad(this._chaseYawRad - dx * 0.0062);
+          this._chasePitchRad = clamp(this._chasePitchRad + dy * 0.0055, -0.25, 1.05);
+          this._manualLookTimer = this.cameraMode === "inspect" ? 1.6 : 1.25;
+        } else {
           this.yaw -= dx * 0.0065;
           this.pitch = clamp(this.pitch + dy * 0.0065, 0.06, 1.46);
         }
@@ -2001,13 +2021,27 @@
           this.chaseDist = clamp(this.chaseDist * (e.deltaY > 0 ? 1.1 : 0.9), 0.95, 22.0);
           return;
         }
+        if (this.cameraMode === "inspect" && !awaitingStart) {
+          this.inspectDist = clamp(this.inspectDist * (e.deltaY > 0 ? 1.1 : 0.9), 0.55, 8.5);
+          return;
+        }
         this.dist = clamp(this.dist * (e.deltaY > 0 ? 1.12 : 0.89), 0.65, 460.0);
       }, { passive: false });
       this.canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 
       window.addEventListener("keydown", (e) => {
         if (["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName)) return;
-        this.camKeys.add(e.key.toLowerCase());
+        const k = e.key.toLowerCase();
+        this.camKeys.add(k);
+        if (k === "v" && (this.cameraMode === "chase" || this.cameraMode === "inspect")) {
+          // Instant camera recenter behind drone (like 'V' / R3 in games)
+          const yawDeg = this._smoothAtt
+            ? this._smoothAtt.yaw_deg
+            : (this.state && this.state.latest && this.state.latest.attitude ? this.state.latest.attitude.yaw_deg : 35.0);
+          this._chaseYawRad = (yawDeg * Math.PI) / 180;
+          this._chasePitchRad = 0.26;
+          this._manualLookTimer = 0.0;
+        }
       });
       window.addEventListener("keyup", (e) => {
         this.camKeys.delete(e.key.toLowerCase());
@@ -2037,13 +2071,51 @@
       }
     }
 
+    _wrapRad(a) {
+      let r = (a + Math.PI) % (Math.PI * 2);
+      if (r < 0) r += Math.PI * 2;
+      return r - Math.PI;
+    }
+
+    getChaseHeadingRad() {
+      if (this.cameraMode === "top") {
+        return Math.PI * 0.5; // Screen-up = +North in top-down camera
+      }
+      if (this.cameraMode === "free") {
+        return this.freeYaw;
+      }
+      if (this.cameraMode === "orbit") {
+        return this._wrapRad(this.yaw + Math.PI);
+      }
+      if (this._chaseYawRad !== null && Number.isFinite(this._chaseYawRad)) {
+        return this._chaseYawRad;
+      }
+      const yawDeg = this._smoothAtt
+        ? this._smoothAtt.yaw_deg
+        : (this.state && this.state.latest && this.state.latest.attitude ? this.state.latest.attitude.yaw_deg : 35.0);
+      return (yawDeg * Math.PI) / 180;
+    }
+
+    getSmoothDroneYawDeg() {
+      if (this._smoothAtt && Number.isFinite(this._smoothAtt.yaw_deg)) {
+        return this._smoothAtt.yaw_deg;
+      }
+      return this.state && this.state.latest && this.state.latest.attitude
+        ? this.state.latest.attitude.yaw_deg
+        : 35.0;
+    }
+
+    isManualCameraAiming() {
+      return document.pointerLockElement === this.canvas || this._manualLookTimer > 0.05;
+    }
+
     setCameraMode(mode) {
       this.cameraMode = mode;
       const awaitingStart = Boolean(this.state && this.state.session_started === false);
       const previewPos = awaitingStart ? this._getActiveStartPreview() : null;
       if (mode === "chase") {
-        this._chaseEye = null;
-        this._chaseLook = null;
+        this._smoothCamDist = null;
+        this._manualLookTimer = 0.0;
         if (awaitingStart) this._preStartUserMoved = false;
       } else if (mode === "free") {
         if (previewPos) {
@@ -2058,9 +2130,15 @@
           this.freePitch = -0.22;
         }
       } else if (mode === "inspect") {
-        this.dist = 1.05;
-        this.pitch = 0.36;
-        this.yaw = -0.65;
+        this._smoothCamDist = null;
+        this._manualLookTimer = 0.0;
+        if (awaitingStart) {
+          this.dist = 1.08;
+          this.pitch = 0.30;
+          this.yaw = -2.50;
+        } else if (this._chaseYawRad === null) {
+          this._chaseYawRad = (this.getSmoothDroneYawDeg() * Math.PI) / 180;
+        }
       } else if (mode === "orbit") {
         if (awaitingStart && !previewPos) {
           const ov = this._defaultOverviewTarget(this.worldId);
@@ -2098,25 +2176,46 @@
       const l = this.state && this.state.latest;
       if (!l) return;
       const v = l.velocity || { x: 0, y: 0, z: 0 };
-      const blend = clamp(dt * 14.0, 0.08, 1.0);
-      if (!this._smoothRef || Math.hypot(l.p_reference.x - this._smoothRef.x, l.p_reference.y - this._smoothRef.y) > 25) {
-        this._smoothRef = { ...l.p_reference };
+      const isRunning = Boolean(this.state && this.state.running && !this.state.finished);
+      // Dead-reckon forward from the timestamp of the last received snapshot so 60-144 FPS frames
+      // advance monotonically instead of rubber-banding backward between HTTP polls!
+      const elapsed = isRunning && this._snapPerfMs > 0
+        ? clamp((performance.now() - this._snapPerfMs) / 1000, 0.0, 0.11)
+        : 0.0;
+
+      const predX = l.p_reference.x + v.x * elapsed;
+      const predY = l.p_reference.y + v.y * elapsed;
+      const predZ = l.p_reference.z + v.z * elapsed;
+      const predYaw = (l.attitude.yaw_deg + this._estYawRateDps * elapsed + 360) % 360;
+
+      if (!this._smoothRef || Math.hypot(predX - this._smoothRef.x, predY - this._smoothRef.y) > 25) {
+        this._smoothRef = { x: predX, y: predY, z: predZ };
         this._smoothRep = { ...l.p_reported };
-        this._smoothAtt = { ...l.attitude };
+        this._smoothAtt = { ...l.attitude, yaw_deg: predYaw };
+        this._smoothVel = { x: v.x, y: v.y, z: v.z };
         return;
       }
-      this._smoothRef.x = lerp(this._smoothRef.x + v.x * dt * 0.65, l.p_reference.x, blend);
-      this._smoothRef.y = lerp(this._smoothRef.y + v.y * dt * 0.65, l.p_reference.y, blend);
-      this._smoothRef.z = lerp(this._smoothRef.z + v.z * dt * 0.65, l.p_reference.z, blend);
 
-      this._smoothRep.x = lerp(this._smoothRep.x, l.p_reported.x, blend);
-      this._smoothRep.y = lerp(this._smoothRep.y, l.p_reported.y, blend);
-      this._smoothRep.z = lerp(this._smoothRep.z, l.p_reported.z, blend);
+      const posBlend = 1.0 - Math.exp(-dt * 22.0);
+      const attBlend = 1.0 - Math.exp(-dt * 18.0);
+      const velBlend = 1.0 - Math.exp(-dt * 12.0);
 
-      this._smoothAtt.roll_deg = lerp(this._smoothAtt.roll_deg, l.attitude.roll_deg, blend);
-      this._smoothAtt.pitch_deg = lerp(this._smoothAtt.pitch_deg, l.attitude.pitch_deg, blend);
-      let dyaw = ((l.attitude.yaw_deg - this._smoothAtt.yaw_deg + 540) % 360) - 180;
-      this._smoothAtt.yaw_deg = (this._smoothAtt.yaw_deg + dyaw * blend + 360) % 360;
+      this._smoothRef.x = lerp(this._smoothRef.x, predX, posBlend);
+      this._smoothRef.y = lerp(this._smoothRef.y, predY, posBlend);
+      this._smoothRef.z = lerp(this._smoothRef.z, predZ, posBlend);
+
+      this._smoothVel.x = lerp(this._smoothVel.x, v.x, velBlend);
+      this._smoothVel.y = lerp(this._smoothVel.y, v.y, velBlend);
+      this._smoothVel.z = lerp(this._smoothVel.z, v.z, velBlend);
+
+      this._smoothRep.x = lerp(this._smoothRep.x, l.p_reported.x + v.x * elapsed, posBlend);
+      this._smoothRep.y = lerp(this._smoothRep.y, l.p_reported.y + v.y * elapsed, posBlend);
+      this._smoothRep.z = lerp(this._smoothRep.z, l.p_reported.z + v.z * elapsed, posBlend);
+
+      this._smoothAtt.roll_deg = lerp(this._smoothAtt.roll_deg, l.attitude.roll_deg, attBlend);
+      this._smoothAtt.pitch_deg = lerp(this._smoothAtt.pitch_deg, l.attitude.pitch_deg, attBlend);
+      const dyaw = ((predYaw - this._smoothAtt.yaw_deg + 540) % 360) - 180;
+      this._smoothAtt.yaw_deg = (this._smoothAtt.yaw_deg + dyaw * attBlend + 360) % 360;
     }
 
     getCameraPose(dt) {
@@ -2195,7 +2294,6 @@
 
       const pSmooth = this._smoothRef || (latest && latest.p_reference);
       const attSmooth = this._smoothAtt || (latest && latest.attitude);
-      if (this.cameraMode === "inspect" && pSmooth) this.target = { ...pSmooth };
       if (this.cameraMode === "free") {
         const manualMode = this.state && this.state.pilot_session;
         if (!manualMode) {
@@ -2221,36 +2319,69 @@
         };
       }
 
-      if (this.cameraMode === "chase" && pSmooth && attSmooth) {
+      if ((this.cameraMode === "chase" || this.cameraMode === "inspect") && pSmooth && attSmooth) {
+        const isInspect = this.cameraMode === "inspect";
         const p = pSmooth;
-        const yawR = (attSmooth.yaw_deg * Math.PI) / 180;
-        const cd = this.chaseDist;
-        const ex = p.x - Math.cos(yawR) * cd + Math.sin(yawR) * (cd * 0.12);
-        const ey = p.y - Math.sin(yawR) * cd - Math.cos(yawR) * (cd * 0.12);
-        const minCamZ = Math.max(terrainHeight(ex, ey) + 0.5, WATER_LEVEL + 1.0);
-        const desiredEye = {
+        const sv = this._smoothVel || { x: 0, y: 0, z: 0 };
+        const horizSpeed = Math.hypot(sv.x, sv.y);
+        const followHeading = (attSmooth.yaw_deg * Math.PI) / 180;
+
+        const pointerLocked = document.pointerLockElement === this.canvas;
+        if (this._chaseYawRad === null) {
+          this._chaseYawRad = followHeading;
+        }
+
+        if (!pointerLocked) {
+          if (this.dragging) {
+            this._manualLookTimer = isInspect ? 1.6 : 1.25;
+          } else if (this._manualLookTimer > 0) {
+            this._manualLookTimer = Math.max(0, this._manualLookTimer - dt);
+          } else {
+            // Smoothly rotate camera behind smoothed drone yaw (zero wind-gust velocity jitter)
+            const alignSpeed = horizSpeed > 0.5 ? 7.2 : 5.0;
+            const yawSlewing = 1.0 - Math.exp(-dt * alignSpeed);
+            this._chaseYawRad = this._wrapRad(
+              this._chaseYawRad + this._wrapRad(followHeading - this._chaseYawRad) * yawSlewing
+            );
+          }
+        }
+
+        const camYaw = this._chaseYawRad;
+        const camPitch = this._chasePitchRad;
+        const baseDist = isInspect ? this.inspectDist : this.chaseDist;
+        const speedPull = isInspect ? clamp(horizSpeed * 0.015, 0.0, 0.16) : clamp(horizSpeed * 0.045, 0.0, 0.50);
+        const targetDist = baseDist + speedPull;
+        if (this._smoothCamDist === null) {
+          this._smoothCamDist = targetDist;
+        } else {
+          this._smoothCamDist = lerp(this._smoothCamDist, targetDist, 1.0 - Math.exp(-dt * 10.0));
+        }
+        const cd = this._smoothCamDist;
+        const horizDist = cd * Math.cos(camPitch);
+
+        // Attach camera rigidly to the already 60-FPS-smoothed pivot `p` so the drone NEVER judders
+        // forward/backward inside the camera frame between network polls!
+        const ex = p.x - Math.cos(camYaw) * horizDist;
+        const ey = p.y - Math.sin(camYaw) * horizDist;
+        const minCamZ = this.worldId === "ny_i95" ? -105.0 : Math.max(terrainHeight(ex, ey) + 0.5, WATER_LEVEL + 1.0);
+        const eyePos = {
           x: ex,
           y: ey,
-          z: Math.max(minCamZ, p.z + cd * 0.36 + this._chasePitchOffset),
+          z: Math.max(minCamZ, p.z + cd * Math.sin(camPitch) + (isInspect ? 0.05 : 0.16)),
         };
-        const desiredLook = {
-          x: p.x + Math.cos(yawR) * 2.2,
-          y: p.y + Math.sin(yawR) * 2.2,
-          z: p.z - 0.15 - this._chasePitchOffset * 0.45,
-        };
-        const sm = clamp(dt * 11.0, 0.08, 1.0);
-        if (!this._chaseEye) {
-          this._chaseEye = { ...desiredEye };
-          this._chaseLook = { ...desiredLook };
-        } else {
-          this._chaseEye.x = lerp(this._chaseEye.x, desiredEye.x, sm);
-          this._chaseEye.y = lerp(this._chaseEye.y, desiredEye.y, sm);
-          this._chaseEye.z = lerp(this._chaseEye.z, desiredEye.z, sm);
-          this._chaseLook.x = lerp(this._chaseLook.x, desiredLook.x, sm);
-          this._chaseLook.y = lerp(this._chaseLook.y, desiredLook.y, sm);
-          this._chaseLook.z = lerp(this._chaseLook.z, desiredLook.z, sm);
-        }
-        return { eye: this._chaseEye, look: this._chaseLook, up: { x: 0, y: 0, z: 1 } };
+        const lookAhead = clamp(cd * 1.15, 1.6, 5.2);
+        const lookPos = isInspect
+          ? {
+              x: p.x,
+              y: p.y,
+              z: p.z + 0.015,
+            }
+          : {
+              x: p.x + Math.cos(camYaw) * lookAhead,
+              y: p.y + Math.sin(camYaw) * lookAhead,
+              z: p.z + 0.06 - Math.sin(camPitch) * (lookAhead * 0.34),
+            };
+        return { eye: eyePos, look: lookPos, up: { x: 0, y: 0, z: 1 } };
       }
 
       if (this.cameraMode === "fpv" && pSmooth && attSmooth) {
@@ -2289,13 +2420,34 @@
       this.state = state;
       this._lastSessionStarted = nowStarted;
 
+      const latest = state && state.latest;
+      if (latest && typeof latest.time_s === "number") {
+        if (latest.time_s !== this._snapTimeS) {
+          const snapDt = latest.time_s - this._snapTimeS;
+          if (snapDt > 0.005 && snapDt < 1.0 && this._snapYawDeg !== undefined && latest.attitude) {
+            const rawRate = (((latest.attitude.yaw_deg - this._snapYawDeg + 540) % 360) - 180) / snapDt;
+            this._estYawRateDps = lerp(this._estYawRateDps, clamp(rawRate, -130, 130), 0.55);
+          } else {
+            this._estYawRateDps = 0.0;
+          }
+          this._snapTimeS = latest.time_s;
+          this._snapPerfMs = performance.now();
+          this._snapYawDeg = latest.attitude ? latest.attitude.yaw_deg : undefined;
+        } else if (!state.running) {
+          this._estYawRateDps = 0.0;
+        }
+      }
+
       if (prevStarted === false && nowStarted === true) {
         this._startPreview = null;
         this._preStartUserMoved = false;
         this._updateStartPinMesh(null);
-        this._chaseEye = null;
-        this._chaseLook = null;
+        this._smoothCamDist = null;
+        const initYawDeg = state.latest && state.latest.attitude ? state.latest.attitude.yaw_deg : 35.0;
+        this._chaseYawRad = (initYawDeg * Math.PI) / 180;
+        this._manualLookTimer = 0.0;
         this._smoothRef = null;
+        this._estYawRateDps = 0.0;
       } else if (prevStarted === true && nowStarted === false) {
         this._preStartUserMoved = false;
         this._preStartCamInit = false;

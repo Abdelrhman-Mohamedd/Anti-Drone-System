@@ -40,6 +40,7 @@ class SafetyAndEvaluationModule:
         self.protected_zone_intruded: bool = False
         self.safety_breach: bool = False
         self.active_safety_breach: bool = False
+        self.active_safety_reasons: List[str] = []
         self.safety_reasons: List[str] = []
         self.max_path_deviation_m: float = 0.0
         self._dev_sq_sum: float = 0.0
@@ -56,6 +57,7 @@ class SafetyAndEvaluationModule:
         self.protected_zone_intruded = False
         self.safety_breach = False
         self.active_safety_breach = False
+        self.active_safety_reasons = []
         self.safety_reasons = []
         self.max_path_deviation_m = 0.0
         self._dev_sq_sum = 0.0
@@ -131,6 +133,7 @@ class SafetyAndEvaluationModule:
                 step_reasons.append("UNSTABLE_OSCILLATION")
 
         self.active_safety_breach = bool(step_reasons)
+        self.active_safety_reasons = list(step_reasons)
         for reason in step_reasons:
             if reason not in self.safety_reasons:
                 self.safety_reasons.append(reason)

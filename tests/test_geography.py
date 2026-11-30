@@ -78,7 +78,8 @@ class TestNewYorkI95Geography(unittest.TestCase):
         self.assertEqual(meta['world_id'], 'ny_i95')
         self.assertEqual(meta['world_url'], '/assets/ny-i95-world.json')
         self.assertEqual(meta['scene_bin_url'], '/assets/ny_i95_scene.bin')
-        self.assertEqual(cfg.safety.max_alt, 160.0)
+        self.assertEqual(cfg.safety.max_alt, 220.0)
+        self.assertEqual(cfg.site.outer_half_size, 1200.0)
         self.assertEqual(cfg.site.buildings, [])
 
     def test_ny_i95_baseline_corridor_is_clear(self):

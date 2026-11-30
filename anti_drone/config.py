@@ -170,14 +170,18 @@ class ScenarioConfig:
 
 
 def apply_world_profile(cfg: ScenarioConfig, world_id: str) -> ScenarioConfig:
-    """Configure site obstacles and vertical flight envelope for the selected geographic world."""
+    """Configure site obstacles and engagement/safety envelope for the selected geographic world."""
     if world_id not in ("port_said", "ny_i95"):
         raise ValueError(f"Unknown world_id: {world_id}")
     cfg.site.world_id = world_id
     if world_id == "ny_i95":
         cfg.site.buildings = []
-        cfg.safety.max_alt = 160.0
+        cfg.site.outer_half_size = 1200.0
+        cfg.site.threat_detection_radius = 1150.0
+        cfg.safety.max_alt = 220.0
     else:
         cfg.site.buildings = default_buildings()
+        cfg.site.outer_half_size = 150.0
+        cfg.site.threat_detection_radius = 125.0
         cfg.safety.max_alt = 60.0
     return cfg

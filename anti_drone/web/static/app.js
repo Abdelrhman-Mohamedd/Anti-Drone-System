@@ -14,7 +14,7 @@
       topSub: "40.847° N · 73.939° W · Trans-Manhattan Expressway Corridor",
       badge: "NEW YORK · I-95",
       footer: "AERIS · New York I-95 Flight Lab (CCY4301)",
-      maxAlt: 160,
+      maxAlt: 220,
       latPlaceholder: "40.84639",
       lonPlaceholder: "-73.93999",
       attribution: "NY I-95 3D Scene (Sketchfab CC BY 4.0) · ENU Twin",
@@ -852,8 +852,14 @@
     $("imp-ek").textContent = l ? `${l.e_k.toFixed(2)} m` : "0.00 m";
     $("imp-link").textContent = l ? `${Math.round(l.link_health * 100)}%` : "100%";
     $("imp-age").textContent = l ? `${l.message_age_s.toFixed(2)} s` : "0.00 s";
-    $("imp-safety").textContent = l && l.safety_breach ? "Breach" : "Within limits";
-    $("imp-safety").style.color = l && l.safety_breach ? "var(--danger)" : "var(--ok)";
+    const liveBreach = Boolean(
+      l && (state.pilot_session && l.active_safety_breach !== undefined ? l.active_safety_breach : l.safety_breach)
+    );
+    const liveReasons = l && (state.pilot_session && l.active_safety_reasons ? l.active_safety_reasons : l.safety_reasons);
+    $("imp-safety").textContent = liveBreach
+      ? (liveReasons && liveReasons.length ? `Breach (${liveReasons[0]})` : "Breach")
+      : "Within limits";
+    $("imp-safety").style.color = liveBreach ? "var(--danger)" : "var(--ok)";
 
     // Update each of the 3 self-contained cards
     for (const type of CORE_ATTACKS) {
@@ -981,32 +987,30 @@
       return;
     }
 
-    let fwd = 0;
-    let right = 0;
+    let inFwd = 0;
+    let inRight = 0;
     let up = 0;
-    let yawRate = 0;
+    let manualYawInput = 0;
 
     if (padButtonOverride) {
-      [fwd, right, up, yawRate] = padButtonOverride;
+      [inFwd, inRight, up, manualYawInput] = padButtonOverride;
     }
 
     if (viewport && viewport.cameraMode !== "free") {
-      if (activeKeys.has("w") || activeKeys.has("arrowup")) fwd += 8.2;
-      if (activeKeys.has("s") || activeKeys.has("arrowdown")) fwd -= 7.5;
-      if (activeKeys.has("d")) right += 7.2;
-      if (activeKeys.has("a")) right -= 7.2;
-      if (activeKeys.has("q") || activeKeys.has("arrowleft")) yawRate += 72;
-      if (activeKeys.has("e") || activeKeys.has("arrowright")) yawRate -= 72;
+      if (activeKeys.has("w") || activeKeys.has("arrowup")) inFwd += 8.2;
+      if (activeKeys.has("s") || activeKeys.has("arrowdown")) inFwd -= 7.5;
+      if (activeKeys.has("d")) inRight += 7.2;
+      if (activeKeys.has("a")) inRight -= 7.2;
+      if (activeKeys.has("q") || activeKeys.has("arrowleft")) manualYawInput += 78;
+      if (activeKeys.has("e") || activeKeys.has("arrowright")) manualYawInput -= 78;
       if (activeKeys.has(" ") || activeKeys.has("r")) up += 3.5;
       if (activeKeys.has("shift") || activeKeys.has("c") || activeKeys.has("f")) up -= 3.0;
     }
 
-    if (viewport) yawRate += viewport.consumeMouseYawRate();
-
-    let visLx = -yawRate / 72;
+    let visLx = -manualYawInput / 78;
     let visLy = -up / 3.5;
-    let visRx = right / 7.5;
-    let visRy = -fwd / 8.2;
+    let visRx = inRight / 7.5;
+    let visRy = -inFwd / 8.2;
 
     if (gp && controllerEnabled) {
       const dz = Number($("controller-deadzone").value);
@@ -1015,15 +1019,15 @@
       const classic = $("controller-layout").value === "classic";
       const ax0 = axis(0), ax1 = axis(1), ax2 = axis(2), ax3 = axis(3);
       if (classic) {
-        right += ax0 * 7.5;
-        fwd -= ax1 * 8.2;
-        yawRate -= ax2 * 72;
+        inRight += ax0 * 7.5;
+        inFwd -= ax1 * 8.2;
+        manualYawInput -= ax2 * 78;
         up -= ax3 * 3.5;
       } else {
-        yawRate -= ax0 * 72;
+        manualYawInput -= ax0 * 78;
         up -= ax1 * 3.5;
-        right += ax2 * 7.5;
-        fwd -= ax3 * 8.2;
+        inRight += ax2 * 7.5;
+        inFwd -= ax3 * 8.2;
       }
       visLx = ax0;
       visLy = ax1;
@@ -1033,7 +1037,7 @@
       if (buttons[0] && !previousPadButtons[0]) api("/api/control", "POST", { action: "takeoff" }, { silent: true }).catch(() => {});
       if (buttons[1] && !previousPadButtons[1]) {
         api("/api/control", "POST", { action: "hold" }, { silent: true }).catch(() => {});
-        fwd = right = up = yawRate = 0;
+        inFwd = inRight = up = manualYawInput = 0;
       }
       previousPadButtons = buttons;
     } else {
@@ -1042,10 +1046,66 @@
 
     updateStickVisuals(visLx, visLy, visRx, visRy);
 
-    fwd = clampVal(fwd, -8.2, 8.2);
-    right = clampVal(right, -7.5, 7.5);
+    inFwd = clampVal(inFwd, -8.2, 8.2);
+    inRight = clampVal(inRight, -7.5, 7.5);
     up = clampVal(up, -3.5, 3.5);
-    yawRate = clampVal(yawRate, -80, 80);
+
+    // Smooth camera-relative movement & critically-damped heading alignment (zero yaw wobble)
+    const wrapDeg = (d) => ((d + 540) % 360) - 180;
+    const droneYawDeg = (viewport && typeof viewport.getSmoothDroneYawDeg === "function")
+      ? viewport.getSmoothDroneYawDeg()
+      : (latestState.latest?.attitude?.yaw_deg ?? 35.0);
+    const droneYawRad = (droneYawDeg * Math.PI) / 180;
+    const camYawRad = (viewport && typeof viewport.getChaseHeadingRad === "function")
+      ? viewport.getChaseHeadingRad()
+      : droneYawRad;
+    const camYawDeg = (camYawRad * 180) / Math.PI;
+    const camOffsetDeg = wrapDeg(camYawDeg - droneYawDeg);
+
+    let fwd = inFwd;
+    let right = inRight;
+    let yawRate = manualYawInput;
+    const pointerLocked = Boolean(viewport && document.pointerLockElement === viewport.canvas);
+    const manualAiming = Boolean(viewport && typeof viewport.isManualCameraAiming === "function" && viewport.isManualCameraAiming());
+    if (viewport) {
+      viewport.consumeMouseYawRate();
+    }
+
+    if (pointerLocked || manualAiming || Math.abs(camOffsetDeg) > 4.0) {
+      // Camera has been rotated away from drone nose: project WASD cleanly into camera space
+      const wx = inFwd * Math.cos(camYawRad) + inRight * Math.sin(camYawRad);
+      const wy = inFwd * Math.sin(camYawRad) - inRight * Math.cos(camYawRad);
+      const cy = Math.cos(droneYawRad);
+      const sy = Math.sin(droneYawRad);
+      fwd = clampVal(wx * cy + wy * sy, -8.5, 8.5);
+      right = clampVal(wx * sy - wy * cy, -8.0, 8.0);
+
+      if (pointerLocked) {
+        const aimErr = Math.abs(camOffsetDeg) < 1.2 ? 0 : camOffsetDeg;
+        yawRate += clampVal(aimErr * 2.1, -90, 90);
+      } else if (Math.abs(manualYawInput) < 1.0 && Math.hypot(wx, wy) > 0.6 && inFwd >= -0.2) {
+        const moveYawDeg = (Math.atan2(wy, wx) * 180) / Math.PI;
+        const turnErr = wrapDeg(moveYawDeg - droneYawDeg);
+        if (Math.abs(turnErr) > 1.8) {
+          yawRate += clampVal(turnErr * 1.45, -68, 68);
+        }
+      }
+    } else if (Math.abs(manualYawInput) < 1.0 && Math.abs(inRight) > 0.4 && inFwd >= -0.2) {
+      // Normal aligned Chase/Inspect flight: pressing A/D or W+A / W+D performs a silky coordinated banked turn!
+      const turnDir = -Math.sign(inRight); // D (+right) => clockwise (-yawRate); A (-right) => CCW (+yawRate)
+      const turnStrength = Math.min(1.0, Math.abs(inRight) / 7.2);
+      if (inFwd > 0.5) {
+        fwd = inFwd;
+        right = inRight * 0.32;
+        yawRate = turnDir * 56 * turnStrength;
+      } else {
+        fwd = 2.2 * turnStrength;
+        right = inRight * 0.45;
+        yawRate = turnDir * 64 * turnStrength;
+      }
+    }
+
+    yawRate = clampVal(yawRate, -95, 95);
 
     const zero = fwd === 0 && right === 0 && up === 0 && yawRate === 0;
     if (zero && !pilotInputSentFromWindow) return;
@@ -1328,7 +1388,9 @@
     const serverWorldId = state.config?.site?.world_id;
     if (!initialWorldSynced) {
       initialWorldSynced = true;
-      if (serverWorldId === "port_said" && !userChoseWorld && !sessionStarted && !state.start_location_selected) {
+      if (!serverWorldId) {
+        showFeedback("Restart run_gui.py in your terminal so the Python backend loads the New York I-95 safety envelope & collisions.", "warn");
+      } else if (serverWorldId === "port_said" && !userChoseWorld && !sessionStarted && !state.start_location_selected) {
         // Fresh browser session connected to a server still on default port_said: promote to NY I-95 default
         api("/api/control", "POST", { action: "set_world", world_id: "ny_i95" }, { silent: true })
           .then(renderState)
@@ -1371,11 +1433,15 @@
       $("flight-error").textContent = awaitingStart ? "—" : `${l.e_k.toFixed(2)} m`;
 
       const safetyEl = $("flight-safety");
+      const activeBreachNow = state.pilot_session && l.active_safety_breach !== undefined
+        ? l.active_safety_breach
+        : l.safety_breach;
       if (!sessionStarted) {
         safetyEl.textContent = "Standby · Safe";
         safetyEl.style.color = "var(--ink)";
-      } else if (l.safety_breach) {
-        safetyEl.textContent = "Safety Breach";
+      } else if (activeBreachNow) {
+        const rList = (state.pilot_session && l.active_safety_reasons) ? l.active_safety_reasons : l.safety_reasons;
+        safetyEl.textContent = rList && rList.length ? `Breach · ${rList[0]}` : "Safety Breach";
         safetyEl.style.color = "var(--danger)";
       } else {
         safetyEl.textContent = `${state.pilot_session ? "Manual" : "Guided"} · Safe`;
@@ -1888,7 +1954,7 @@
     setupTabs();
     setupControls();
     pollState();
-    setInterval(pollState, 65);
-    setInterval(tickPilotInputs, 55);
+    setInterval(pollState, 40);
+    setInterval(tickPilotInputs, 45);
   });
 })();
