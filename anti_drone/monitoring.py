@@ -66,7 +66,8 @@ class MonitoringModule:
         loss_rate = sum(self._drop_window) / max(1, len(self._drop_window))
         link_silence = max(0.0, time_s - last_rx_time_s)
         msg_age = max(0.0, time_s - rx_packet.timestamp_s) if rx_packet is not None else link_silence
-        link_health = clamp(1.0 - 0.65 * loss_rate - 0.12 * link_silence, 0.0, 1.0)
+        latency_penalty = clamp((msg_age - 0.4) * 0.16, 0.0, 0.55)
+        link_health = clamp(1.0 - 0.65 * loss_rate - 0.12 * link_silence - latency_penalty, 0.0, 1.0)
 
         # Navigation consistency check (sustained e(k) > 4.5 m avoids benign 1-step jitter spikes)
         if e_k > 4.5:
@@ -74,14 +75,14 @@ class MonitoringModule:
         else:
             self._ek_sustained_s = max(0.0, self._ek_sustained_s - dt * 2.0)
 
-        # Link degradation check
-        if loss_rate > 0.35 or link_silence >= 1.5:
+        # Link degradation check (packet loss, link silence, or non-replay high latency >= 1.5 s)
+        if loss_rate > 0.35 or link_silence >= 1.5 or (msg_age >= 1.5 and not seq_anomaly):
             self._link_sustained_s += dt
         else:
             self._link_sustained_s = max(0.0, self._link_sustained_s - dt * 2.0)
 
-        # Freshness / sequence check (replay detection)
-        if seq_anomaly or (rx_packet is not None and msg_age > 2.0):
+        # Freshness / sequence check (replay or high-latency stale message detection)
+        if seq_anomaly or (rx_packet is not None and msg_age >= 1.95):
             self._stale_sustained_s += dt
         else:
             self._stale_sustained_s = max(0.0, self._stale_sustained_s - dt * 2.0)

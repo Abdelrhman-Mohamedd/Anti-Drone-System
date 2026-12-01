@@ -1316,9 +1316,17 @@
       if (l.attack_type === "gnss_spoofing") {
         banner.textContent = `GPS Spoofing active · e(k) = ${l.e_k.toFixed(1)} m · Red ghost shows false GPS fix`;
       } else if (l.attack_type === "comms_dos") {
-        banner.textContent = `Communication Loss active · Link ${Math.round(l.link_health * 100)}% · ${readable(l.flight_mode)}`;
+        const linkPct = Math.round(l.link_health * 100);
+        const lossPct = Math.round(l.packet_loss_rate * 100);
+        if (l.flight_mode === "CONTINGENCY_RTH") {
+          banner.textContent = `Communication Loss active · FAILSAFE RTH · Returning to launch point (Link ${linkPct}%)`;
+        } else if (l.flight_mode === "CONTINGENCY_HOVER") {
+          banner.textContent = `Communication Loss active · FAILSAFE HOVER (RTH at 5.0 s silence) · Link ${linkPct}%`;
+        } else {
+          banner.textContent = `Communication Loss active · Link ${linkPct}% · Loss ${lossPct}% · Delay ${l.message_age_s.toFixed(1)} s`;
+        }
       } else if (l.attack_type === "replay") {
-        banner.textContent = `Replay Attack active · Controller receiving commands ${l.message_age_s.toFixed(1)} s old`;
+        banner.textContent = `Replay Attack active · Stale commands (${l.message_age_s.toFixed(1)} s old) overriding controls · Link: ${l.link_status}`;
       } else {
         banner.textContent = `${readable(l.attack_type)} active`;
       }

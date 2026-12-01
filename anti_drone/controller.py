@@ -304,7 +304,8 @@ class UAVNavigationAndGuidance:
                     )
                 self.last_c2_rx_time_s = t
             else:
-                if rx_pkt.seq <= self._prev_rx_seq or (t - rx_pkt.timestamp_s) > 2.0:
+                # Sequence non-monotonicity indicates replayed frames (distinct from monotonic high-latency DoS)
+                if rx_pkt.seq <= self._prev_rx_seq:
                     seq_anomaly = True
                 self._prev_rx_seq = max(self._prev_rx_seq, rx_pkt.seq)
                 self.last_c2_rx_time_s = t
@@ -340,6 +341,9 @@ class UAVNavigationAndGuidance:
                     f"Link unavailable for {link_silence:.1f}s; Return-To-Home contingency active",
                 )
             self._rth_latched = True
+            self.landing_active = False
+            self.pilot_auto_land = False
+            self._align_timer_s = 0.0
             self.flight_mode = "CONTINGENCY_RTH"
             home = Vec3(*self.cfg.site.default_start)
             return self._p_control_to(home, max_speed=7.5), self.last_yaw_deg, rx_pkt, dropped_or_altered, seq_anomaly
@@ -354,6 +358,9 @@ class UAVNavigationAndGuidance:
                     "CONTINGENCY_HOVER",
                     f"Link loss {link_silence:.1f}s >= 2.0s; holding position",
                 )
+            self.landing_active = False
+            self.pilot_auto_land = False
+            self._align_timer_s = 0.0
             self.flight_mode = "CONTINGENCY_HOVER"
             return Vec3(0.0, 0.0, 0.0), self.last_yaw_deg, rx_pkt, dropped_or_altered, seq_anomaly
 
@@ -382,9 +389,10 @@ class UAVNavigationAndGuidance:
             self._was_gnss_spoofing = is_gnss_spoofing
 
             # Pilot-commanded precision helipad auto-landing onto the center of the green H at (0, 0, 0)
+            is_replay_active = attack_sim.is_effect_window(t) and attack_sim.atk.attack_type == "replay"
             if self.pilot_auto_land:
-                if is_gnss_spoofing:
-                    # GNSS spoofing disrupts auto-landing cleanly and returns control to spoofed POSHOLD
+                if is_gnss_spoofing or is_replay_active:
+                    # GNSS spoofing or C2 command replay disrupts auto-landing and hands off to affected PILOT loop
                     self.pilot_auto_land = False
                     self.landing_active = False
                     self.flight_mode = "PILOT"
@@ -392,8 +400,10 @@ class UAVNavigationAndGuidance:
                         t,
                         "FLIGHT",
                         "TargetUAVController",
-                        "LANDING_ABORTED_GNSS",
-                        "Helipad auto-landing disrupted by GNSS navigation divergence",
+                        "LANDING_ABORTED_REPLAY" if is_replay_active else "LANDING_ABORTED_GNSS",
+                        "Helipad auto-landing disrupted by replayed C2 commands"
+                        if is_replay_active
+                        else "Helipad auto-landing disrupted by GNSS navigation divergence",
                     )
                 else:
                     vel_land, completed = self._step_helipad_precision_landing(truth, final_wp, t, dt)
@@ -501,11 +511,12 @@ class UAVNavigationAndGuidance:
 
         # Phase 1 -> 2 -> 3: Approach (0,0,18) -> Align precisely over center of green H -> Smooth vertical landing to (0,0,0)
         if self.landing_active:
-            # If a cyberattack pulls the UAV away from the helipad during descent, abort landing safely
+            # If a cyberattack pulls the UAV away from the helipad or replays an earlier waypoint during descent, abort landing safely
             if (
                 true_h_err > self.cfg.site.target_radius + 1.2
                 or filt_h_err > self.cfg.site.target_radius + 2.0
                 or est_h_err > self.cfg.site.target_radius + 3.0
+                or vec_dist(guided_target, final_wp) > 3.0
             ):
                 self.landing_active = False
                 self._align_timer_s = 0.0
@@ -515,7 +526,7 @@ class UAVNavigationAndGuidance:
                     "FLIGHT",
                     "TargetUAVController",
                     "HELIPAD_LANDING_ABORTED",
-                    f"Aborted vertical descent due to lateral/GNSS drift (true_err={true_h_err:.2f} m, est_err={est_h_err:.2f} m)",
+                    f"Aborted vertical descent due to drift or replayed target (true_err={true_h_err:.2f} m, tgt_err={vec_dist(guided_target, final_wp):.1f} m)",
                 )
                 vel_cmd = self._p_control_to(guided_target, max_speed=8.5)
                 return vel_cmd, self.last_yaw_deg, rx_pkt, dropped_or_altered, seq_anomaly
@@ -528,7 +539,12 @@ class UAVNavigationAndGuidance:
         # Once at the target point (0, 0, 18) with downward visual lock on the green H directly below:
         # align using the UAV's filtered GNSS navigation estimate (so GNSS spoofing genuinely diverts alignment),
         # then begin controlled vertical descent past 18 m to (0, 0, 0).
-        if is_final_wp and true_h_err <= self.cfg.site.target_radius and est_h_err <= self.cfg.site.target_radius + 1.5:
+        if (
+            is_final_wp
+            and vec_dist(guided_target, final_wp) <= 3.0
+            and true_h_err <= self.cfg.site.target_radius
+            and est_h_err <= self.cfg.site.target_radius + 1.5
+        ):
             # Critically-damped PI horizontal alignment driven by filtered GNSS estimate (_nav_filt)
             ex = final_wp.x - self._nav_filt.x
             ey = final_wp.y - self._nav_filt.y

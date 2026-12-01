@@ -193,6 +193,67 @@ class TestSimulationCore(unittest.TestCase):
         p_after = eng_p.backend.get_ground_truth().position
         self.assertGreater(abs(p_after.x) + abs(p_after.y), 3.0)
 
+    def test_comms_dos_blackout_aborts_helipad_landing_into_hover_and_rth(self) -> None:
+        cfg = apply_world_profile(
+            ScenarioConfig(
+                seed=42,
+                attack=AttackConfig(
+                    attack_type="comms_dos",
+                    start_time_s=0.0,
+                    duration_s=25.0,
+                    dos_blackout=True,
+                ),
+            ),
+            "ny_i95",
+        )
+        eng = SimulationEngine(cfg, auto_decision=False)
+        eng.reset(cfg, auto_decision=False, pilot_mode=True)
+        eng.backend.teleport(Vec3(0.4, -0.3, 14.0))
+        eng.controller.p_reported = Vec3(0.4, -0.3, 14.0)
+        eng.controller.land(current_pos=Vec3(0.4, -0.3, 14.0))
+        for _ in range(15):
+            eng.step()
+        self.assertTrue(eng.controller.landing_active)
+        eng.attack_sim.launch(eng.backend.get_ground_truth().time_s)
+        for _ in range(30):  # 3.0 s -> CONTINGENCY_HOVER
+            eng.step()
+        self.assertEqual(eng.controller.flight_mode, "CONTINGENCY_HOVER")
+        self.assertFalse(eng.controller.landing_active)
+        self.assertFalse(eng.controller.pilot_auto_land)
+        for _ in range(35):  # > 5.0 s -> CONTINGENCY_RTH
+            eng.step()
+        self.assertEqual(eng.controller.flight_mode, "CONTINGENCY_RTH")
+
+    def test_replay_with_deep_window_aborts_active_helipad_landing(self) -> None:
+        cfg = apply_world_profile(
+            ScenarioConfig(
+                seed=42,
+                attack=AttackConfig(
+                    attack_type="replay",
+                    start_time_s=0.0,
+                    duration_s=40.0,
+                    replay_window_s=25.0,
+                ),
+            ),
+            "ny_i95",
+        )
+        eng = SimulationEngine(cfg, auto_decision=False)
+        # Let autonomous flight reach LANDING over (0, 0, 18) -> descending
+        for _ in range(420):
+            snap = eng.step()
+            if snap.flight_mode == "LANDING" and snap.p_reference.z < 14.0:
+                break
+        self.assertTrue(eng.controller.landing_active)
+        # Launch deep-history Replay -> replays earlier waypoint away from (0, 0, 18) and must abort landing!
+        eng.attack_sim.launch(eng.backend.get_ground_truth().time_s)
+        for _ in range(40):
+            eng.step()
+        self.assertFalse(eng.controller.landing_active)
+        self.assertEqual(eng.controller.flight_mode, "SCRIPTED")
+        alert_codes = {a.code for a in eng.bus.alerts}
+        self.assertIn("STALE_MESSAGE", alert_codes)
+        self.assertNotIn("LINK_DEGRADATION", alert_codes)
+
 
 if __name__ == "__main__":
     unittest.main()

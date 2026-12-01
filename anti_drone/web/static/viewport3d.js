@@ -1039,6 +1039,8 @@
       this._pendingMouseDeltaX = 0.0;
       this._lastTrailKey = "";
       this._lastSpoofKey = "";
+      this._lastDosKey = "";
+      this._lastReplayKey = "";
       this._lastWpKey = "";
 
       this.dragging = false;
@@ -1229,6 +1231,8 @@
       this._loadStudioDronePBR();
       this.dynTrail = this._uploadMesh(new Float32Array(0), gl.DYNAMIC_DRAW);
       this.dynSpoofBeam = this._uploadMesh(new Float32Array(0), gl.DYNAMIC_DRAW);
+      this.dynDosEffect = this._uploadMesh(new Float32Array(0), gl.DYNAMIC_DRAW);
+      this.dynReplayEffect = this._uploadMesh(new Float32Array(0), gl.DYNAMIC_DRAW);
       this.dynWaypoints = this._uploadMesh(new Float32Array(0), gl.DYNAMIC_DRAW);
       this.dynStartPin = this._uploadMesh(new Float32Array(0), gl.DYNAMIC_DRAW);
       this.dynStartPinOpaque = this._uploadMesh(new Float32Array(0), gl.DYNAMIC_DRAW);
@@ -1990,6 +1994,117 @@
         const sArr = sm.toFloat32();
         gl.bufferData(gl.ARRAY_BUFFER, sArr, gl.DYNAMIC_DRAW);
         this.dynSpoofBeam.count = sArr.length / 11;
+      }
+
+      // Dedicated Communication Loss / DoS & Failsafe RTH 3D visual overlay
+      const isDosActive = Boolean(
+        state.latest &&
+        ((state.latest.attack_active && state.latest.attack_type === "comms_dos") ||
+          state.latest.flight_mode === "CONTINGENCY_HOVER" ||
+          state.latest.flight_mode === "CONTINGENCY_RTH")
+      );
+      const dosKey = isDosActive
+        ? `on:${latestT}:${state.latest.flight_mode}:${Math.round(state.latest.link_health * 20)}`
+        : "off";
+      if (dosKey !== this._lastDosKey) {
+        this._lastDosKey = dosKey;
+        const dm = new MeshBuilder();
+        if (isDosActive) {
+          const p = state.latest.p_reference;
+          const isRth = state.latest.flight_mode === "CONTINGENCY_RTH";
+          const isHover = state.latest.flight_mode === "CONTINGENCY_HOVER";
+          const ringCol = isRth
+            ? [0.96, 0.30, 0.24, 0.82]
+            : (isHover ? [0.98, 0.62, 0.16, 0.80] : [0.95, 0.72, 0.22, 0.65]);
+          const segs = 28;
+          // Concentric RF-loss / failsafe indicator rings around the UAV
+          for (const [rIn, rOut, zOff, alphaScale] of [
+            [0.85, 1.02, 0.0, 1.0],
+            [1.45, 1.56, 0.04, 0.55],
+          ]) {
+            const c = [ringCol[0], ringCol[1], ringCol[2], ringCol[3] * alphaScale];
+            for (let i = 0; i < segs; i++) {
+              if (!isRth && i % 2 === 1) continue; // dashed ring during partial/hover; solid alert ring on RTH
+              const a0 = (i / segs) * Math.PI * 2, a1 = ((i + 1) / segs) * Math.PI * 2;
+              dm.addQuad(
+                [p.x + Math.cos(a0) * rIn, p.y + Math.sin(a0) * rIn, p.z + zOff],
+                [p.x + Math.cos(a0) * rOut, p.y + Math.sin(a0) * rOut, p.z + zOff],
+                [p.x + Math.cos(a1) * rOut, p.y + Math.sin(a1) * rOut, p.z + zOff],
+                [p.x + Math.cos(a1) * rIn, p.y + Math.sin(a1) * rIn, p.z + zOff],
+                c, 4.0
+              );
+            }
+          }
+          // When CONTINGENCY_RTH is active, draw a dashed amber return path back to the home launch point
+          if (isRth) {
+            const homeArr = state.start_location
+              ? [state.start_location.x, state.start_location.y, state.start_location.z]
+              : state.config.site.default_start;
+            const hx = homeArr[0], hy = homeArr[1], hz = homeArr[2];
+            const rthSegs = 24;
+            const rthCol = [0.98, 0.60, 0.16, 0.82];
+            for (let s = 0; s < rthSegs; s += 2) {
+              const t0 = s / rthSegs, t1 = (s + 1) / rthSegs;
+              const ax = lerp(p.x, hx, t0), ay = lerp(p.y, hy, t0), az = lerp(p.z, hz, t0);
+              const bx = lerp(p.x, hx, t1), by = lerp(p.y, hy, t1), bz = lerp(p.z, hz, t1);
+              dm.addQuad([ax, ay, az - 0.10], [ax, ay, az + 0.10], [bx, by, bz + 0.10], [bx, by, bz - 0.10], rthCol, 4.0);
+            }
+          }
+        }
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.dynDosEffect.vbo);
+        const dArr = dm.toFloat32();
+        gl.bufferData(gl.ARRAY_BUFFER, dArr, gl.DYNAMIC_DRAW);
+        this.dynDosEffect.count = dArr.length / 11;
+      }
+
+      // Dedicated Replay Attack 3D visual overlay (violet segmented replay-loop halo + velocity ghost arrow)
+      const isReplayActive = Boolean(state.latest && state.latest.attack_active && state.latest.attack_type === "replay");
+      const replayKey = isReplayActive ? `on:${latestT}` : "off";
+      if (replayKey !== this._lastReplayKey) {
+        this._lastReplayKey = replayKey;
+        const rm = new MeshBuilder();
+        if (isReplayActive) {
+          const p = state.latest.p_reference;
+          const v = state.latest.velocity || { x: 0, y: 0, z: 0 };
+          const segs = 24;
+          const phase = (latestT * 2.2) % (Math.PI * 2);
+          // Rotating violet-magenta double arc halo indicating looped stale commands
+          for (const [rIn, rOut, zOff, col] of [
+            [0.92, 1.12, 0.04, [0.76, 0.32, 0.96, 0.84]],
+            [1.36, 1.48, -0.04, [0.56, 0.28, 0.92, 0.56]],
+          ]) {
+            for (let i = 0; i < segs; i++) {
+              if (i % 6 >= 4) continue; // 4-arc replay loop pattern
+              const a0 = phase + (i / segs) * Math.PI * 2;
+              const a1 = phase + ((i + 1) / segs) * Math.PI * 2;
+              rm.addQuad(
+                [p.x + Math.cos(a0) * rIn, p.y + Math.sin(a0) * rIn, p.z + zOff],
+                [p.x + Math.cos(a0) * rOut, p.y + Math.sin(a0) * rOut, p.z + zOff],
+                [p.x + Math.cos(a1) * rOut, p.y + Math.sin(a1) * rOut, p.z + zOff],
+                [p.x + Math.cos(a1) * rIn, p.y + Math.sin(a1) * rIn, p.z + zOff],
+                col, 4.0
+              );
+            }
+          }
+          // Direction vector showing stale replayed command velocity pushing the UAV
+          const spd = Math.hypot(v.x, v.y, v.z);
+          if (spd > 0.35) {
+            const len = clamp(spd * 0.85, 1.4, 6.5);
+            const tx = p.x + (v.x / spd) * len;
+            const ty = p.y + (v.y / spd) * len;
+            const tz = p.z + (v.z / spd) * len;
+            const dl = Math.hypot(tx - p.x, ty - p.y);
+            const nx = dl >= 0.05 ? (-(ty - p.y) / dl) * 0.10 : 0.10;
+            const ny = dl >= 0.05 ? ((tx - p.x) / dl) * 0.10 : 0.0;
+            const vecCol = [0.84, 0.42, 0.98, 0.86];
+            rm.addQuad([p.x, p.y, p.z - 0.08], [p.x, p.y, p.z + 0.08], [tx, ty, tz + 0.08], [tx, ty, tz - 0.08], vecCol, 4.0);
+            rm.addQuad([p.x - nx, p.y - ny, p.z], [p.x + nx, p.y + ny, p.z], [tx + nx, ty + ny, tz], [tx - nx, ty - ny, tz], vecCol, 4.0);
+          }
+        }
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.dynReplayEffect.vbo);
+        const rArr = rm.toFloat32();
+        gl.bufferData(gl.ARRAY_BUFFER, rArr, gl.DYNAMIC_DRAW);
+        this.dynReplayEffect.count = rArr.length / 11;
       }
 
       const s0 = state.start_location
@@ -3003,6 +3118,14 @@
       );
       if (spoofVisualActive && this.dynSpoofBeam && this.dynSpoofBeam.count > 0) {
         this._drawWorldMesh(this.dynSpoofBeam, ident);
+      }
+
+      if (!awaitingStart && this.dynDosEffect && this.dynDosEffect.count > 0) {
+        this._drawWorldMesh(this.dynDosEffect, ident);
+      }
+
+      if (!awaitingStart && this.dynReplayEffect && this.dynReplayEffect.count > 0) {
+        this._drawWorldMesh(this.dynReplayEffect, ident);
       }
 
       if (spoofVisualActive) {

@@ -30,6 +30,7 @@ class CyberattackEffectSimulator:
         self._replay_clip: List[CommandPacket] = []
         self._replay_idx: int = 0
         self._delayed_queue: Deque[Tuple[float, CommandPacket]] = deque()
+        self._dos_jam_burst: bool = False
         self._unauth_sent: bool = False
         self._last_spoof_bias: Vec3 = Vec3()
 
@@ -46,6 +47,7 @@ class CyberattackEffectSimulator:
         self._replay_clip.clear()
         self._replay_idx = 0
         self._delayed_queue.clear()
+        self._dos_jam_burst = False
         self._unauth_sent = False
         self._last_spoof_bias = Vec3()
 
@@ -62,13 +64,41 @@ class CyberattackEffectSimulator:
         self.actual_stop_s = None
         self._unauth_sent = False
         self._delayed_queue.clear()
+        self._dos_jam_burst = False
         if self.atk.attack_type == "replay":
             self._replay_clip.clear()
             if self._cmd_history:
-                cutoff = time_s - max(1.0, self.atk.replay_window_s)
+                win_s = max(1.0, self.atk.replay_window_s)
+                cutoff = time_s - win_s
                 # Exclude the current-step packet if already appended, capture genuine prior flight
                 clip = [p for p in self._cmd_history if cutoff <= p.timestamp_s < time_s]
-                self._replay_clip = clip if clip else [self._cmd_history[0]]
+                if not clip:
+                    clip = [self._cmd_history[0]]
+
+                # In interactive PILOT mode, if the player paused hovering while clicking Tab 2
+                # Arm/Apply so the recent window is all zero-velocity hover, rewind to the most
+                # recent genuine recorded motion clip from this flight so Replay visibly replays motion.
+                def _is_pilot_motion(pkt: CommandPacket) -> bool:
+                    return pkt.command_type == "PILOT_VEL" and (
+                        abs(pkt.vel_cmd.x) > 0.08
+                        or abs(pkt.vel_cmd.y) > 0.08
+                        or abs(pkt.vel_cmd.z) > 0.08
+                        or abs(pkt.yaw_rate_dps) > 0.5
+                    )
+
+                if all(p.command_type == "PILOT_VEL" for p in clip) and not any(_is_pilot_motion(p) for p in clip):
+                    prior_motion = [p for p in self._cmd_history if p.timestamp_s < time_s and _is_pilot_motion(p)]
+                    if prior_motion:
+                        end_t = prior_motion[-1].timestamp_s
+                        start_t = end_t - win_s
+                        motion_clip = [
+                            p for p in self._cmd_history
+                            if start_t <= p.timestamp_s <= end_t and p.command_type == "PILOT_VEL"
+                        ]
+                        if motion_clip:
+                            clip = motion_clip
+
+                self._replay_clip = clip
             self._replay_idx = 0
 
     def stop(self, time_s: float) -> None:
@@ -160,25 +190,48 @@ class CyberattackEffectSimulator:
             return packet, False
 
         if self.atk.attack_type == "comms_dos":
-            if self.atk.dos_blackout:
+            if self.atk.dos_blackout or self.atk.dos_drop_rate >= 1.0:
                 return None, True
-            if rng.random() < self.atk.dos_drop_rate:
-                return None, True
-            # Delayed delivery queue
-            deliver_at = time_s + max(0.0, self.atk.dos_latency_s)
-            self._delayed_queue.append((deliver_at, packet))
+
+            # Realistic correlated interference channel (2-state Gilbert-Elliott burst model):
+            # stationary drop probability equals dos_drop_rate while heavy jamming (>=65%) produces
+            # authentic 0.9-2.2 s signal fades instead of invisible 40 ms IID micro-blips.
+            p_drop = clamp(self.atk.dos_drop_rate, 0.0, 1.0)
+            dropped_in = False
+            if p_drop > 0.0:
+                dt = max(0.01, self.cfg.dt)
+                if p_drop >= 0.65:
+                    mean_burst_s = 0.9 + (p_drop - 0.65) * 4.5  # ~1.35 s at 75%, ~2.0 s at 90%
+                else:
+                    mean_burst_s = 0.25
+                p_b2g = clamp(dt / mean_burst_s, 0.01, 0.95)
+                p_g2b = clamp(p_b2g * (p_drop / max(0.02, 1.0 - p_drop)), 0.0, 0.98)
+                if self._dos_jam_burst:
+                    if rng.random() < p_b2g:
+                        self._dos_jam_burst = False
+                else:
+                    if rng.random() < p_g2b:
+                        self._dos_jam_burst = True
+                dropped_in = self._dos_jam_burst
+
+            if not dropped_in:
+                deliver_at = time_s + max(0.0, self.atk.dos_latency_s)
+                self._delayed_queue.append((deliver_at, packet))
+
+            # Always drain already-in-flight packets whose propagation delay has elapsed
             ready: Optional[CommandPacket] = None
-            while self._delayed_queue and self._delayed_queue[0][0] <= time_s:
+            while self._delayed_queue and self._delayed_queue[0][0] <= time_s + 1e-9:
                 _, ready = self._delayed_queue.popleft()
-            return ready, ready is None
+            return ready, (dropped_in or ready is None)
 
         if self.atk.attack_type == "replay":
-            # Replay captured old C2 packets recorded prior to attack launch
+            # Replay captured old C2 packets recorded prior to attack launch.
+            # Packets ARE delivered (not dropped — loss_rate stays 0%); freshness/sequence anomaly flags STALE_MESSAGE.
             if not self._replay_clip:
-                return self._cmd_history[0], True
+                return self._cmd_history[0], False
             replayed = self._replay_clip[self._replay_idx % len(self._replay_clip)]
             self._replay_idx += 1
-            return replayed, True
+            return replayed, False
 
         if self.atk.attack_type == "unauthorized_cmd":
             if not self._unauth_sent:
