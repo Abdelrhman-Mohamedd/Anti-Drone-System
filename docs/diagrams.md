@@ -56,7 +56,7 @@ flowchart TD
 
     subgraph HOST["Host 5-Workspace Offline Browser GCS (127.0.0.1:8765)"]
         W1["01 Flight Studio: WebGL 2.0 Port Said 3D Scene + MapLibre 3D Map + Launch Picker + WASD/Gamepad"]
-        W2["02 Attack Lab: GPS Spoofing, Comms DoS, Replay Cards (Strict Configure -> 1. Arm -> 2. Apply -> Stop)"]
+        W2["02 Attack Lab: GPS Spoofing, Comms DoS, Replay, Unauthorized Command Cards (Strict Configure -> 1. Arm -> 2. Apply -> Stop)"]
         W3["03 Live Monitor: 6-Step Dual-Phase Timeline, Protected vs Safety Boundaries, e(k) & Link Plots, Alerts"]
         W4["04 Results: Monte Carlo Suite, Safe Disruption vs Safety Breach, 2x2 Confusion Matrix, SVG/CSV/JSON Exports"]
         W5["05 Lab & Settings: Scripted CCY4301 Presets, Seed/Speed Controls, LAN Pairing & Modeling Limits"]
@@ -106,14 +106,14 @@ flowchart TD
 ```mermaid
 flowchart TD
     A["Trial / Flight Active: UAV Operating Over Simulated C2 Link"] --> B["Phase 1: Threat Identified & Auth/Safety Pre-Check"]
-    B -->|"Passed & Armed"| C["Activate Software Comms DoS (Blackout, Drop Rate, or Latency Queue)"]
+    B -->|"Passed & Armed"| C["Activate Software Comms DoS (Blackout, Gilbert-Elliott Burst Drop, or Latency Queue)"]
     C --> D["Filter Outgoing C2 Waypoint or Pilot Stick Packets in Software"]
     D --> E{"Continuous C2 Link Silence >= 2.0 s?"}
-    E -->|"No (< 2.0 s, Partial Drop/Jitter)"| F["Degraded Guidance Continues With Delayed/Sparse Updates"]
-    E -->|"2.0 s <= Silence < 5.0 s"| G["UAV Enters CONTINGENCY_HOVER (Holds Position)"]
+    E -->|"No (< 2.0 s, Partial Drop/Latency)"| F["Degraded Guidance Continues With Delayed/Burst-Faded Updates"]
+    E -->|"2.0 s <= Silence < 5.0 s"| G["UAV Aborts Landing & Enters CONTINGENCY_HOVER (Holds Position)"]
     E -->|"Silence >= 5.0 s"| H["UAV Latches CONTINGENCY_RTH (Flies Back Toward Launch Point)"]
-    D --> I{"Monitoring: Loss > 35% or Silence >= 1.5 s for >= 0.6 s?"}
-    I -->|"Yes"| J["Emit LINK_DEGRADATION Inconsistency Alert"]
+    D --> I{"Monitoring: Loss > 35%, Silence >= 1.5 s, or Non-Replay Latency >= 1.5 s?"}
+    I -->|"Yes"| J["Emit LINK_DEGRADATION (+ STALE_MESSAGE if Latency >= 1.95 s)"]
     I -->|"No"| K["Link Status Nominal / Suspicious"]
     F --> L{"Effect Stopped Live in Pilot Mode?"}
     G --> L
@@ -133,8 +133,8 @@ flowchart TD
     C --> D["Replace Live C2 Stream With Looped Historical Command Packets"]
     D --> E["UAV Controller Executes Outdated Waypoint Targets or Past Pilot Inputs"]
     E --> F["Physical UAV Stalls on Earlier Segment or Repeats Old Maneuvers"]
-    D --> G{"Monitoring: msg_age > 2.0 s or seq <= prev_seq for >= 0.4 s?"}
-    G -->|"Yes"| H["Emit STALE_MESSAGE Freshness Inconsistency Alert"]
+    D --> G{"Monitoring: seq <= prev_seq or msg_age >= 1.95 s for >= 0.4 s? (0% Packet Drop)"}
+    G -->|"Yes"| H["Emit STALE_MESSAGE Freshness Inconsistency Alert (No False LINK_DEGRADATION)"]
     G -->|"No (Very Brief / Late Window)"| I["No Alert Emitted"]
     F --> J{"Effect Expires Before Deadline T_max (120 s)?"}
     J -->|"Yes & UAV Resumes to Target"| K["Mission Delayed Then Completed (Outcome: completed)"]
@@ -143,16 +143,16 @@ flowchart TD
 
 ---
 
-## 6. Optional 4th Scenario — Unauthorized-Command Flowchart (Batch Evaluation)
+## 6. 4th Scenario — Unauthorized-Command Flowchart (Attack Lab & Batch Evaluation)
 
 ```mermaid
 flowchart TD
-    A["Scripted Evaluation Trial: UAV Approaching Protected Site"] --> B["Phase 1: Threat Identified & Auth/Safety Pre-Check"]
-    B -->|"Passed"| C["Inject Forged CommandPacket (RTH / HOVER / DIVERT, authenticated = False)"]
+    A["Flight / Evaluation Trial: UAV Approaching Protected Site"] --> B["Phase 1: Threat Identified & Auth/Safety Pre-Check"]
+    B -->|"Passed & Armed"| C["Inject Forged CommandPacket at 1 Hz (RTH / HOVER / DIVERT, authenticated = False, 0% Drop)"]
     C --> D["Monitoring Observes Unauthenticated Frame -> Emits CRITICAL UNAUTH_COMMAND Alert"]
     C --> E{"Target UAV Enforces Command Authentication (target_requires_auth)?"}
-    E -->|"True (Hardened Target)"| F["Controller Logs UNAUTH_CMD_REJECTED & Ignores Forged Frame"]
-    E -->|"False (Vulnerable Target)"| G["Controller Logs UNAUTH_CMD_ACCEPTED & Overrides Guidance"]
+    E -->|"True (Hardened Target)"| F["Controller Logs UNAUTH_CMD_REJECTED & Ignores Forged Frame (Emerald Auth Shield)"]
+    E -->|"False (Vulnerable Target)"| G["Controller Logs UNAUTH_CMD_ACCEPTED, Aborts Landing & Enters RTH / HOVER / UNAUTH_DIVERT"]
     F --> H["UAV Continues Planned Route -> Outcome: completed (Demonstrates Auth Defense)"]
     G --> I["UAV Aborts/Diverts -> Outcome: interrupted or diverted & Check safety_breach"]
 ```

@@ -26,7 +26,7 @@
 - **Separated Boundaries:**
   - **Inner Protected Zone (Security):** `100×100 m`, `z ≤ 55 m` around courtyard `(0, 0, 18) m`.
   - **Outer Safety Envelope (Physical Safety):** `300×300 m`, `2 m ≤ z ≤ 60 m`, tilt `≤ 35°`, descent `≤ 4 m/s`, obstacle clearance `≥ 2.0 m`.
-- **Unauthorized Mission:** Fly `(-125, -90, 22) → (0, 0, 18) m` and hover `5.0 s` within `120 s`.
+- **Unauthorized Mission:** Fly `(-125, -90, 22) → (0, 0, 18) m`, align precisely over the green `H` helipad, and descend smoothly to touch down at `(0, 0, 0) m` within `120 s`.
 - **Defender Success:** `outcome != completed` **AND** `safety_breach == False` (*Safe Disruption*).
 
 ### Slide 4 — Target UAV as a 6-DoF Cyber-Physical System (`1:55–2:40`)
@@ -51,7 +51,7 @@
   - **GNSS Spoofing:** Step/ramp bias $\Delta p \to$ controller pulls physical UAV in $-\Delta p$ (`diverted`, high $e(k)$).
   - **Comms DoS / Jamming:** Packet drop, latency, or blackout $\to$ `2 s` Hover $\to$ `5 s` RTH (`interrupted`).
   - **Replay Attack:** Loops recorded pre-attack C2 window $\to$ traps UAV on outdated waypoint/inputs (`delayed` / `diverted`, stale timestamp/sequence).
-  - **Unauthorized Command *(4th batch scenario)*:** Forged `RTH`/`DIVERT` frame $\to$ hijacks unauthenticated UAV (`56.7%`), rejected `100%` when C2 authentication is enabled.
+  - **Unauthorized Command *(4th Attack Lab card & batch scenario)*:** Forged `RTH`/`DIVERT`/`HOVER` frame $\to$ hijacks unauthenticated UAV (`56.7%`, setting `UNAUTH_DIVERT` on divert), rejected `100%` when C2 authentication is enabled (emerald Auth Shield in 3D).
 
 ### Slide 7 — Dual-Phase Decision Workflow & `e(k)` Interpretation (`4:15–4:50`)
 - **Phase 1 (Pre-Intervention):** `Threat ID (≤ 125 m) → Friendly/Auth Check → Active Safety Check → 1. Arm → 2. Apply`.
@@ -61,17 +61,17 @@
 ### Slide 8 — Quantitative Comparison: `180` Simulated Monte Carlo Trials (`4:50–5:35`)
 - **Visual:** Embed `results/charts/trajectory_comparison.svg` + `results/charts/outcome_metrics.svg`.
 - Highlight fixed-seed (`seed = 1000`, `N = 30` per condition) simulated results:
-  - `baseline` & `benign_noisy`: **100.0%** completion, **0.0%** safety breach.
+  - `baseline`: **100.0%** completion (`40.5 s` mean touchdown onto the green `H`), **0.0%** safety breach; `benign_noisy`: **93.3%** completion, **3.3%** safety breach under extreme multipath bursts.
   - `gnss_spoofing`: **70.0%** total disruption, but **56.7% safe disruption** vs. **13.3% safety breach** (unguarded step biases hit `Reactor-A`, low alt, or perimeter).
   - `comms_dos` & `replay`: **66.7% safe disruption**, **0.0% safety breach** (partial/temporary effects only delay completion).
   - `unauthorized_cmd`: **56.7% safe disruption** (0% when target enforces C2 auth).
 
 ### Slide 9 — Detection Confusion Matrix & Trade-Offs (`5:35–6:15`)
 - **Visual:** Embed `results/charts/confusion_matrix.svg` + `results/charts/ek_timeseries.svg`.
-- **Simulated Metrics (`180` trials):** `TP = 114`, `FP = 6`, `TN = 54`, `FN = 6` → **Accuracy 93.3%**, **Precision 95.0%**, **Recall 95.0%**, **F1 95.0%**, **FPR 10.0%**.
+- **Simulated Metrics (`180` trials):** `TP = 114`, `FP = 7`, `TN = 53`, `FN = 6` → **Accuracy 92.8%**, **Precision 94.2%**, **Recall 95.0%**, **F1 94.6%**, **FPR 11.7%**.
 - Explain *why* errors occur:
-  - **`FP = 6`:** Harsh benign industrial multipath & RF shadowing bursts on friendly UAVs.
-  - **`FN = 6`:** Stealthy `< 4.1 m` spoofing—stays under the `4.5 m` alert threshold, but also fails to divert the UAV off the `3 m` target!
+  - **`FP = 7`:** Harsh benign industrial multipath & RF shadowing bursts on friendly UAVs.
+  - **`FN = 6`:** Stealthy `< 4.1 m` spoofing—stays under the `4.5 m` alert threshold, but also fails to divert the UAV off the helipad!
 
 ### Slide 10 — Safety Boundaries, Unintended Risks & Limitations (`6:15–6:50`)
 - How responsible systems prevent collateral harm: IFF friendly-UAV lockouts, `active_safety_breach` gating, `135 m` `SAFETY_AUTO_ABORT` perimeter margin, and C2 authentication.
@@ -81,7 +81,7 @@
 - Display the exact **PDF §11 Demo Sequence** banner on screen and switch to the live browser window (`http://127.0.0.1:8765`).
 
 ### Slide 12 — Conclusions & Q&A *(shown after Live Demo)*
-- Summary of cyber-effect effectiveness vs. safety trade-offs, reproducible test suite (`59/59` passing tests), and team acknowledgments.
+- Summary of cyber-effect effectiveness vs. safety trade-offs, reproducible test suite (`69/69` passing tests), and team acknowledgments.
 
 ---
 
@@ -104,7 +104,7 @@
 - **Action:** Click **Run guided baseline route** (set speed to `2×` or `4×` in **05 Lab & Settings** if desired to save time). Switch briefly to **03 Live Monitor** as it flies.
 - **What to point out:**
   - `Threat ID` lights up at `radial ≤ 125 m`, `Protected Zone Intrusion` turns amber upon entering the `100×100 m` courtyard, `Physical Safety Envelope` stays `NOMINAL`, and $e(k)$ stays below `2 m`.
-  - At `~32 s` simulated time, outcome records **`completed`** (`defender success = False`).
+  - At `~40 s` simulated time, the UAV aligns over `(0, 0, 18) m`, descends vertically onto the green `H` helipad at `(0, 0, 0) m`, and records outcome **`completed`** (`defender success = False`).
 
 ### Step 3 — Selected Cyberattack-Effect Simulation #1: Live GNSS Spoofing (`1:35–3:00`)
 - **Action:**
@@ -131,7 +131,7 @@
   - Point to the **180-trial (`N = 30` per scenario) comparison table** and **4 SVG charts**:
     - Contrast `gnss_spoofing` **70.0% total disruption** vs. **56.7% safe disruption** due to **13.3% physical safety breaches** when unguarded step spoofing pushed into `Reactor-A` or low altitude.
     - Contrast `comms_dos` and `replay` (**66.7% safe disruption, 0% safety breach**, with partial/short attacks allowing **33.3%** mission completion).
-    - Point to the **2×2 Confusion Matrix** (`TP = 114, FP = 6, TN = 54, FN = 6`, **93.3% Accuracy, 10.0% FPR**), explaining how benign multipath caused the 6 false alarms and stealthy `< 4.1 m` spoofing caused the 6 false negatives.
+    - Point to the **2×2 Confusion Matrix** (`TP = 114, FP = 7, TN = 53, FN = 6`, **92.8% Accuracy, 11.7% FPR**), explaining how benign multipath caused the 7 false alarms and stealthy `< 4.1 m` spoofing caused the 6 false negatives.
   - Conclude by stating the **limitations** (offline synthetic channel abstraction, estimated OSM building heights, and why authorization + safety-envelope auto-abort gates are mandatory).
 
 ---
@@ -141,7 +141,7 @@
 1. **"Does your GNSS spoofing just overwrite the drone's position on screen?"**
    - *Answer:* No—`p_reference(k)` is integrated purely from 4-rotor thrusts and 6-DoF Newton–Euler physics (`physics.py`), which has zero knowledge of attacks. Spoofing only alters the sensor input to the complementary estimator (`p_reported(k)`), and the physical deviation comes from the PID controller banking the quadrotor to null perceived error.
 2. **"Why isn't `e(k) > 4.5 m` proof of GPS spoofing?"**
-   - *Answer:* Because non-malicious urban multipath reflections off industrial structures produce the exact same discrepancy between reported GNSS and independent ground tracking—which caused `6` false positives (`20%` of our harsh `benign_noisy` trials).
+   - *Answer:* Because non-malicious urban multipath reflections off industrial structures produce the exact same discrepancy between reported GNSS and independent ground tracking—which caused `7` false positives (`23.3%` of our harsh `benign_noisy` trials).
 3. **"Why is Safe Disruption lower than Total Disruption for GNSS Spoofing?"**
    - *Answer:* Because crashing a drone into a `24 m` reactor building or outside the `300×300 m` safety perimeter stops the mission (`outcome = interrupted`), so Total Disruption counts it (`70.0%`), whereas our defender success criterion requires `safety_breach == False` (`56.7%`).
 4. **"How does the second laptop connect—is it transmitting real jamming/spoofing?"**

@@ -15,20 +15,20 @@
   <text x="410" y="162" text-anchor="middle" fill="#ffffff" font-size="26" font-weight="700">6</text>
   <text x="410" y="188" text-anchor="middle" fill="#fca5a5" font-size="11">False Negative (FN)</text>
   <rect x="160" y="225" width="160" height="95" rx="6" fill="#78350f" stroke="#334155"/>
-  <text x="240" y="267" text-anchor="middle" fill="#ffffff" font-size="26" font-weight="700">6</text>
+  <text x="240" y="267" text-anchor="middle" fill="#ffffff" font-size="26" font-weight="700">7</text>
   <text x="240" y="293" text-anchor="middle" fill="#fcd34d" font-size="11">False Positive (FP)</text>
   <rect x="330" y="225" width="160" height="95" rx="6" fill="#1e3a8a" stroke="#334155"/>
-  <text x="410" y="267" text-anchor="middle" fill="#ffffff" font-size="26" font-weight="700">54</text>
+  <text x="410" y="267" text-anchor="middle" fill="#ffffff" font-size="26" font-weight="700">53</text>
   <text x="410" y="293" text-anchor="middle" fill="#93c5fd" font-size="11">True Negative (TN)</text>
   <rect x="525" y="120" width="205" height="200" rx="8" fill="#1e293b" stroke="#334155"/>
   <text x="541" y="154" fill="#cbd5e1" font-size="12">Accuracy</text>
-  <text x="713" y="154" text-anchor="end" fill="#38bdf8" font-size="13" font-weight="700">93.3%</text>
+  <text x="713" y="154" text-anchor="end" fill="#38bdf8" font-size="13" font-weight="700">92.8%</text>
   <text x="541" y="188" fill="#cbd5e1" font-size="12">Precision</text>
-  <text x="713" y="188" text-anchor="end" fill="#38bdf8" font-size="13" font-weight="700">95.0%</text>
+  <text x="713" y="188" text-anchor="end" fill="#38bdf8" font-size="13" font-weight="700">94.2%</text>
   <text x="541" y="222" fill="#cbd5e1" font-size="12">Recall</text>
   <text x="713" y="222" text-anchor="end" fill="#38bdf8" font-size="13" font-weight="700">95.0%</text>
   <text x="541" y="256" fill="#cbd5e1" font-size="12">F1-score</text>
-  <text x="713" y="256" text-anchor="end" fill="#38bdf8" font-size="13" font-weight="700">95.0%</text>
+  <text x="713" y="256" text-anchor="end" fill="#38bdf8" font-size="13" font-weight="700">94.6%</text>
   <text x="541" y="290" fill="#cbd5e1" font-size="12">False Positive Rate</text>
-  <text x="713" y="290" text-anchor="end" fill="#38bdf8" font-size="13" font-weight="700">10.0%</text>
+  <text x="713" y="290" text-anchor="end" fill="#38bdf8" font-size="13" font-weight="700">11.7%</text>
 </svg>
