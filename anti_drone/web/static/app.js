@@ -106,6 +106,7 @@
   let previousPadButtons = [];
 
   // Attack Lab client-side arming & state tracking
+  let selectedLabAttack = "gnss_spoofing";
   let armedCard = null;
   let armedSnapshotKey = null;
   let blockedCard = null;
@@ -278,6 +279,24 @@
     $("btn-pop-attacker").addEventListener("click", popAttackLab);
     $("btn-pop-attacker-lab").addEventListener("click", popAttackLab);
     $("btn-go-studio").addEventListener("click", () => activateTab("tab1"));
+    $("btn-lab-view-3d").addEventListener("click", () => activateTab("tab1"));
+    $("btn-lab-open-monitor").addEventListener("click", () => activateTab("tab3"));
+    $("btn-lab-quick-fly").addEventListener("click", async () => {
+      if (!latestState) return;
+      try {
+        if (latestState.session_started === false || latestState.finished) {
+          const st = await api("/api/control", "POST", { action: "set_scenario", attack_type: "none" });
+          const next = await api("/api/control", "POST", { action: "play" });
+          $("t1-mode").value = "SCRIPTED";
+          renderState(next || st);
+          showFeedback("Guided drone launched. You can now Arm and Apply an attack!", "ok");
+        } else if (!latestState.running) {
+          const next = await api("/api/control", "POST", { action: "play" });
+          renderState(next);
+          showFeedback("Flight resumed. Ready to apply an armed attack!", "ok");
+        }
+      } catch (_) { /* displayed by api() */ }
+    });
   }
 
   /* ════════════════════════════════════════════════════════════════════════
@@ -567,8 +586,97 @@
   }
 
   /* ════════════════════════════════════════════════════════════════════════
-     ATTACK LAB (3 SELF-CONTAINED CARDS · STRICT ARM -> APPLY -> STOP)
+     ATTACK LAB (GUIDED 3-STEP WORKBENCH · STRICT ARM -> APPLY -> STOP)
   ════════════════════════════════════════════════════════════════════════ */
+  const ATTACK_META = {
+    gnss_spoofing: {
+      title: "GPS Spoofing",
+      desc: "Feeds a synthetic position offset into the simulated GPS receiver. The real drone is never teleported—drift comes from the controller reacting to the false reading.",
+      watch: "In 3D Flight Studio, a red ghost drone & tether show the fake GPS position; e(k) climbs above 4.5 m and triggers NAV_INCONSISTENCY.",
+    },
+    comms_dos: {
+      title: "Comms Loss / DoS",
+      desc: "Drops or delays control packets between operator and UAV. Continuous loss triggers Hover (2 s) and Return-To-Home (5 s) failsafes.",
+      watch: "Amber/red RF-loss rings surround the drone. At 5 s silence a dashed amber path guides the drone back to start (CONTINGENCY_RTH).",
+    },
+    replay: {
+      title: "Replay Attack",
+      desc: "Replaces fresh commands with older packets recorded earlier in this flight (0% packet loss), causing stale or repeated flight actions.",
+      watch: "A violet replay halo + velocity vector appear in 3D, Command Age climbs, and Live Monitor raises STALE_MESSAGE (without false packet loss).",
+    },
+    unauthorized_cmd: {
+      title: "Unauthorized Command",
+      desc: "Injects a forged unauthenticated command (RTH, DIVERT, or HOVER) to demonstrate hijack risk vs. cryptographic command authentication.",
+      watch: "With Auth OFF, a crimson hijack diamond redirects the drone. With Auth ON, an emerald Auth Shield rejects the forged command cleanly.",
+    },
+  };
+
+  function getAttackEffectPreview(type) {
+    if (type === "gnss_spoofing") {
+      const bx = numOr($("gps-bx"), 36);
+      const by = numOr($("gps-by"), -27);
+      const bz = numOr($("gps-bz"), 0);
+      const mag = Math.hypot(bx, by, bz);
+      const dirParts = [];
+      if (Math.abs(bx) >= 2) dirParts.push(bx > 0 ? "West" : "East");
+      if (Math.abs(by) >= 2) dirParts.push(by > 0 ? "South" : "North");
+      if (Math.abs(bz) >= 2) dirParts.push(bz > 0 ? "Down" : "Up");
+      const dirText = dirParts.length ? dirParts.join("-") : "hold offset";
+      const modeText = $("gps-mode").value === "step" ? "immediately" : `over ${numOr($("gps-ramp"), 3).toFixed(1)} s`;
+      return `Offsets GPS by ${mag.toFixed(0)} m (${modeText}), physically pulling the drone ${dirText} for ${numOr($("gps-dur"), 45).toFixed(0)} s.`;
+    }
+    if (type === "comms_dos") {
+      const dur = numOr($("dos-dur"), 45).toFixed(0);
+      if ($("dos-blackout").checked) {
+        return `Cuts 100% of C2 packets for ${dur} s → Hover failsafe at 2 s silence, Return Home (RTH) at 5 s.`;
+      }
+      const drop = numOr($("dos-drop"), 90).toFixed(0);
+      const lat = numOr($("dos-latency"), 1.2).toFixed(1);
+      return `Applies ${drop}% burst packet loss and ${lat} s command delay for ${dur} s, degrading link quality and lagging controls.`;
+    }
+    if (type === "replay") {
+      return `Loops commands recorded up to ${numOr($("rep-win"), 10).toFixed(0)} s earlier for ${numOr($("rep-dur"), 45).toFixed(0)} s, overriding live pilot/waypoint updates.`;
+    }
+    const cmd = $("unauth-cmd").value || "RTH";
+    const reqAuth = $("unauth-req-auth").checked;
+    if (reqAuth) {
+      return `Sends a forged ${cmd} frame while Drone Auth is ON → UAV rejects it (UNAUTH_CMD_REJECTED) and continues flying safely.`;
+    }
+    return `Sends a forged ${cmd} frame while Drone Auth is OFF → UAV obeys the attacker's ${cmd} override and aborts its route.`;
+  }
+
+  function _syncSelectedAttackDom(type) {
+    CORE_ATTACKS.forEach((t) => {
+      const btn = $(`pick-${t}`);
+      const pane = $(`pane-${t}`);
+      const isSel = t === type;
+      if (btn) {
+        btn.classList.toggle("selected", isSel);
+        btn.setAttribute("aria-pressed", String(isSel));
+      }
+      if (pane) pane.hidden = !isSel;
+    });
+    const meta = ATTACK_META[type];
+    $("lab-selected-title").textContent = meta.title;
+    $("lab-selected-desc").textContent = meta.desc;
+    $("lab-watch-note").textContent = meta.watch;
+    $("lab-effect-summary").textContent = getAttackEffectPreview(type);
+  }
+
+  function selectLabAttack(type) {
+    if (!CORE_ATTACKS.includes(type)) return;
+    selectedLabAttack = type;
+    _syncSelectedAttackDom(type);
+    if (latestState) renderAttackLab(latestState);
+  }
+
+  function syncDosBlackoutInputs() {
+    const blackout = $("dos-blackout").checked;
+    const active = Boolean(latestState?.latest?.attack_active);
+    $("dos-custom-row").hidden = blackout;
+    $("dos-drop").disabled = active || blackout;
+    $("dos-latency").disabled = active || blackout;
+  }
   function buildAttackPayload(type) {
     if (type === "gnss_spoofing") {
       return {
@@ -672,13 +780,6 @@
     sendConfigureForCard(type);
   }
 
-  function syncDosBlackoutInputs() {
-    const blackout = $("dos-blackout").checked;
-    const active = Boolean(latestState?.latest?.attack_active);
-    $("dos-drop").disabled = active || blackout;
-    $("dos-latency").disabled = active || blackout;
-  }
-
   async function armAttackCard(type) {
     if (attackBusy) return;
     attackBusy = true;
@@ -692,7 +793,7 @@
       armedSnapshotKey = JSON.stringify(payload);
       blockedCard = null;
       if (res.state) renderState(res.state);
-      showFeedback(`${ATTACK_NAMES[type]} armed. Click "2. Apply" when ready.`, "ok");
+      showFeedback(`${ATTACK_NAMES[type]} armed. Click "2. Apply Live" when ready.`, "ok");
     } catch (error) {
       armedCard = null;
       armedSnapshotKey = null;
@@ -754,7 +855,7 @@
     );
     if (!matchesServer) {
       invalidateLocalArming();
-      showFeedback("Parameters changed since arming. Click '1. Arm' again before applying.", "danger");
+      showFeedback("Parameters changed since arming. Click '1. Arm Attack' again before applying.", "danger");
       if (latestState) renderAttackLab(latestState);
       return;
     }
@@ -796,7 +897,15 @@
 
   function setupAttackLab() {
     document.querySelectorAll("[data-preset]").forEach((btn) => {
-      btn.addEventListener("click", () => applyPreset(btn.dataset.preset));
+      btn.addEventListener("click", () => {
+        const type = btn.dataset.preset.split(":")[0];
+        selectLabAttack(type);
+        applyPreset(btn.dataset.preset);
+      });
+    });
+
+    document.querySelectorAll("[data-attack-pick]").forEach((btn) => {
+      btn.addEventListener("click", () => selectLabAttack(btn.dataset.attackPick));
     });
 
     const cardInputs = {
@@ -812,22 +921,26 @@
         const handler = () => {
           document.querySelectorAll(`[data-preset^="${type}:"]`).forEach((b) => b.classList.remove("selected"));
           if (id === "dos-blackout") syncDosBlackoutInputs();
+          $("lab-effect-summary").textContent = getAttackEffectPreview(selectedLabAttack);
           sendConfigureForCard(type);
         };
         el.addEventListener("change", handler);
         if (el.tagName === "INPUT" && el.type === "number") {
           el.addEventListener("input", () => {
             document.querySelectorAll(`[data-preset^="${type}:"]`).forEach((b) => b.classList.remove("selected"));
+            $("lab-effect-summary").textContent = getAttackEffectPreview(selectedLabAttack);
             sendConfigureForCard(type);
           });
         }
       });
-
-      $(`btn-arm-${type}`).addEventListener("click", () => armAttackCard(type));
-      $(`btn-apply-${type}`).addEventListener("click", () => applyAttackCard(type));
-      $(`btn-stop-${type}`).addEventListener("click", stopAttackCard);
     }
+
+    $("btn-arm-active").addEventListener("click", () => armAttackCard(selectedLabAttack));
+    $("btn-apply-active").addEventListener("click", () => applyAttackCard(selectedLabAttack));
+    $("btn-stop-active").addEventListener("click", stopAttackCard);
+
     syncDosBlackoutInputs();
+    _syncSelectedAttackDom(selectedLabAttack);
   }
 
   function renderAttackLab(state) {
@@ -849,18 +962,34 @@
       armedSnapshotKey = JSON.stringify(buildAttackPayload(serverArmedType));
     }
 
-    // Impact strip
+    // If an attack is currently active, focus it so Stop is always right in front of the user
+    if (attackActive && CORE_ATTACKS.includes(activeType) && selectedLabAttack !== activeType) {
+      selectedLabAttack = activeType;
+      _syncSelectedAttackDom(activeType);
+    }
+
+    // Impact strip + Quick-Start helper button
     const strip = $("impact-strip");
     strip.dataset.active = String(attackActive);
     strip.dataset.breach = String(Boolean(l && l.safety_breach));
-    $("btn-go-studio").hidden = sessionStarted;
+    $("btn-go-studio").hidden = sessionStarted && !state.finished;
+    const quickFlyBtn = $("btn-lab-quick-fly");
+    if (!sessionStarted || state.finished) {
+      quickFlyBtn.hidden = false;
+      quickFlyBtn.textContent = state.finished ? "Restart Guided Flight" : "Start Guided Flight";
+    } else if (!state.running) {
+      quickFlyBtn.hidden = false;
+      quickFlyBtn.textContent = "Resume Flight";
+    } else {
+      quickFlyBtn.hidden = true;
+    }
 
     if (!sessionStarted) {
-      $("imp-flight").textContent = state.start_location_selected ? "Standby · Ready" : "Standby · Pick start";
+      $("imp-flight").textContent = state.start_location_selected ? "Standby · Ready" : "Not Flying (Standby)";
     } else if (state.finished) {
       $("imp-flight").textContent = `Finished · ${l ? l.time_s.toFixed(1) : "0.0"} s`;
     } else if (state.running) {
-      $("imp-flight").textContent = `Running · ${l ? l.time_s.toFixed(1) : "0.0"} s`;
+      $("imp-flight").textContent = `Flying · ${l ? l.time_s.toFixed(1) : "0.0"} s`;
     } else {
       $("imp-flight").textContent = `Paused · ${l ? l.time_s.toFixed(1) : "0.0"} s`;
     }
@@ -871,7 +1000,7 @@
     } else if (serverGate === "AUTHORIZED" && serverArmedType) {
       $("imp-effect").textContent = `Armed · ${ATTACK_NAMES[serverArmedType] || readable(serverArmedType)}`;
     } else {
-      $("imp-effect").textContent = "None";
+      $("imp-effect").textContent = "Ready";
     }
 
     $("imp-ek").textContent = l ? `${l.e_k.toFixed(2)} m` : "0.00 m";
@@ -886,14 +1015,19 @@
       : "Within limits";
     $("imp-safety").style.color = liveBreach ? "var(--danger)" : "var(--ok)";
 
-    // Update each of the 3 self-contained cards
-    for (const type of CORE_ATTACKS) {
-      const card = $(`card-${type}`);
-      const pill = $(`status-${type}`);
-      const armBtn = $(`btn-arm-${type}`);
-      const applyBtn = $(`btn-apply-${type}`);
-      const stopBtn = $(`btn-stop-${type}`);
+    // Update Replay history readiness tip
+    const histLen = (state.history && state.history.telemetry) ? state.history.telemetry.length : 0;
+    const elapsedT = l ? l.time_s : 0;
+    if (!sessionStarted || elapsedT < 1.5) {
+      $("rep-buffer-hint").textContent = "Tip: Start flying for 2–5 seconds before applying so the drone has recorded movement to replay.";
+    } else {
+      $("rep-buffer-hint").textContent = `Flight buffer ready: ${elapsedT.toFixed(1)} s (${histLen} samples) recorded cleanly.`;
+    }
 
+    // Update all 4 Step-1 selector pills
+    for (const type of CORE_ATTACKS) {
+      const pick = $(`pick-${type}`);
+      const pill = $(`status-${type}`);
       const isThisActive = attackActive && activeType === type;
       const isThisArmed = !attackActive && serverGate === "AUTHORIZED" && armedSnapshotMatchesForm(serverArmedSnap, type);
       const isThisBlocked = !attackActive && serverGate === "BLOCKED" && blockedCard === type;
@@ -901,32 +1035,97 @@
       if (isThisActive) {
         pill.textContent = "Active";
         pill.dataset.tone = "danger";
-        card.dataset.cardState = "active";
+        pick.dataset.cardState = "active";
       } else if (isThisArmed) {
         pill.textContent = "Armed";
         pill.dataset.tone = "warn";
-        card.dataset.cardState = "armed";
+        pick.dataset.cardState = "armed";
       } else if (isThisBlocked) {
         pill.textContent = "Blocked";
         pill.dataset.tone = "danger";
-        card.dataset.cardState = "blocked";
+        pick.dataset.cardState = "blocked";
       } else {
-        pill.textContent = "Inactive";
+        pill.textContent = "Ready";
         pill.dataset.tone = "neutral";
-        card.dataset.cardState = "inactive";
+        pick.dataset.cardState = "inactive";
       }
+    }
 
-      // Lock inputs & presets whenever ANY effect is active
-      card.querySelectorAll("input, select, .preset-btn").forEach((el) => {
+    // Update focused Step 2 & Step 3 panels for selectedLabAttack
+    const selActive = attackActive && activeType === selectedLabAttack;
+    const selArmed = !attackActive && serverGate === "AUTHORIZED" && armedSnapshotMatchesForm(serverArmedSnap, selectedLabAttack);
+    const selBlocked = !attackActive && serverGate === "BLOCKED" && blockedCard === selectedLabAttack;
+
+    const selPill = $("lab-selected-pill");
+    if (selActive) {
+      selPill.textContent = "Running Live";
+      selPill.dataset.tone = "danger";
+    } else if (selArmed) {
+      selPill.textContent = "Armed & Ready";
+      selPill.dataset.tone = "warn";
+    } else if (selBlocked) {
+      selPill.textContent = "Blocked";
+      selPill.dataset.tone = "danger";
+    } else {
+      selPill.textContent = "Configured";
+      selPill.dataset.tone = "neutral";
+    }
+
+    // Lock active pane inputs while ANY attack is running
+    CORE_ATTACKS.forEach((t) => {
+      $(`pane-${t}`).querySelectorAll("input, select, .preset-btn").forEach((el) => {
         el.disabled = attackActive || attackBusy;
       });
-      if (type === "comms_dos") syncDosBlackoutInputs();
+    });
+    syncDosBlackoutInputs();
 
-      // Strict button gating
-      armBtn.disabled = attackBusy || attackActive || state.finished;
-      applyBtn.disabled = attackBusy || attackActive || !isThisArmed || !sessionStarted || !isRunning;
-      stopBtn.disabled = attackBusy || !(isThisActive || isThisArmed);
+    // Update Step 3 progress bar, Next Step guidance & single trio of buttons
+    $("stage-1").className = "lab-stage done";
+    $("stage-2").className = selActive || selArmed ? "lab-stage warn" : "lab-stage";
+    $("stage-3").className = attackActive ? "lab-stage danger" : "lab-stage";
+
+    const armBtn = $("btn-arm-active");
+    const applyBtn = $("btn-apply-active");
+    const stopBtn = $("btn-stop-active");
+
+    armBtn.disabled = attackBusy || attackActive || state.finished;
+    applyBtn.disabled = attackBusy || attackActive || !selArmed || !sessionStarted || !isRunning;
+    stopBtn.disabled = attackBusy || !(attackActive || selArmed);
+
+    const nextBox = $("lab-next-box");
+    const nextTitle = $("lab-next-title");
+    const nextHint = $("lab-next-hint");
+    if (attackActive) {
+      nextBox.dataset.tone = "danger";
+      nextTitle.textContent = `${ATTACK_NAMES[activeType] || readable(activeType)} is running live!`;
+      nextHint.textContent = "Watch the live metrics above, or open Flight Studio / Live Monitor. Click 'Stop & Restore' anytime to return to normal flight.";
+    } else if (selBlocked) {
+      nextBox.dataset.tone = "danger";
+      nextTitle.textContent = "Blocked by Safety Gate";
+      nextHint.textContent = "Target is either marked as friendly or outside safe operating limits. Clear the safety breach or launch from inside the airspace first.";
+    } else if (!sessionStarted || state.finished) {
+      nextBox.dataset.tone = "warn";
+      nextTitle.textContent = state.finished ? "Flight finished" : "No flight running yet";
+      nextHint.textContent = "Click 'Start Guided Flight' in the top bar (or fly manually in Flight Studio) so you can apply the armed attack live.";
+    } else if (!isRunning) {
+      nextBox.dataset.tone = "warn";
+      nextTitle.textContent = "Flight is paused";
+      nextHint.textContent = "Click 'Resume Flight' in the top bar above before clicking '2. Apply Live'.";
+    } else if (selArmed) {
+      nextBox.dataset.tone = "ok";
+      nextTitle.textContent = "Armed & safety-checked";
+      nextHint.textContent = `Everything is cleared! Click '2. Apply Live' to inject ${ATTACK_META[selectedLabAttack].title} now.`;
+    } else if (serverGate === "AUTHORIZED" && serverArmedType && serverArmedType !== selectedLabAttack) {
+      nextBox.dataset.tone = "warn";
+      nextTitle.textContent = `${ATTACK_META[serverArmedType].title} was armed earlier`;
+      nextHint.textContent = `Click '1. Arm Attack' to re-arm with ${ATTACK_META[selectedLabAttack].title}.`;
+    } else {
+      nextBox.dataset.tone = "info";
+      nextTitle.textContent = "Ready to arm";
+      nextHint.textContent = "Adjust presets on the left if needed, then click '1. Arm Attack' to run the pre-flight safety check.";
     }
+
+    $("lab-effect-summary").textContent = getAttackEffectPreview(selectedLabAttack);
   }
 
   /* ════════════════════════════════════════════════════════════════════════

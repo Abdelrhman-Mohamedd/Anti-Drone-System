@@ -394,229 +394,266 @@
       </section>
 
       <!-- ══════════════════════════════════════════════════════════════════
-           02 · ATTACK LAB (ATTACKS ONLY)
+           02 · ATTACK LAB (GUIDED 3-STEP WORKBENCH)
       ══════════════════════════════════════════════════════════════════ -->
       <section id="tab2" class="tab-panel" role="tabpanel" aria-labelledby="nav-attack" tabindex="0">
         <div class="page-heading">
           <div>
             <span class="eyebrow">02 / ATTACK LAB</span>
-            <h1>Synthetic Cyber-Effect Experiments</h1>
-            <p>Configure, arm, and apply one controlled effect at a time to the live simulated UAV. Configuring or arming never activates an effect automatically.</p>
+            <h1>Synthetic Cyber-Effect Workbench</h1>
+            <p>Follow the 3 steps below: <strong>1) Choose an attack</strong>, <strong>2) Pick a preset or edit settings</strong>, then click <strong>1. Arm → 2. Apply</strong> while the drone is flying.</p>
           </div>
-          <button type="button" id="btn-pop-attacker-lab" class="btn-secondary">Open Attack Lab window ↗</button>
+          <button type="button" id="btn-pop-attacker-lab" class="btn-secondary">Open in separate window ↗</button>
         </div>
 
         <div class="impact-strip" id="impact-strip" role="status" aria-live="polite">
-          <div class="impact-cell"><span>Flight</span><strong id="imp-flight">Standby</strong></div>
-          <div class="impact-cell"><span>Control</span><strong id="imp-control">Manual Pilot</strong></div>
-          <div class="impact-cell"><span>Active Effect</span><strong id="imp-effect">None</strong></div>
-          <div class="impact-cell"><span>e(k)</span><strong id="imp-ek" class="mono">0.00 m</strong></div>
-          <div class="impact-cell"><span>Link</span><strong id="imp-link" class="mono">100%</strong></div>
-          <div class="impact-cell"><span>Msg Age</span><strong id="imp-age" class="mono">0.00 s</strong></div>
+          <div class="impact-cell"><span>Flight Status</span><strong id="imp-flight">Standby</strong></div>
+          <div class="impact-cell"><span>Control Mode</span><strong id="imp-control">Manual Pilot</strong></div>
+          <div class="impact-cell"><span>Lab Status</span><strong id="imp-effect">None</strong></div>
+          <div class="impact-cell"><span>GPS Error e(k)</span><strong id="imp-ek" class="mono">0.00 m</strong></div>
+          <div class="impact-cell"><span>Link Quality</span><strong id="imp-link" class="mono">100%</strong></div>
+          <div class="impact-cell"><span>Command Age</span><strong id="imp-age" class="mono">0.00 s</strong></div>
           <div class="impact-cell"><span>Safety</span><strong id="imp-safety">Within limits</strong></div>
-          <button type="button" id="btn-go-studio" class="primary btn-compact" hidden>Go to Flight Studio to start flight →</button>
+          <div class="impact-actions">
+            <button type="button" id="btn-lab-quick-fly" class="primary btn-compact" hidden>Start Guided Flight</button>
+            <button type="button" id="btn-go-studio" class="btn-secondary btn-compact" hidden>Go to Flight Studio →</button>
+          </div>
         </div>
 
-        <div class="attack-deck">
-          <!-- Card 1: GPS Spoofing -->
-          <article class="card attack-card" id="card-gnss_spoofing" data-attack-card="gnss_spoofing">
-            <header class="attack-card-head">
-              <div>
-                <span class="attack-index">01 · NAVIGATION</span>
-                <h2>GPS Spoofing</h2>
-              </div>
+        <!-- Step 1: Pick ONE attack -->
+        <div class="lab-step-header">
+          <span class="step-badge">STEP 1</span>
+          <strong>Choose which cyberattack effect to test</strong>
+        </div>
+        <div class="attack-picker" role="group" aria-label="Select a cyberattack">
+          <button type="button" class="attack-choice selected" id="pick-gnss_spoofing" data-attack-pick="gnss_spoofing" aria-pressed="true">
+            <div class="attack-choice-top">
+              <span class="attack-index">01 · NAVIGATION</span>
               <span class="status-pill" id="status-gnss_spoofing" data-tone="neutral">Inactive</span>
-            </header>
-            <p class="attack-desc">Feeds a synthetic position offset into the simulated GPS receiver. The real drone is never teleported—drift comes from the controller reacting to the false reading.</p>
-
-            <div class="preset-row" role="group" aria-label="GPS Spoofing presets">
-              <button type="button" class="preset-btn" data-preset="gnss_spoofing:gentle">Gentle (20 m)</button>
-              <button type="button" class="preset-btn" data-preset="gnss_spoofing:standard">Standard (45 m)</button>
-              <button type="button" class="preset-btn" data-preset="gnss_spoofing:strong">Strong (75 m)</button>
             </div>
+            <strong>GPS Spoofing</strong>
+            <span>Feed fake GPS coordinates so the drone physically steers off-course.</span>
+          </button>
 
-            <div class="form-grid">
-              <label>East offset (m)
-                <input id="gps-bx" type="number" min="-100" max="100" step="1" value="36" />
-              </label>
-              <label>North offset (m)
-                <input id="gps-by" type="number" min="-100" max="100" step="1" value="-27" />
-              </label>
-              <label class="span-2">Duration (s)
-                <input id="gps-dur" type="number" min="0.5" max="120" step="1" value="45" />
-              </label>
-            </div>
-
-            <details class="advanced-params">
-              <summary>Advanced parameters</summary>
-              <div class="form-grid">
-                <label>Vertical offset Z (m)
-                  <input id="gps-bz" type="number" min="-40" max="40" step="1" value="0" />
-                </label>
-                <label>Spoof profile
-                  <select id="gps-mode">
-                    <option value="ramp" selected>Ramp (gradual)</option>
-                    <option value="step">Step (immediate)</option>
-                  </select>
-                </label>
-                <label class="span-2">Ramp duration (s)
-                  <input id="gps-ramp" type="number" min="0.5" max="30" step="0.5" value="3.0" />
-                </label>
-              </div>
-              <label class="check-row">
-                <input type="checkbox" id="gps-autoabort" checked />
-                <span>Auto safety stop if physical limits are exceeded</span>
-              </label>
-            </details>
-
-            <div class="attack-actions">
-              <button type="button" id="btn-arm-gnss_spoofing" class="primary">1. Arm</button>
-              <button type="button" id="btn-apply-gnss_spoofing" class="warn" disabled>2. Apply</button>
-              <button type="button" id="btn-stop-gnss_spoofing" class="danger" disabled>Stop</button>
-            </div>
-          </article>
-
-          <!-- Card 2: Communication Loss / DoS -->
-          <article class="card attack-card" id="card-comms_dos" data-attack-card="comms_dos">
-            <header class="attack-card-head">
-              <div>
-                <span class="attack-index">02 · COMMUNICATION</span>
-                <h2>Communication Loss / DoS</h2>
-              </div>
+          <button type="button" class="attack-choice" id="pick-comms_dos" data-attack-pick="comms_dos" aria-pressed="false">
+            <div class="attack-choice-top">
+              <span class="attack-index">02 · COMMUNICATION</span>
               <span class="status-pill" id="status-comms_dos" data-tone="neutral">Inactive</span>
-            </header>
-            <p class="attack-desc">Delays or drops simulated control messages between operator and UAV. Sustained loss triggers hover (2 s) and return-to-launch (5 s) failsafes.</p>
-
-            <div class="preset-row" role="group" aria-label="Communication Loss presets">
-              <button type="button" class="preset-btn" data-preset="comms_dos:partial">Partial drop (75%)</button>
-              <button type="button" class="preset-btn" data-preset="comms_dos:latency">High latency (2.0 s)</button>
-              <button type="button" class="preset-btn" data-preset="comms_dos:blackout">Full blackout</button>
             </div>
+            <strong>Comms Loss / DoS</strong>
+            <span>Jam or delay C2 link to trigger failsafe Hover (2 s) &amp; Return Home (5 s).</span>
+          </button>
 
-            <div class="form-stack">
-              <label class="check-row check-card">
-                <input type="checkbox" id="dos-blackout" checked />
-                <span><strong>Complete message blackout</strong><small>Drops 100% of simulated control messages</small></span>
-              </label>
-              <label>Duration (s)
-                <input id="dos-dur" type="number" min="0.5" max="120" step="1" value="45" />
-              </label>
-            </div>
-
-            <details class="advanced-params">
-              <summary>Advanced parameters</summary>
-              <div class="form-grid">
-                <label>Packet drop rate (%)
-                  <input id="dos-drop" type="number" min="0" max="100" step="5" value="90" />
-                </label>
-                <label>Added latency (s)
-                  <input id="dos-latency" type="number" min="0" max="10" step="0.1" value="1.2" />
-                </label>
-              </div>
-              <label class="check-row">
-                <input type="checkbox" id="dos-autoabort" checked />
-                <span>Auto safety stop if physical limits are exceeded</span>
-              </label>
-            </details>
-
-            <div class="attack-actions">
-              <button type="button" id="btn-arm-comms_dos" class="primary">1. Arm</button>
-              <button type="button" id="btn-apply-comms_dos" class="warn" disabled>2. Apply</button>
-              <button type="button" id="btn-stop-comms_dos" class="danger" disabled>Stop</button>
-            </div>
-          </article>
-
-          <!-- Card 3: Replay Attack -->
-          <article class="card attack-card" id="card-replay" data-attack-card="replay">
-            <header class="attack-card-head">
-              <div>
-                <span class="attack-index">03 · MESSAGE FRESHNESS</span>
-                <h2>Replay Attack</h2>
-              </div>
+          <button type="button" class="attack-choice" id="pick-replay" data-attack-pick="replay" aria-pressed="false">
+            <div class="attack-choice-top">
+              <span class="attack-index">03 · FRESHNESS</span>
               <span class="status-pill" id="status-replay" data-tone="neutral">Inactive</span>
+            </div>
+            <strong>Replay Attack</strong>
+            <span>Loop old recorded commands so the drone repeats past moves.</span>
+          </button>
+
+          <button type="button" class="attack-choice" id="pick-unauthorized_cmd" data-attack-pick="unauthorized_cmd" aria-pressed="false">
+            <div class="attack-choice-top">
+              <span class="attack-index">04 · COMMAND AUTH</span>
+              <span class="status-pill" id="status-unauthorized_cmd" data-tone="neutral">Inactive</span>
+            </div>
+            <strong>Unauthorized Command</strong>
+            <span>Inject a forged RTH, Divert, or Hover frame &amp; test Auth On/Off.</span>
+          </button>
+        </div>
+
+        <!-- Step 2 & Step 3 Focused Workbench -->
+        <div class="lab-workbench">
+          <!-- Left: Step 2 Settings for the ONE chosen attack -->
+          <article class="card lab-panel" id="lab-config-card">
+            <header class="lab-panel-head">
+              <div>
+                <span class="step-badge">STEP 2 · CONFIGURE</span>
+                <h2 id="lab-selected-title">GPS Spoofing</h2>
+              </div>
+              <span class="status-pill" id="lab-selected-pill" data-tone="neutral">Inactive</span>
             </header>
-            <p class="attack-desc">Replaces fresh operator or guidance packets with older commands recorded earlier in this flight, causing stale or reversed flight actions.</p>
+            <p class="lab-lead" id="lab-selected-desc">Feeds a synthetic position offset into the simulated GPS receiver. The real drone is never teleported—drift comes from the controller reacting to the false reading.</p>
 
-            <div class="preset-row" role="group" aria-label="Replay Attack presets">
-              <button type="button" class="preset-btn" data-preset="replay:recent">Recent (4 s)</button>
-              <button type="button" class="preset-btn" data-preset="replay:standard">Standard (10 s)</button>
-              <button type="button" class="preset-btn" data-preset="replay:deep">Deep history (20 s)</button>
+            <!-- Pane 1: GPS Spoofing -->
+            <div class="lab-pane" id="pane-gnss_spoofing">
+              <div class="preset-label">Quick strength presets</div>
+              <div class="preset-row" role="group" aria-label="GPS Spoofing presets">
+                <button type="button" class="preset-btn" data-preset="gnss_spoofing:gentle">Gentle (20 m)</button>
+                <button type="button" class="preset-btn" data-preset="gnss_spoofing:standard">Standard (45 m)</button>
+                <button type="button" class="preset-btn" data-preset="gnss_spoofing:strong">Strong (75 m)</button>
+              </div>
+              <div class="form-grid">
+                <label>Fake GPS East offset (m)
+                  <input id="gps-bx" type="number" min="-100" max="100" step="1" value="36" />
+                </label>
+                <label>Fake GPS North offset (m)
+                  <input id="gps-by" type="number" min="-100" max="100" step="1" value="-27" />
+                </label>
+                <label class="span-2">How long it runs (s)
+                  <input id="gps-dur" type="number" min="0.5" max="120" step="1" value="45" />
+                </label>
+              </div>
+              <details class="advanced-params">
+                <summary>More options (vertical Z, ramp speed, auto-abort)</summary>
+                <div class="form-grid">
+                  <label>Vertical offset Z (m)
+                    <input id="gps-bz" type="number" min="-40" max="40" step="1" value="0" />
+                  </label>
+                  <label>Spoof profile
+                    <select id="gps-mode">
+                      <option value="ramp" selected>Ramp (gradual)</option>
+                      <option value="step">Step (immediate)</option>
+                    </select>
+                  </label>
+                  <label class="span-2">Ramp duration (s)
+                    <input id="gps-ramp" type="number" min="0.5" max="30" step="0.5" value="3.0" />
+                  </label>
+                </div>
+                <label class="check-row">
+                  <input type="checkbox" id="gps-autoabort" checked />
+                  <span>Auto safety stop if physical limits are exceeded</span>
+                </label>
+              </details>
             </div>
 
-            <div class="form-stack">
-              <label>Replay history window (s)
-                <input id="rep-win" type="number" min="1" max="30" step="1" value="10" />
-              </label>
-              <label>Duration (s)
-                <input id="rep-dur" type="number" min="0.5" max="120" step="1" value="45" />
-              </label>
+            <!-- Pane 2: Comms DoS -->
+            <div class="lab-pane" id="pane-comms_dos" hidden>
+              <div class="preset-label">Choose jamming mode preset</div>
+              <div class="preset-row" role="group" aria-label="Communication Loss presets">
+                <button type="button" class="preset-btn" data-preset="comms_dos:partial">Burst Drop (75%)</button>
+                <button type="button" class="preset-btn" data-preset="comms_dos:latency">High Delay (2.0 s)</button>
+                <button type="button" class="preset-btn" data-preset="comms_dos:blackout">Full Blackout (100%)</button>
+              </div>
+              <div class="form-stack">
+                <label class="check-row check-card">
+                  <input type="checkbox" id="dos-blackout" checked />
+                  <span><strong>Complete link blackout (100% drop)</strong><small>Uncheck to tune partial burst drop % or message delay below</small></span>
+                </label>
+                <div class="form-grid" id="dos-custom-row" hidden>
+                  <label>Packet drop rate (%)
+                    <input id="dos-drop" type="number" min="0" max="100" step="5" value="90" />
+                  </label>
+                  <label>Added delay (s)
+                    <input id="dos-latency" type="number" min="0" max="10" step="0.1" value="1.2" />
+                  </label>
+                </div>
+                <label>How long it runs (s)
+                  <input id="dos-dur" type="number" min="0.5" max="120" step="1" value="45" />
+                </label>
+              </div>
+              <details class="advanced-params">
+                <summary>Safety options</summary>
+                <label class="check-row">
+                  <input type="checkbox" id="dos-autoabort" checked />
+                  <span>Auto safety stop if physical limits are exceeded</span>
+                </label>
+              </details>
             </div>
 
-            <details class="advanced-params">
-              <summary>Advanced parameters</summary>
-              <label class="check-row">
-                <input type="checkbox" id="rep-autoabort" checked />
-                <span>Auto safety stop if physical limits are exceeded</span>
-              </label>
-              <p class="micro-note">Fly for a few seconds before applying so genuine operator or guidance packets exist in the simulator history buffer.</p>
-            </details>
+            <!-- Pane 3: Replay -->
+            <div class="lab-pane" id="pane-replay" hidden>
+              <div class="preset-label">How far back in flight history to loop</div>
+              <div class="preset-row" role="group" aria-label="Replay Attack presets">
+                <button type="button" class="preset-btn" data-preset="replay:recent">Recent (4 s)</button>
+                <button type="button" class="preset-btn" data-preset="replay:standard">Standard (10 s)</button>
+                <button type="button" class="preset-btn" data-preset="replay:deep">Deep history (20 s)</button>
+              </div>
+              <div class="form-grid">
+                <label>History window to loop (s)
+                  <input id="rep-win" type="number" min="1" max="30" step="1" value="10" />
+                </label>
+                <label>How long it runs (s)
+                  <input id="rep-dur" type="number" min="0.5" max="120" step="1" value="45" />
+                </label>
+              </div>
+              <p class="lab-inline-tip" id="rep-buffer-hint">Tip: Fly or let the drone move for a few seconds before applying so recorded motion exists to replay.</p>
+              <details class="advanced-params">
+                <summary>Safety options</summary>
+                <label class="check-row">
+                  <input type="checkbox" id="rep-autoabort" checked />
+                  <span>Auto safety stop if physical limits are exceeded</span>
+                </label>
+              </details>
+            </div>
 
-            <div class="attack-actions">
-              <button type="button" id="btn-arm-replay" class="primary">1. Arm</button>
-              <button type="button" id="btn-apply-replay" class="warn" disabled>2. Apply</button>
-              <button type="button" id="btn-stop-replay" class="danger" disabled>Stop</button>
+            <!-- Pane 4: Unauthorized Command -->
+            <div class="lab-pane" id="pane-unauthorized_cmd" hidden>
+              <div class="preset-label">Quick attack vs. defense presets</div>
+              <div class="preset-row" role="group" aria-label="Unauthorized Command presets">
+                <button type="button" class="preset-btn" data-preset="unauthorized_cmd:rth">Force RTH (No Auth)</button>
+                <button type="button" class="preset-btn" data-preset="unauthorized_cmd:divert">Hijack Divert (No Auth)</button>
+                <button type="button" class="preset-btn" data-preset="unauthorized_cmd:auth_on">Test Auth Defense ON</button>
+              </div>
+              <div class="form-stack">
+                <div class="form-grid">
+                  <label>Forged command to send
+                    <select id="unauth-cmd">
+                      <option value="RTH" selected>RTH (Force Return Home)</option>
+                      <option value="DIVERT">DIVERT (Hijack Off-Course)</option>
+                      <option value="HOVER">HOVER (Freeze in Place)</option>
+                    </select>
+                  </label>
+                  <label>How long it runs (s)
+                    <input id="unauth-dur" type="number" min="0.5" max="120" step="1" value="45" />
+                  </label>
+                </div>
+                <label class="check-row check-card">
+                  <input type="checkbox" id="unauth-req-auth" />
+                  <span><strong>Drone requires command authentication</strong><small>OFF = drone obeys forged command · ON = drone rejects it cleanly</small></span>
+                </label>
+              </div>
+              <details class="advanced-params">
+                <summary>Safety options</summary>
+                <label class="check-row">
+                  <input type="checkbox" id="unauth-autoabort" checked />
+                  <span>Auto safety stop if physical limits are exceeded</span>
+                </label>
+              </details>
             </div>
           </article>
 
-          <!-- Card 4: Unauthorized Command -->
-          <article class="card attack-card" id="card-unauthorized_cmd" data-attack-card="unauthorized_cmd">
-            <header class="attack-card-head">
+          <!-- Right: Step 3 Progress, Guidance & One Clear Arm / Apply / Stop Panel -->
+          <article class="card lab-panel lab-control-panel" id="lab-launch-card">
+            <header class="lab-panel-head">
               <div>
-                <span class="attack-index">04 · COMMAND AUTH</span>
-                <h2>Unauthorized Command</h2>
+                <span class="step-badge">STEP 3 · RUN EXPERIMENT</span>
+                <h2>Authorize, Apply &amp; Observe</h2>
               </div>
-              <span class="status-pill" id="status-unauthorized_cmd" data-tone="neutral">Inactive</span>
             </header>
-            <p class="attack-desc">Injects a forged unauthenticated C2 command (RTH, HOVER, or DIVERT) and tests whether the target UAV's authentication logic accepts or rejects it.</p>
 
-            <div class="preset-row" role="group" aria-label="Unauthorized Command presets">
-              <button type="button" class="preset-btn" data-preset="unauthorized_cmd:rth">Force RTH</button>
-              <button type="button" class="preset-btn" data-preset="unauthorized_cmd:divert">Hijack Divert</button>
-              <button type="button" class="preset-btn" data-preset="unauthorized_cmd:auth_on">Auth Defense On</button>
+            <div class="lab-stages" aria-label="Experiment progress">
+              <div class="lab-stage done" id="stage-1"><span>1</span><strong>Configured</strong></div>
+              <div class="lab-stage" id="stage-2"><span>2</span><strong>Armed</strong></div>
+              <div class="lab-stage" id="stage-3"><span>3</span><strong>Running Live</strong></div>
             </div>
 
-            <div class="form-stack">
-              <label class="check-row check-card">
-                <input type="checkbox" id="unauth-req-auth" />
-                <span><strong>Target requires command authentication</strong><small>When enabled, the UAV rejects forged frames and continues its mission</small></span>
-              </label>
-              <div class="form-grid">
-                <label>Forged command
-                  <select id="unauth-cmd">
-                    <option value="RTH" selected>RTH (Return to Home)</option>
-                    <option value="DIVERT">DIVERT (Off-course)</option>
-                    <option value="HOVER">HOVER (Freeze in place)</option>
-                  </select>
-                </label>
-                <label>Duration (s)
-                  <input id="unauth-dur" type="number" min="0.5" max="120" step="1" value="45" />
-                </label>
+            <div class="lab-next-box" id="lab-next-box" data-tone="info" role="status">
+              <strong id="lab-next-title">Next step</strong>
+              <p id="lab-next-hint">Click 1. Arm Attack to run the safety check.</p>
+            </div>
+
+            <div class="lab-primary-actions">
+              <button type="button" id="btn-arm-active" class="primary">1. Arm Attack</button>
+              <button type="button" id="btn-apply-active" class="warn" disabled>2. Apply Live</button>
+              <button type="button" id="btn-stop-active" class="danger" disabled>Stop &amp; Restore</button>
+            </div>
+
+            <div class="lab-preview-box">
+              <div>
+                <span class="eyebrow">WHAT THIS WILL DO</span>
+                <p id="lab-effect-summary">Pulls the drone opposite the fake GPS offset without teleporting it.</p>
+              </div>
+              <div>
+                <span class="eyebrow">WHAT TO WATCH</span>
+                <p id="lab-watch-note">In 3D Flight Studio, a red ghost drone and tether show the fake GPS position; e(k) rises past 4.5 m.</p>
               </div>
             </div>
 
-            <details class="advanced-params">
-              <summary>Advanced parameters</summary>
-              <label class="check-row">
-                <input type="checkbox" id="unauth-autoabort" checked />
-                <span>Auto safety stop if physical limits are exceeded</span>
-              </label>
-              <p class="micro-note">Toggle authentication off to observe control takeover, or on to verify cryptographic command rejection (UNAUTH_CMD_REJECTED).</p>
-            </details>
-
-            <div class="attack-actions">
-              <button type="button" id="btn-arm-unauthorized_cmd" class="primary">1. Arm</button>
-              <button type="button" id="btn-apply-unauthorized_cmd" class="warn" disabled>2. Apply</button>
-              <button type="button" id="btn-stop-unauthorized_cmd" class="danger" disabled>Stop</button>
+            <div class="lab-shortcuts">
+              <button type="button" id="btn-lab-view-3d" class="btn-secondary btn-compact">Watch in 3D Flight Studio →</button>
+              <button type="button" id="btn-lab-open-monitor" class="btn-secondary btn-compact">Open Live Monitor →</button>
             </div>
           </article>
         </div>
