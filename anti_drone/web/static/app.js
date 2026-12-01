@@ -167,6 +167,7 @@
       PILOT: "Manual Pilot",
       SCRIPTED: "Guided Route",
       WAYPOINT: "Custom Waypoints",
+      LANDING: "Helipad Landing",
       CONTINGENCY_HOVER: "Failsafe Hover",
       CONTINGENCY_RTH: "Failsafe Return-to-Launch",
       ABORTED: "Aborted",
@@ -1338,14 +1339,20 @@
     } else {
       const tgt = state.config.site.target_waypoint;
       const dTarget = Math.hypot(l.p_reference.x - tgt[0], l.p_reference.y - tgt[1], l.p_reference.z - tgt[2]);
-      const showMission = !state.pilot_session || dTarget < 35 || l.mission_progress > 0;
+      const dPad = Math.hypot(l.p_reference.x - tgt[0], l.p_reference.y - tgt[1]);
+      const isLanding = l.flight_mode === "LANDING";
+      const showMission = !state.pilot_session || isLanding || dTarget < 35 || dPad < 16 || l.mission_progress > 0;
       missionBox.hidden = !showMission;
       if (showMission) {
         const pct = Math.min(100, Math.round(l.mission_progress * 100));
         $("hud-mission-fill").style.width = `${pct}%`;
-        $("hud-mission-label").textContent = pct >= 100
-          ? "Target hover completed (5 s hold achieved)"
-          : `Target zone ${dTarget.toFixed(1)} m away · Hover hold ${pct}%`;
+        if (pct >= 100 || l.flight_mode === "MISSION_COMPLETE") {
+          $("hud-mission-label").textContent = "Landed on green H helipad center (0, 0, 0)";
+        } else if (isLanding) {
+          $("hud-mission-label").textContent = `Descending vertically to H helipad · Alt ${l.p_reference.z.toFixed(1)} m`;
+        } else {
+          $("hud-mission-label").textContent = `Approach to H target (0, 0, 18) · ${dTarget.toFixed(1)} m away`;
+        }
       }
     }
   }

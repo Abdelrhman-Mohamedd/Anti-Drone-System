@@ -1221,6 +1221,7 @@
 
       this._buildTerrainAndWater();
       this._buildStreetLandscape();
+      this._buildHelipadMesh();
       this._buildFallbackDroneAndBlurDiscs();
       this._loadNyI95Scene();
       this._loadGeographicWorld();
@@ -1642,6 +1643,28 @@
       this.treeMesh = this._uploadMesh(trees);
     }
 
+    _buildHelipadMesh() {
+      // Dedicated clearly visible green circular helipad with large white 'H' at ground level (0, 0, 0).
+      // Always rendered in both New York I-95 and Port Said directly beneath target (0, 0, 18).
+      const hp = new MeshBuilder();
+      // Subtle dark asphalt/concrete outer collar flush with road level (z = 0.02..0.055)
+      hp.addCylinder(0, 0, 0.02, 0.055, 7.5, 7.35, 48, [0.16, 0.19, 0.21, 1.0], 0.0, true);
+      // Vivid aviation green circular helipad deck (radius 6.6 m, z = 0.05..0.095)
+      hp.addCylinder(0, 0, 0.05, 0.095, 6.65, 6.60, 48, [0.09, 0.54, 0.26, 1.0], 0.0, true);
+      // Crisp white circular boundary ring inside the green deck
+      hp.addRingDuct(0, 0, 0.092, 0.118, 5.55, 6.10, 48,
+        [0.95, 0.97, 0.96, 1.0], [0.95, 0.97, 0.96, 1.0], [0.97, 0.98, 0.97, 1.0]);
+      // Inner slightly darker emerald contrast circle behind the H
+      hp.addCylinder(0, 0, 0.092, 0.104, 5.52, 5.52, 48, [0.07, 0.46, 0.22, 1.0], 0.0, true);
+      // Large, high-contrast white 'H' centered exactly at (0, 0, 0.104..0.132)
+      const white = [0.98, 0.99, 0.99, 1.0];
+      hp.addBox(-2.55, -1.45, -3.35, 3.35, 0.102, 0.132, white, 0.0); // Left vertical bar
+      hp.addBox(1.45, 2.55, -3.35, 3.35, 0.102, 0.132, white, 0.0);   // Right vertical bar
+      hp.addBox(-1.55, 1.55, -0.58, 0.58, 0.102, 0.132, white, 0.0);  // Center crossbar
+      this._disposeMesh(this.helipadMesh);
+      this.helipadMesh = this._uploadMesh(hp);
+    }
+
     _buildFallbackDroneAndBlurDiscs() {
       // Lightweight procedural fallback used only during the ~100ms before drone_pbr.bin finishes loading,
       // plus translucent high-RPM rotor motion-blur discs & soft ground contact shadow mesh!
@@ -1698,13 +1721,6 @@
       this._builtSiteKey = key;
 
       const bMesh = new MeshBuilder();
-      // Courtyard Helipad at (0, 0, 0.06)
-      bMesh.addCylinder(0, 0, 0.02, 0.10, 5.2, 5.2, 32, [0.23, 0.27, 0.31, 1.0], 0.0, true);
-      bMesh.addRingDuct(0, 0, 0.08, 0.13, 4.1, 4.6, 32, [0.14, 0.56, 0.41, 1], [0.14, 0.56, 0.41, 1], [0.18, 0.64, 0.47, 1]);
-      bMesh.addBox(-1.6, -1.0, -2.0, 2.0, 0.10, 0.14, [0.92, 0.94, 0.95, 1], 0.0);
-      bMesh.addBox(1.0, 1.6, -2.0, 2.0, 0.10, 0.14, [0.92, 0.94, 0.95, 1], 0.0);
-      bMesh.addBox(-1.6, 1.6, -0.35, 0.35, 0.10, 0.14, [0.92, 0.94, 0.95, 1], 0.0);
-
       // Research / industrial facility structures matching exact backend collision boxes
       this._radarPos = null;
       for (const b of site.buildings) {
@@ -2502,7 +2518,11 @@
       const yawR = (att.yaw_deg * Math.PI) / 180;
       const pitchR = (att.pitch_deg * Math.PI) / 180;
       const rollR = (att.roll_deg * Math.PI) / 180;
-      let baseM = mat4Multiply(mat4Translate(pos.x, pos.y, pos.z), mat4RotateZ(yawR));
+      // Keep landing skids (body min_z = -0.0916m) resting cleanly atop the green H helipad (z=0.132m) on touchdown
+      const onHelipad = Math.hypot(pos.x, pos.y) <= 7.5;
+      const padTop = onHelipad ? 0.132 : 0.025;
+      const drawZ = Math.max(pos.z, padTop + 0.092 * scale);
+      let baseM = mat4Multiply(mat4Translate(pos.x, pos.y, drawZ), mat4RotateZ(yawR));
       baseM = mat4Multiply(baseM, mat4RotateY(pitchR));
       baseM = mat4Multiply(baseM, mat4RotateX(rollR));
       return mat4Multiply(baseM, mat4Scale(scale, scale, scale));
@@ -2602,7 +2622,8 @@
       if (hAboveGround > -0.2 && hAboveGround < 8.5) {
         const fade = clamp(1.0 - hAboveGround / 8.5, 0.0, 1.0);
         const rad = (0.34 + hAboveGround * 0.05) * scale;
-        const cm = mat4Multiply(mat4Translate(pos.x, pos.y, 0.065), mat4Scale(rad, rad, 1.0));
+        const shadowZ = Math.hypot(pos.x, pos.y) <= 7.5 ? 0.138 : 0.065;
+        const cm = mat4Multiply(mat4Translate(pos.x, pos.y, shadowZ), mat4Scale(rad, rad, 1.0));
         this._drawWorldMesh(this.contactShadowMesh, cm, fade);
       }
     }
@@ -2821,17 +2842,19 @@
         if (ny.waterBatches.length > 0) {
           this._drawNySceneBatches(ny.waterBatches, vp, lightVP, eye, sunDir, timeSec, shadowRadius);
         }
+        // Always render the clearly visible green circular H helipad at (0, 0, 0) in NY I-95!
+        gl.useProgram(this.worldProg);
+        gl.uniformMatrix4fv(this.worldLocs.uViewProj, false, vp);
+        gl.uniformMatrix4fv(this.worldLocs.uLightVP, false, lightVP);
+        gl.uniform3f(this.worldLocs.uEyePos, eye.x, eye.y, eye.z);
+        gl.uniform3fv(this.worldLocs.uSunDir, sunDir);
+        gl.uniform1f(this.worldLocs.uTime, timeSec);
+        gl.uniform1f(this.worldLocs.uShadowRadius, shadowRadius);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, this.shadowTex);
+        gl.uniform1i(this.worldLocs.uShadowMap, 0);
+        if (this.helipadMesh) this._drawWorldMesh(this.helipadMesh, ident);
         if (awaitingStart && previewPos && this.dynStartPinOpaque && this.dynStartPinOpaque.count > 0) {
-          gl.useProgram(this.worldProg);
-          gl.uniformMatrix4fv(this.worldLocs.uViewProj, false, vp);
-          gl.uniformMatrix4fv(this.worldLocs.uLightVP, false, lightVP);
-          gl.uniform3f(this.worldLocs.uEyePos, eye.x, eye.y, eye.z);
-          gl.uniform3fv(this.worldLocs.uSunDir, sunDir);
-          gl.uniform1f(this.worldLocs.uTime, timeSec);
-          gl.uniform1f(this.worldLocs.uShadowRadius, shadowRadius);
-          gl.activeTexture(gl.TEXTURE0);
-          gl.bindTexture(gl.TEXTURE_2D, this.shadowTex);
-          gl.uniform1i(this.worldLocs.uShadowMap, 0);
           this._drawWorldMesh(this.dynStartPinOpaque, ident);
         }
       } else {
@@ -2851,6 +2874,7 @@
         if (this.cityMesh) this._drawWorldMesh(this.cityMesh, ident);
         if (this.cityDetailMesh) this._drawWorldMesh(this.cityDetailMesh, ident);
         if (this.treeMesh) this._drawWorldMesh(this.treeMesh, ident);
+        if (this.helipadMesh) this._drawWorldMesh(this.helipadMesh, ident);
         if (this.buildingsMesh) this._drawWorldMesh(this.buildingsMesh, ident);
         if (this.radarMesh && this._radarPos) {
           const rm = mat4Multiply(

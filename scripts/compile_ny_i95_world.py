@@ -42,9 +42,10 @@ NY_ORIGIN_LON_LAT = [-73.9385, 40.8472]
 #   y_enu = -(z_gltf - ORIGIN_GLTF_Z)
 #   z_enu =  y_gltf - ORIGIN_GLTF_Y
 # Determinant = +1 (proper rotation in SO(3)), preserving triangle winding and tangent handedness.
+# Centered on the flat 28m-wide Interstate 95 westbound carriageway (z_enu = 0.02m across +/-14m N-S).
 ORIGIN_GLTF_X = -215.0
 ORIGIN_GLTF_Y = -33.0
-ORIGIN_GLTF_Z = -4340.0
+ORIGIN_GLTF_Z = -4358.0
 
 ROUTE_2D = [(-125.0, -90.0), (-80.0, -60.0), (-40.0, -25.0), (-10.0, -10.0), (0.0, 0.0)]
 

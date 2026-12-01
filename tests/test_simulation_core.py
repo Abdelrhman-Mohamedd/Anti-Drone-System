@@ -2,7 +2,7 @@
 
 import unittest
 
-from anti_drone.config import AttackConfig, ScenarioConfig
+from anti_drone.config import AttackConfig, ScenarioConfig, apply_world_profile
 from anti_drone.models import Vec3
 from anti_drone.simulation import SimulationEngine
 
@@ -105,6 +105,38 @@ class TestSimulationCore(unittest.TestCase):
         eng2.backend.teleport(Vec3(25.0, 25.0, 10.0))  # Inside Reactor-A
         eng2.step()
         self.assertTrue(eng2.safety.safety_breach)
+
+    def test_ny_i95_helipad_precision_alignment_and_ground_touchdown(self) -> None:
+        cfg = apply_world_profile(ScenarioConfig(seed=42, attack=AttackConfig(attack_type="none")), "ny_i95")
+        self.assertEqual(cfg.site.target_waypoint, (0.0, 0.0, 18.0))
+        eng = SimulationEngine(cfg)
+        summary = eng.run_to_completion()
+        self.assertEqual(summary.outcome, "completed")
+        self.assertFalse(summary.safety_breach)
+        # Confirm it entered LANDING phase and descended smoothly past 18 m down to (0, 0, 0)
+        modes = {snap.flight_mode for snap in eng.bus.telemetry_history}
+        self.assertIn("LANDING", modes)
+        final_pos = eng.backend.get_ground_truth().position
+        self.assertLess(abs(final_pos.x), 0.35)
+        self.assertLess(abs(final_pos.y), 0.35)
+        self.assertLessEqual(final_pos.z, 0.08)
+
+        # Also verify manual PILOT 'land()' near the helipad centers and lands cleanly on (0, 0, 0)
+        eng_pilot = SimulationEngine(cfg, auto_decision=False)
+        eng_pilot.reset(cfg, auto_decision=False, pilot_mode=True)
+        eng_pilot.backend.teleport(Vec3(4.5, -3.5, 16.0))
+        eng_pilot.controller.p_reported = Vec3(4.5, -3.5, 16.0)
+        eng_pilot.controller.land(current_pos=Vec3(4.5, -3.5, 16.0))
+        for _ in range(250):
+            eng_pilot.step()
+            if eng_pilot.controller.landed:
+                break
+        self.assertTrue(eng_pilot.controller.landed)
+        self.assertFalse(eng_pilot.safety.safety_breach)
+        p_land = eng_pilot.backend.get_ground_truth().position
+        self.assertLess(abs(p_land.x), 0.45)
+        self.assertLess(abs(p_land.y), 0.45)
+        self.assertLessEqual(p_land.z, 0.08)
 
 
 if __name__ == "__main__":

@@ -326,8 +326,14 @@ class RigidBody6DoFUAVBackend(SimulationBackend):
             new_z = 0.0
             if new_vz < 0.0:
                 new_vz = 0.0
-            self._roll *= 0.7
-            self._pitch *= 0.7
+            self._roll *= 0.65
+            self._pitch *= 0.65
+            # Ground-contact skid friction when descending/resting on the pad (prevents wind sliding)
+            if vz_ref <= 0.05 and math.hypot(vx_ref, vy_ref) < 0.2:
+                new_vx *= 0.35
+                new_vy *= 0.35
+                for i in range(4):
+                    self._rpms[i] = max(self.min_rpm, self._rpms[i] * 0.92)
 
         candidate = Vec3(
             self._p.x + 0.5 * (self._v.x + new_vx) * dt,

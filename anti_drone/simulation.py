@@ -132,7 +132,8 @@ class SimulationEngine:
         new_truth = self.backend.step(vel_cmd, yaw_cmd, dt)
 
         # 3. Safety & evaluation step
-        safety_res = self.safety.evaluate_step(new_truth)
+        intentional_landing = self.controller.is_intentional_helipad_landing(new_truth.position)
+        safety_res = self.safety.evaluate_step(new_truth, intentional_landing=intentional_landing)
 
         # 4. Monitoring observation step
         mon_res = self.monitoring.observe(
@@ -162,12 +163,17 @@ class SimulationEngine:
         )
 
         n_wp = max(1, len(self.controller.waypoints))
+        target_z = max(1.0, float(self.cfg.site.target_waypoint[2]))
         if self.controller.flight_mode == "MISSION_COMPLETE" or self.controller.completion_time_s is not None:
             progress = 1.0
+        elif self.controller.landing_active or self.controller.flight_mode == "LANDING":
+            descent_frac = max(0.0, min(1.0, 1.0 - new_truth.position.z / target_z))
+            progress = min(0.99, 0.78 + 0.21 * descent_frac)
         elif self.controller.pilot_session:
-            progress = clamp_prog = min(1.0, self.controller.hover_timer_s / max(1.0, self.cfg.site.mission_hover_duration))
+            progress = min(0.99, self.controller.hover_timer_s / max(1.0, self.cfg.site.mission_hover_duration))
         else:
-            progress = min(0.99, (self.controller.waypoint_index + self.controller.hover_timer_s / max(1.0, self.cfg.site.mission_hover_duration)) / n_wp)
+            wp_frac = (self.controller.waypoint_index + min(0.8, self.controller._align_timer_s)) / n_wp
+            progress = min(0.78, wp_frac * 0.78)
 
         snap = TelemetrySnapshot(
             time_s=new_truth.time_s,

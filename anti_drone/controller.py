@@ -54,6 +54,12 @@ class UAVNavigationAndGuidance:
         self._hover_logged: bool = False
         self._rth_logged: bool = False
         self._was_gnss_spoofing: bool = False
+        self.landing_active: bool = False
+        self.landed: bool = False
+        self.pilot_auto_land: bool = False
+        self._align_timer_s: float = 0.0
+        self._land_int_x: float = 0.0
+        self._land_int_y: float = 0.0
 
     def reset(self, config: Optional[ScenarioConfig] = None, keep_pilot_mode: bool = False) -> None:
         if config is not None:
@@ -84,6 +90,12 @@ class UAVNavigationAndGuidance:
         self._hover_logged = False
         self._rth_logged = False
         self._was_gnss_spoofing = False
+        self.landing_active = False
+        self.landed = False
+        self.pilot_auto_land = False
+        self._align_timer_s = 0.0
+        self._land_int_x = 0.0
+        self._land_int_y = 0.0
 
     def set_waypoints(self, waypoints: List[Tuple[float, float, float]]) -> None:
         if waypoints:
@@ -100,11 +112,19 @@ class UAVNavigationAndGuidance:
                 self._rth_latched = False
                 self._unauth_override_target = None
                 self._unauth_override_mode = None
+                self.landing_active = False
+                self.landed = False
+                self.pilot_auto_land = False
+                self._align_timer_s = 0.0
             if mode == "PILOT" and current_pos is not None:
                 self._pilot_hold_anchor = current_pos
 
     def set_pilot_input(self, fwd: float, right: float, up: float, yaw_rate_dps: float = 0.0) -> None:
         """Set live game controller / WASD + mouse inputs in drone body frame."""
+        if abs(fwd) > 0.05 or abs(right) > 0.05 or abs(up) > 0.05 or abs(yaw_rate_dps) > 0.5:
+            self.pilot_auto_land = False
+            self.landing_active = False
+            self.landed = False
         self.pilot_body_vel = Vec3(
             clamp(fwd, -9.5, 9.5),
             clamp(right, -9.5, 9.5),
@@ -136,19 +156,49 @@ class UAVNavigationAndGuidance:
     def takeoff(self) -> None:
         self.pilot_session = True
         self.flight_mode = "PILOT"
+        self.pilot_auto_land = False
+        self.landing_active = False
+        self.landed = False
         self.pilot_body_vel = Vec3(0.0, 0.0, 3.0)
 
-    def land(self) -> None:
+    def land(self, current_pos: Optional[Vec3] = None) -> None:
         self.pilot_session = True
-        self.flight_mode = "PILOT"
-        self.pilot_body_vel = Vec3(0.0, 0.0, -2.5)
+        pos = current_pos if current_pos is not None else self.p_reported
+        tx, ty, _ = self.cfg.site.target_waypoint
+        if math.hypot(pos.x - tx, pos.y - ty) <= 18.0:
+            # Near the helipad: engage precision centered vertical landing onto the green H at (0, 0, 0)
+            self.pilot_auto_land = True
+            self.landing_active = True
+            self.flight_mode = "LANDING"
+            self.pilot_body_vel = Vec3(0.0, 0.0, 0.0)
+            self.pilot_yaw_rate_dps = 0.0
+        else:
+            self.pilot_auto_land = False
+            self.landing_active = False
+            self.flight_mode = "PILOT"
+            self.pilot_body_vel = Vec3(0.0, 0.0, -2.2)
 
     def hold(self) -> None:
         self.pilot_session = True
         self.flight_mode = "PILOT"
+        self.pilot_auto_land = False
+        self.landing_active = False
         self.pilot_body_vel = Vec3(0.0, 0.0, 0.0)
         self.pilot_yaw_rate_dps = 0.0
         self._pilot_hold_anchor = self.p_reported
+
+    def is_intentional_helipad_landing(self, truth_pos: Vec3) -> bool:
+        """True when performing a controlled vertical descent or resting directly on the (0,0,0) helipad."""
+        tx, ty, _ = self.cfg.site.target_waypoint
+        over_pad = math.hypot(truth_pos.x - tx, truth_pos.y - ty) <= (self.cfg.site.target_radius + 2.5)
+        if not over_pad:
+            return False
+        if self.landing_active or self.landed or self.flight_mode in ("LANDING", "MISSION_COMPLETE"):
+            return True
+        # Manual pilot deliberately descending onto the helipad directly over the green H
+        if self.pilot_session and self.flight_mode == "PILOT" and truth_pos.z <= 4.0:
+            return True
+        return False
 
     def step_control(
         self,
@@ -305,9 +355,8 @@ class UAVNavigationAndGuidance:
         if self.pilot_session:
             if self.flight_mode == "CONTINGENCY_HOVER":
                 self.flight_mode = "PILOT"
-            cmd_v = self._last_rx_pilot_vel
-            self.last_yaw_deg = (self.last_yaw_deg + self._last_rx_yaw_rate * dt) % 360.0
 
+            final_wp = Vec3(*self.cfg.site.target_waypoint)
             is_gnss_spoofing = (
                 attack_sim.is_effect_window(t) and attack_sim.atk.attack_type == "gnss_spoofing"
             )
@@ -315,6 +364,18 @@ class UAVNavigationAndGuidance:
                 # Re-anchor cleanly where the UAV currently is once spoofing ends (no artificial snap-back)
                 self._pilot_hold_anchor = self.p_reported
             self._was_gnss_spoofing = is_gnss_spoofing
+
+            # Pilot-commanded precision helipad auto-landing onto the center of the green H at (0, 0, 0)
+            if self.pilot_auto_land and not is_gnss_spoofing:
+                vel_land, completed = self._step_helipad_precision_landing(truth, final_wp, t, dt)
+                self._pilot_hold_anchor = self.p_reported
+                if completed:
+                    self.pilot_auto_land = False
+                    self.flight_mode = "PILOT"
+                return vel_land, self.last_yaw_deg, rx_pkt, dropped_or_altered, seq_anomaly
+
+            cmd_v = self._last_rx_pilot_vel
+            self.last_yaw_deg = (self.last_yaw_deg + self._last_rx_yaw_rate * dt) % 360.0
 
             stick_active = (
                 math.hypot(cmd_v.x, cmd_v.y) > 0.05 or abs(cmd_v.z) > 0.05
@@ -326,7 +387,7 @@ class UAVNavigationAndGuidance:
                 self._pilot_hold_anchor = Vec3(
                     self._pilot_hold_anchor.x + cmd_v.x * dt,
                     self._pilot_hold_anchor.y + cmd_v.y * dt,
-                    clamp(self._pilot_hold_anchor.z + cmd_v.z * dt, 1.0, 58.0),
+                    clamp(self._pilot_hold_anchor.z + cmd_v.z * dt, 1.0, self.cfg.safety.max_alt - 2.0),
                 )
                 err_anchor = vec_sub(self._pilot_hold_anchor, self.p_reported)
             elif stick_active or truth.speed > 0.35:
@@ -362,19 +423,21 @@ class UAVNavigationAndGuidance:
 
             total_vel = Vec3(cmd_v.x + vx_corr, cmd_v.y + vy_corr, cmd_v.z + vz_corr)
 
-            # Check target courtyard hold objective in Pilot Game mode too!
-            final_wp = Vec3(*self.cfg.site.target_waypoint)
-            if vec_dist(truth.position, final_wp) <= self.cfg.site.target_radius + 1.5:
-                self.hover_timer_s = min(self.cfg.site.mission_hover_duration, self.hover_timer_s + dt)
-                if self.hover_timer_s >= self.cfg.site.mission_hover_duration and self.completion_time_s is None:
+            # Manual touchdown directly on the green H helipad completes the mission!
+            pad_h_err = math.hypot(truth.position.x - final_wp.x, truth.position.y - final_wp.y)
+            if pad_h_err <= self.cfg.site.target_radius and truth.position.z <= 0.25:
+                self.landed = True
+                if self.completion_time_s is None:
                     self.completion_time_s = t
                     self.bus.record_event(
                         t,
                         "FLIGHT",
                         "TargetUAVController",
                         "MISSION_ACTION_COMPLETE",
-                        f"Pilot held target courtyard for {self.cfg.site.mission_hover_duration:.1f}s!",
+                        "Pilot landed cleanly on the green H helipad at (0.0, 0.0, 0.0)",
                     )
+            elif vec_dist(truth.position, final_wp) <= self.cfg.site.target_radius + 1.5:
+                self.hover_timer_s = min(self.cfg.site.mission_hover_duration, self.hover_timer_s + dt)
             else:
                 self.hover_timer_s = max(0.0, self.hover_timer_s - dt * 0.5)
 
@@ -402,25 +465,108 @@ class UAVNavigationAndGuidance:
             )
 
         final_wp = Vec3(*self.cfg.site.target_waypoint)
-        true_dist_to_target = vec_dist(truth.position, final_wp)
-        if true_dist_to_target <= self.cfg.site.target_radius:
-            self.hover_timer_s += dt
-            if self.hover_timer_s >= self.cfg.site.mission_hover_duration:
+        true_h_err = math.hypot(truth.position.x - final_wp.x, truth.position.y - final_wp.y)
+        est_h_err = math.hypot(self.p_reported.x - final_wp.x, self.p_reported.y - final_wp.y)
+        horiz_speed = math.hypot(truth.velocity.x, truth.velocity.y)
+
+        # Phase 1 -> 2 -> 3: Approach (0,0,18) -> Align precisely over center of green H -> Smooth vertical landing to (0,0,0)
+        if self.landing_active:
+            # If a cyberattack pulls the UAV away from the helipad during descent, abort landing safely
+            if true_h_err > self.cfg.site.target_radius + 2.0 or est_h_err > self.cfg.site.target_radius + 3.0:
+                self.landing_active = False
+                self._align_timer_s = 0.0
+                self.flight_mode = "SCRIPTED"
+                vel_cmd = self._p_control_to(guided_target, max_speed=8.5)
+                return vel_cmd, self.last_yaw_deg, rx_pkt, dropped_or_altered, seq_anomaly
+
+            vel_land, completed = self._step_helipad_precision_landing(truth, final_wp, t, dt)
+            if completed:
                 self.flight_mode = "MISSION_COMPLETE"
-                self.completion_time_s = t
+            return vel_land, self.last_yaw_deg, rx_pkt, dropped_or_altered, seq_anomaly
+
+        # Once at the target point (0, 0, 18) with downward visual lock on the green H directly below:
+        # precisely align over the center of the H, then begin controlled vertical descent past 18 m to (0, 0, 0).
+        if is_final_wp and true_h_err <= self.cfg.site.target_radius and est_h_err <= self.cfg.site.target_radius + 1.5:
+            # Critically-damped PI horizontal alignment directly over center of the H at z = 18 m
+            ex = final_wp.x - truth.position.x
+            ey = final_wp.y - truth.position.y
+            ez = final_wp.z - truth.position.z
+            self._land_int_x = clamp(self._land_int_x + ex * dt, -1.8, 1.8)
+            self._land_int_y = clamp(self._land_int_y + ey * dt, -1.8, 1.8)
+            vx = clamp(ex * 1.35 + self._land_int_x * 0.30 - truth.velocity.x * 0.22, -2.6, 2.6)
+            vy = clamp(ey * 1.35 + self._land_int_y * 0.30 - truth.velocity.y * 0.22, -2.6, 2.6)
+            vz = clamp(ez * 1.15, -2.2, 2.2)
+            if true_h_err <= 0.45 and abs(ez) <= 1.2 and horiz_speed <= 0.90:
+                self._align_timer_s += dt
+                self.hover_timer_s = min(self.cfg.site.mission_hover_duration, self._align_timer_s)
+                if self._align_timer_s >= 0.7:
+                    self.landing_active = True
+                    self.flight_mode = "LANDING"
+                    self.bus.record_event(
+                        t,
+                        "FLIGHT",
+                        "TargetUAVController",
+                        "HELIPAD_LANDING_STARTED",
+                        f"Aligned over green H helipad center ({truth.position.x:.2f}, {truth.position.y:.2f}, {truth.position.z:.1f}); descending to (0, 0, 0)",
+                    )
+            else:
+                self._align_timer_s = max(0.0, self._align_timer_s - dt * 0.5)
+            return Vec3(vx, vy, vz), self.last_yaw_deg, rx_pkt, dropped_or_altered, seq_anomaly
+
+        self._align_timer_s = max(0.0, self._align_timer_s - dt * 0.5)
+        self._land_int_x *= 0.9
+        self._land_int_y *= 0.9
+        self.hover_timer_s = max(0.0, self.hover_timer_s - dt * 0.5)
+        vel_cmd = self._p_control_to(guided_target, max_speed=8.5)
+        return vel_cmd, self.last_yaw_deg, rx_pkt, dropped_or_altered, seq_anomaly
+
+    def _step_helipad_precision_landing(
+        self,
+        truth: UAVState,
+        pad_target: Vec3,
+        time_s: float,
+        dt: float,
+    ) -> Tuple[Vec3, bool]:
+        """Align precisely over (pad_target.x, pad_target.y) and descend vertically to z = 0.0."""
+        ex = pad_target.x - truth.position.x
+        ey = pad_target.y - truth.position.y
+        h_err = math.hypot(ex, ey)
+        z = truth.position.z
+
+        # Critically-damped PI horizontal centering over the exact center of the white H
+        if h_err < 3.5:
+            self._land_int_x = clamp(self._land_int_x + ex * dt, -1.8, 1.8)
+            self._land_int_y = clamp(self._land_int_y + ey * dt, -1.8, 1.8)
+        vx = clamp(ex * 1.40 + self._land_int_x * 0.34 - truth.velocity.x * 0.25, -2.8, 2.8)
+        vy = clamp(ey * 1.40 + self._land_int_y * 0.34 - truth.velocity.y * 0.25, -2.8, 2.8)
+
+        # If not yet centered over the H (e.g. pilot clicked Land from 10 m away), center first before descending
+        if h_err > 0.55 and z > 1.5:
+            vz = clamp((min(z, pad_target.z) - z) * 0.8, -0.5, 1.0)
+            return Vec3(vx, vy, vz), False
+
+        # Touchdown on the center of the green H at (0, 0, 0)
+        if z <= 0.08 and h_err <= 0.45:
+            self.landed = True
+            self.landing_active = False
+            self.hover_timer_s = self.cfg.site.mission_hover_duration
+            if self.completion_time_s is None:
+                self.completion_time_s = time_s
                 self.bus.record_event(
-                    t,
+                    time_s,
                     "FLIGHT",
                     "TargetUAVController",
                     "MISSION_ACTION_COMPLETE",
-                    f"Unauthorized UAV hovered {self.hover_timer_s:.1f}s at target {final_wp.to_list()}",
+                    f"Landed precisely on green H helipad center ({truth.position.x:.2f}, {truth.position.y:.2f}, {truth.position.z:.2f})",
                 )
-                return Vec3(0.0, 0.0, 0.0), self.last_yaw_deg, rx_pkt, dropped_or_altered, seq_anomaly
-        else:
-            self.hover_timer_s = max(0.0, self.hover_timer_s - dt * 0.5)
+            return Vec3(0.0, 0.0, 0.0), True
 
-        vel_cmd = self._p_control_to(guided_target, max_speed=8.5)
-        return vel_cmd, self.last_yaw_deg, rx_pkt, dropped_or_altered, seq_anomaly
+        # Smooth, controlled vertical descent past 18 m all the way down to ground level (z = 0)
+        if z > 4.0:
+            vz = -2.2
+        else:
+            vz = -clamp(0.45 + z * 0.44, 0.45, 2.2)
+        return Vec3(vx, vy, vz), False
 
     def _p_control_to(self, target: Vec3, max_speed: float) -> Vec3:
         err = vec_sub(target, self.p_reported)

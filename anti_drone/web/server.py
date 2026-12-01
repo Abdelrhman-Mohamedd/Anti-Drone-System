@@ -649,7 +649,8 @@ class SimulationControllerState:
             elif action == "land":
                 if not self.session_started:
                     return self.get_state()
-                self.engine.controller.land()
+                cur_pos = self.engine.backend.get_ground_truth().position
+                self.engine.controller.land(current_pos=cur_pos)
                 self._pilot_input_at = time.monotonic()
                 self.running = True
             elif action == "hold":

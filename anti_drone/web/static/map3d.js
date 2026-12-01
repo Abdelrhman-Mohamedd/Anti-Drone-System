@@ -241,7 +241,18 @@
           color: colorForBuilding(b),
         })
       );
-      return { parks, water, roads, city };
+      // Green circular helipad + white H at (0, 0, 0) on the 3D tracking map
+      const padCircle = Array.from({ length: 33 }, (_, i) => {
+        const a = (i / 32) * Math.PI * 2;
+        return [Math.cos(a) * 6.8, Math.sin(a) * 6.8];
+      });
+      const helipad = [
+        this.polygon(padCircle, { kind: 'pad', color: '#168a44' }),
+        this.polygon([[-2.5, -3.3], [-1.45, -3.3], [-1.45, 3.3], [-2.5, 3.3], [-2.5, -3.3]], { kind: 'h', color: '#ffffff' }),
+        this.polygon([[1.45, -3.3], [2.5, -3.3], [2.5, 3.3], [1.45, 3.3], [1.45, -3.3]], { kind: 'h', color: '#ffffff' }),
+        this.polygon([[-1.55, -0.58], [1.55, -0.58], [1.55, 0.58], [-1.55, 0.58], [-1.55, -0.58]], { kind: 'h', color: '#ffffff' }),
+      ];
+      return { parks, water, roads, city, helipad };
     }
 
     async setWorld(worldId) {
@@ -266,6 +277,7 @@
         this.map.getSource('water')?.setData(collection(feats.water));
         this.map.getSource('roads')?.setData(collection(feats.roads));
         this.map.getSource('city')?.setData(collection(feats.city));
+        this.map.getSource('helipad')?.setData(collection(feats.helipad));
         this.map.getSource('training')?.setData(collection([]));
         this.map.getSource('aeris-start-pin')?.setData(collection([]));
         this.map.jumpTo({
@@ -302,6 +314,14 @@
         type: 'line',
         source: 'roads',
         paint: { 'line-color': '#f7f6ec', 'line-width': ['interpolate', ['linear'], ['zoom'], 14, 0.5, 18, 12] },
+      });
+
+      this.addSource('helipad', feats.helipad);
+      map.addLayer({
+        id: 'helipad',
+        type: 'fill',
+        source: 'helipad',
+        paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.96 },
       });
 
       this.addSource('city', feats.city);

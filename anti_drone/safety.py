@@ -69,7 +69,7 @@ class SafetyAndEvaluationModule:
             self.cfg.site.outer_half_size + 20, world_id=self.cfg.site.world_id
         )
 
-    def evaluate_step(self, truth: UAVState) -> dict:
+    def evaluate_step(self, truth: UAVState, intentional_landing: bool = False) -> dict:
         p = truth.position
         site = self.cfg.site
         lim = self.cfg.safety
@@ -94,7 +94,10 @@ class SafetyAndEvaluationModule:
         step_reasons: List[str] = []
         if abs(p.x) > site.outer_half_size or abs(p.y) > site.outer_half_size:
             step_reasons.append("OUTER_PERIMETER_BREACH")
-        if p.z < lim.min_alt:
+        tx, ty, _ = site.target_waypoint
+        over_helipad = math.hypot(p.x - tx, p.y - ty) <= (site.target_radius + 2.5)
+        safe_pad_landing = intentional_landing and over_helipad and (-truth.velocity.z <= lim.max_descent_rate)
+        if p.z < lim.min_alt and not safe_pad_landing:
             step_reasons.append("LOW_ALTITUDE")
         if p.z > lim.max_alt:
             step_reasons.append("HIGH_ALTITUDE")
