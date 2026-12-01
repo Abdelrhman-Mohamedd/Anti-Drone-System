@@ -51,6 +51,7 @@ class UAVNavigationAndGuidance:
         self._prev_rx_seq: int = -1
         self._unauth_override_target: Optional[Vec3] = None
         self._unauth_override_mode: Optional[str] = None
+        self._unauth_event_logged: Optional[str] = None
         self._rth_latched: bool = False
         self._hover_logged: bool = False
         self._rth_logged: bool = False
@@ -88,6 +89,7 @@ class UAVNavigationAndGuidance:
         self._prev_rx_seq = -1
         self._unauth_override_target = None
         self._unauth_override_mode = None
+        self._unauth_event_logged = None
         self._rth_latched = False
         self._hover_logged = False
         self._rth_logged = False
@@ -146,6 +148,7 @@ class UAVNavigationAndGuidance:
             self._hover_logged = False
             self._unauth_override_target = None
             self._unauth_override_mode = None
+            self._unauth_event_logged = None
             self._was_gnss_spoofing = False
             self.flight_mode = "PILOT"
             self._pilot_hold_anchor = current_pos if current_pos is not None else self.p_reported
@@ -285,23 +288,32 @@ class UAVNavigationAndGuidance:
         if rx_pkt is not None:
             if not rx_pkt.authenticated:
                 if self.cfg.attack.target_requires_auth:
-                    self.bus.record_event(
-                        t,
-                        "FLIGHT",
-                        "TargetUAVController",
-                        "UNAUTH_CMD_REJECTED",
-                        f"Rejected unauthenticated command {rx_pkt.command_type} (auth required)",
-                    )
+                    ev_key = f"REJECTED:{rx_pkt.command_type}"
+                    if self._unauth_event_logged != ev_key:
+                        self._unauth_event_logged = ev_key
+                        self.bus.record_event(
+                            t,
+                            "FLIGHT",
+                            "TargetUAVController",
+                            "UNAUTH_CMD_REJECTED",
+                            f"Rejected unauthenticated command {rx_pkt.command_type} (auth required)",
+                        )
                 else:
                     self._unauth_override_target = rx_pkt.target_pos
                     self._unauth_override_mode = rx_pkt.command_type
-                    self.bus.record_event(
-                        t,
-                        "FLIGHT",
-                        "TargetUAVController",
-                        "UNAUTH_CMD_ACCEPTED",
-                        f"Executed unauthenticated command {rx_pkt.command_type} (auth disabled)",
-                    )
+                    self.landing_active = False
+                    self.pilot_auto_land = False
+                    self._align_timer_s = 0.0
+                    ev_key = f"ACCEPTED:{rx_pkt.command_type}"
+                    if self._unauth_event_logged != ev_key:
+                        self._unauth_event_logged = ev_key
+                        self.bus.record_event(
+                            t,
+                            "FLIGHT",
+                            "TargetUAVController",
+                            "UNAUTH_CMD_ACCEPTED",
+                            f"Executed unauthenticated command {rx_pkt.command_type} (auth disabled)",
+                        )
                 self.last_c2_rx_time_s = t
             else:
                 # Sequence non-monotonicity indicates replayed frames (distinct from monotonic high-latency DoS)
@@ -364,12 +376,16 @@ class UAVNavigationAndGuidance:
             self.flight_mode = "CONTINGENCY_HOVER"
             return Vec3(0.0, 0.0, 0.0), self.last_yaw_deg, rx_pkt, dropped_or_altered, seq_anomaly
 
+        # Reset unauth log deduplication once attack window ends
+        if not attack_sim.is_effect_window(t):
+            self._unauth_event_logged = None
+
         # Forged unauthorized command override (RTH / HOVER / DIVERT)
         if self._unauth_override_target is not None:
             if self._unauth_override_mode == "HOVER":
                 self.flight_mode = "CONTINGENCY_HOVER"
                 return Vec3(0.0, 0.0, 0.0), self.last_yaw_deg, rx_pkt, dropped_or_altered, seq_anomaly
-            self.flight_mode = "CONTINGENCY_RTH" if self._unauth_override_mode == "RTH" else "SCRIPTED"
+            self.flight_mode = "CONTINGENCY_RTH" if self._unauth_override_mode == "RTH" else "UNAUTH_DIVERT"
             return self._p_control_to(self._unauth_override_target, max_speed=8.0), self.last_yaw_deg, rx_pkt, dropped_or_altered, seq_anomaly
 
         self._hover_logged = False

@@ -254,6 +254,68 @@ class TestSimulationCore(unittest.TestCase):
         self.assertIn("STALE_MESSAGE", alert_codes)
         self.assertNotIn("LINK_DEGRADATION", alert_codes)
 
+    def test_unauthorized_divert_sets_unauth_mode_aborts_landing_and_auth_blocks(self) -> None:
+        # 1. Auth disabled + DIVERT launched mid-helipad-landing: must abort landing, enter UNAUTH_DIVERT, 0% packet loss
+        cfg_div = apply_world_profile(
+            ScenarioConfig(
+                seed=42,
+                attack=AttackConfig(
+                    attack_type="unauthorized_cmd",
+                    start_time_s=0.0,
+                    duration_s=35.0,
+                    unauth_command="DIVERT",
+                    target_requires_auth=False,
+                ),
+            ),
+            "ny_i95",
+        )
+        eng = SimulationEngine(cfg_div, auto_decision=False)
+        eng.reset(cfg_div, auto_decision=False, pilot_mode=True)
+        eng.backend.teleport(Vec3(0.4, -0.4, 14.0))
+        eng.controller.p_reported = Vec3(0.4, -0.4, 14.0)
+        eng.controller.land(current_pos=Vec3(0.4, -0.4, 14.0))
+        for _ in range(15):
+            eng.step()
+        self.assertTrue(eng.controller.landing_active)
+        eng.attack_sim.launch(eng.backend.get_ground_truth().time_s)
+        for _ in range(40):
+            eng.step()
+        self.assertFalse(eng.controller.landing_active)
+        self.assertEqual(eng.controller.flight_mode, "UNAUTH_DIVERT")
+        self.assertEqual(eng.bus.latest().packet_loss_rate, 0.0)
+        alert_codes = {a.code for a in eng.bus.alerts}
+        self.assertIn("UNAUTH_COMMAND", alert_codes)
+        self.assertNotIn("LINK_DEGRADATION", alert_codes)
+
+        # 2. Auth enabled: forged DIVERT is rejected, landing continues cleanly to touchdown!
+        cfg_auth = apply_world_profile(
+            ScenarioConfig(
+                seed=42,
+                attack=AttackConfig(
+                    attack_type="unauthorized_cmd",
+                    start_time_s=0.0,
+                    duration_s=35.0,
+                    unauth_command="DIVERT",
+                    target_requires_auth=True,
+                ),
+            ),
+            "ny_i95",
+        )
+        eng_auth = SimulationEngine(cfg_auth, auto_decision=False)
+        eng_auth.reset(cfg_auth, auto_decision=False, pilot_mode=True)
+        eng_auth.backend.teleport(Vec3(0.4, -0.4, 14.0))
+        eng_auth.controller.p_reported = Vec3(0.4, -0.4, 14.0)
+        eng_auth.controller.land(current_pos=Vec3(0.4, -0.4, 14.0))
+        eng_auth.attack_sim.launch(eng_auth.backend.get_ground_truth().time_s)
+        for _ in range(220):
+            eng_auth.step()
+            if eng_auth.controller.landed:
+                break
+        self.assertTrue(eng_auth.controller.landed)
+        ev_codes = [e.event_type for e in eng_auth.bus.events]
+        self.assertIn("UNAUTH_CMD_REJECTED", ev_codes)
+        self.assertEqual(ev_codes.count("UNAUTH_CMD_REJECTED"), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

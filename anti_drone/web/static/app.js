@@ -5,7 +5,7 @@
   const ORIGIN_LON = -73.9385;
   const ORIGIN_LAT = 40.8472;
   const METERS_PER_DEGREE = 111319.490793;
-  const CORE_ATTACKS = ["gnss_spoofing", "comms_dos", "replay"];
+  const CORE_ATTACKS = ["gnss_spoofing", "comms_dos", "replay", "unauthorized_cmd"];
 
   const WORLD_UI_PROFILES = {
     ny_i95: {
@@ -70,6 +70,9 @@
     "replay:recent": { win: 4, dur: 30 },
     "replay:standard": { win: 10, dur: 45 },
     "replay:deep": { win: 20, dur: 60 },
+    "unauthorized_cmd:rth": { cmd: "RTH", reqAuth: false, dur: 45 },
+    "unauthorized_cmd:divert": { cmd: "DIVERT", reqAuth: false, dur: 45 },
+    "unauthorized_cmd:auth_on": { cmd: "RTH", reqAuth: true, dur: 45 },
   };
 
   let latestState = null;
@@ -592,6 +595,16 @@
         auto_safety_abort: $("dos-autoabort").checked,
       };
     }
+    if (type === "unauthorized_cmd") {
+      return {
+        attack_type: "unauthorized_cmd",
+        auto_decision: false,
+        duration_s: numOr($("unauth-dur"), 45),
+        unauth_command: $("unauth-cmd").value || "RTH",
+        target_requires_auth: $("unauth-req-auth").checked,
+        auto_safety_abort: $("unauth-autoabort").checked,
+      };
+    }
     return {
       attack_type: "replay",
       auto_decision: false,
@@ -649,6 +662,10 @@
     } else if (type === "replay") {
       $("rep-win").value = preset.win;
       $("rep-dur").value = preset.dur;
+    } else if (type === "unauthorized_cmd") {
+      $("unauth-cmd").value = preset.cmd;
+      $("unauth-req-auth").checked = Boolean(preset.reqAuth);
+      $("unauth-dur").value = preset.dur;
     }
 
     // Presets ONLY configure & invalidate prior arming — NEVER launch!
@@ -718,6 +735,12 @@
     if (type === "replay") {
       return nearlyEqual(armedSnap.replay_window_s, form.replay_window_s);
     }
+    if (type === "unauthorized_cmd") {
+      return (
+        String(armedSnap.unauth_command) === String(form.unauth_command) &&
+        Boolean(armedSnap.target_requires_auth) === Boolean(form.target_requires_auth)
+      );
+    }
     return false;
   }
 
@@ -780,6 +803,7 @@
       gnss_spoofing: ["gps-bx", "gps-by", "gps-bz", "gps-dur", "gps-mode", "gps-ramp", "gps-autoabort"],
       comms_dos: ["dos-blackout", "dos-dur", "dos-drop", "dos-latency", "dos-autoabort"],
       replay: ["rep-win", "rep-dur", "rep-autoabort"],
+      unauthorized_cmd: ["unauth-cmd", "unauth-req-auth", "unauth-dur", "unauth-autoabort"],
     };
 
     for (const [type, ids] of Object.entries(cardInputs)) {
@@ -1286,6 +1310,10 @@
       authorityLabel = startSelected ? "STANDBY · READY" : "STANDBY · PICK START";
       badgeText = startSelected ? "Ready to Launch" : "Pick Launch Point";
       badgeTone = startSelected ? "ok" : "neutral";
+    } else if (l && l.flight_mode === "UNAUTH_DIVERT") {
+      authorityLabel = "HIJACKED · UNAUTH DIVERT";
+      badgeText = "Unauth Divert";
+      badgeTone = "danger";
     } else if (l && (l.flight_mode === "CONTINGENCY_HOVER" || l.flight_mode === "CONTINGENCY_RTH")) {
       authorityLabel = `FAILSAFE · ${l.flight_mode === "CONTINGENCY_RTH" ? "RTH" : "HOVER"}`;
       badgeText = readable(l.flight_mode);
@@ -1327,9 +1355,23 @@
         }
       } else if (l.attack_type === "replay") {
         banner.textContent = `Replay Attack active · Stale commands (${l.message_age_s.toFixed(1)} s old) overriding controls · Link: ${l.link_status}`;
+      } else if (l.attack_type === "unauthorized_cmd") {
+        const atkCfg = state.config && state.config.attack ? state.config.attack : {};
+        const cmd = atkCfg.unauth_command || "RTH";
+        if (atkCfg.target_requires_auth) {
+          banner.dataset.tone = "warn";
+          banner.textContent = `Unauthorized Command (${cmd}) · REJECTED by target command authentication`;
+        } else {
+          banner.dataset.tone = "danger";
+          banner.textContent = `Unauthorized Command (${cmd}) ACCEPTED · Control hijacked → ${readable(l.flight_mode)}`;
+        }
       } else {
         banner.textContent = `${readable(l.attack_type)} active`;
       }
+    } else if (l && l.flight_mode === "UNAUTH_DIVERT") {
+      banner.hidden = false;
+      banner.dataset.tone = "danger";
+      banner.textContent = "Hijack active · UAV diverted by accepted unauthenticated command";
     } else if (l && (l.flight_mode === "CONTINGENCY_RTH" || l.flight_mode === "CONTINGENCY_HOVER")) {
       banner.hidden = false;
       banner.dataset.tone = "warn";

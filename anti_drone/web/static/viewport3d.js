@@ -1041,6 +1041,7 @@
       this._lastSpoofKey = "";
       this._lastDosKey = "";
       this._lastReplayKey = "";
+      this._lastUnauthKey = "";
       this._lastWpKey = "";
 
       this.dragging = false;
@@ -1233,6 +1234,7 @@
       this.dynSpoofBeam = this._uploadMesh(new Float32Array(0), gl.DYNAMIC_DRAW);
       this.dynDosEffect = this._uploadMesh(new Float32Array(0), gl.DYNAMIC_DRAW);
       this.dynReplayEffect = this._uploadMesh(new Float32Array(0), gl.DYNAMIC_DRAW);
+      this.dynUnauthEffect = this._uploadMesh(new Float32Array(0), gl.DYNAMIC_DRAW);
       this.dynWaypoints = this._uploadMesh(new Float32Array(0), gl.DYNAMIC_DRAW);
       this.dynStartPin = this._uploadMesh(new Float32Array(0), gl.DYNAMIC_DRAW);
       this.dynStartPinOpaque = this._uploadMesh(new Float32Array(0), gl.DYNAMIC_DRAW);
@@ -2105,6 +2107,81 @@
         const rArr = rm.toFloat32();
         gl.bufferData(gl.ARRAY_BUFFER, rArr, gl.DYNAMIC_DRAW);
         this.dynReplayEffect.count = rArr.length / 11;
+      }
+
+      // Dedicated Unauthorized Command 3D visual overlay:
+      // - Auth Enabled (Rejected): Emerald octagonal Auth Shield ring around UAV
+      // - Auth Disabled (Accepted / Hijacked): Sharp crimson-orange hijack diamond + dashed hijack vector
+      const atkCfg = state.config && state.config.attack ? state.config.attack : {};
+      const isUnauthActive = Boolean(
+        state.latest &&
+        ((state.latest.attack_active && state.latest.attack_type === "unauthorized_cmd") ||
+          state.latest.flight_mode === "UNAUTH_DIVERT")
+      );
+      const unauthKey = isUnauthActive
+        ? `on:${latestT}:${atkCfg.unauth_command}:${Boolean(atkCfg.target_requires_auth)}:${state.latest.flight_mode}`
+        : "off";
+      if (unauthKey !== this._lastUnauthKey) {
+        this._lastUnauthKey = unauthKey;
+        const um = new MeshBuilder();
+        if (isUnauthActive) {
+          const p = state.latest.p_reference;
+          const authProtected = Boolean(atkCfg.target_requires_auth) && state.latest.flight_mode !== "UNAUTH_DIVERT";
+          if (authProtected) {
+            // Emerald octagonal cryptographic shield ring showing forged frame was rejected
+            const segs = 8, rIn = 1.05, rOut = 1.24;
+            const shieldCol = [0.12, 0.78, 0.52, 0.84];
+            for (let i = 0; i < segs; i++) {
+              const a0 = (i / segs) * Math.PI * 2, a1 = ((i + 1) / segs) * Math.PI * 2;
+              um.addQuad(
+                [p.x + Math.cos(a0) * rIn, p.y + Math.sin(a0) * rIn, p.z + 0.03],
+                [p.x + Math.cos(a0) * rOut, p.y + Math.sin(a0) * rOut, p.z + 0.03],
+                [p.x + Math.cos(a1) * rOut, p.y + Math.sin(a1) * rOut, p.z + 0.03],
+                [p.x + Math.cos(a1) * rIn, p.y + Math.sin(a1) * rIn, p.z + 0.03],
+                shieldCol, 4.0
+              );
+            }
+          } else {
+            // Crimson-orange hijack diamond around UAV
+            const segs = 4, rIn = 1.02, rOut = 1.26;
+            const hijackCol = [0.98, 0.28, 0.16, 0.88];
+            const rot = (latestT * 1.4) % (Math.PI * 2);
+            for (let i = 0; i < segs; i++) {
+              const a0 = rot + (i / segs) * Math.PI * 2, a1 = rot + ((i + 1) / segs) * Math.PI * 2;
+              um.addQuad(
+                [p.x + Math.cos(a0) * rIn, p.y + Math.sin(a0) * rIn, p.z + 0.04],
+                [p.x + Math.cos(a0) * rOut, p.y + Math.sin(a0) * rOut, p.z + 0.04],
+                [p.x + Math.cos(a1) * rOut, p.y + Math.sin(a1) * rOut, p.z + 0.04],
+                [p.x + Math.cos(a1) * rIn, p.y + Math.sin(a1) * rIn, p.z + 0.04],
+                hijackCol, 4.0
+              );
+            }
+            // Dashed hijack vector to forged destination (DIVERT or RTH)
+            const cmd = atkCfg.unauth_command || "RTH";
+            let tgt = null;
+            if (cmd === "DIVERT" || state.latest.flight_mode === "UNAUTH_DIVERT") {
+              tgt = this.worldId === "ny_i95" ? { x: -110, y: 45, z: 26 } : { x: -110, y: 95, z: 25 };
+            } else if (cmd === "RTH") {
+              const homeArr = state.start_location
+                ? [state.start_location.x, state.start_location.y, state.start_location.z]
+                : state.config.site.default_start;
+              tgt = { x: homeArr[0], y: homeArr[1], z: homeArr[2] };
+            }
+            if (tgt) {
+              const lineSegs = 24;
+              for (let s = 0; s < lineSegs; s += 2) {
+                const t0 = s / lineSegs, t1 = (s + 1) / lineSegs;
+                const ax = lerp(p.x, tgt.x, t0), ay = lerp(p.y, tgt.y, t0), az = lerp(p.z, tgt.z, t0);
+                const bx = lerp(p.x, tgt.x, t1), by = lerp(p.y, tgt.y, t1), bz = lerp(p.z, tgt.z, t1);
+                um.addQuad([ax, ay, az - 0.11], [ax, ay, az + 0.11], [bx, by, bz + 0.11], [bx, by, bz - 0.11], hijackCol, 4.0);
+              }
+            }
+          }
+        }
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.dynUnauthEffect.vbo);
+        const uArr = um.toFloat32();
+        gl.bufferData(gl.ARRAY_BUFFER, uArr, gl.DYNAMIC_DRAW);
+        this.dynUnauthEffect.count = uArr.length / 11;
       }
 
       const s0 = state.start_location
@@ -3126,6 +3203,10 @@
 
       if (!awaitingStart && this.dynReplayEffect && this.dynReplayEffect.count > 0) {
         this._drawWorldMesh(this.dynReplayEffect, ident);
+      }
+
+      if (!awaitingStart && this.dynUnauthEffect && this.dynUnauthEffect.count > 0) {
+        this._drawWorldMesh(this.dynUnauthEffect, ident);
       }
 
       if (spoofVisualActive) {

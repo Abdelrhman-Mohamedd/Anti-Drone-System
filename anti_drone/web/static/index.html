@@ -567,6 +567,58 @@
               <button type="button" id="btn-stop-replay" class="danger" disabled>Stop</button>
             </div>
           </article>
+
+          <!-- Card 4: Unauthorized Command -->
+          <article class="card attack-card" id="card-unauthorized_cmd" data-attack-card="unauthorized_cmd">
+            <header class="attack-card-head">
+              <div>
+                <span class="attack-index">04 · COMMAND AUTH</span>
+                <h2>Unauthorized Command</h2>
+              </div>
+              <span class="status-pill" id="status-unauthorized_cmd" data-tone="neutral">Inactive</span>
+            </header>
+            <p class="attack-desc">Injects a forged unauthenticated C2 command (RTH, HOVER, or DIVERT) and tests whether the target UAV's authentication logic accepts or rejects it.</p>
+
+            <div class="preset-row" role="group" aria-label="Unauthorized Command presets">
+              <button type="button" class="preset-btn" data-preset="unauthorized_cmd:rth">Force RTH</button>
+              <button type="button" class="preset-btn" data-preset="unauthorized_cmd:divert">Hijack Divert</button>
+              <button type="button" class="preset-btn" data-preset="unauthorized_cmd:auth_on">Auth Defense On</button>
+            </div>
+
+            <div class="form-stack">
+              <label class="check-row check-card">
+                <input type="checkbox" id="unauth-req-auth" />
+                <span><strong>Target requires command authentication</strong><small>When enabled, the UAV rejects forged frames and continues its mission</small></span>
+              </label>
+              <div class="form-grid">
+                <label>Forged command
+                  <select id="unauth-cmd">
+                    <option value="RTH" selected>RTH (Return to Home)</option>
+                    <option value="DIVERT">DIVERT (Off-course)</option>
+                    <option value="HOVER">HOVER (Freeze in place)</option>
+                  </select>
+                </label>
+                <label>Duration (s)
+                  <input id="unauth-dur" type="number" min="0.5" max="120" step="1" value="45" />
+                </label>
+              </div>
+            </div>
+
+            <details class="advanced-params">
+              <summary>Advanced parameters</summary>
+              <label class="check-row">
+                <input type="checkbox" id="unauth-autoabort" checked />
+                <span>Auto safety stop if physical limits are exceeded</span>
+              </label>
+              <p class="micro-note">Toggle authentication off to observe control takeover, or on to verify cryptographic command rejection (UNAUTH_CMD_REJECTED).</p>
+            </details>
+
+            <div class="attack-actions">
+              <button type="button" id="btn-arm-unauthorized_cmd" class="primary">1. Arm</button>
+              <button type="button" id="btn-apply-unauthorized_cmd" class="warn" disabled>2. Apply</button>
+              <button type="button" id="btn-stop-unauthorized_cmd" class="danger" disabled>Stop</button>
+            </div>
+          </article>
         </div>
       </section>
 

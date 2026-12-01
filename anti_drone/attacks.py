@@ -32,6 +32,7 @@ class CyberattackEffectSimulator:
         self._delayed_queue: Deque[Tuple[float, CommandPacket]] = deque()
         self._dos_jam_burst: bool = False
         self._unauth_sent: bool = False
+        self._last_unauth_s: float = -1e9
         self._last_spoof_bias: Vec3 = Vec3()
 
     def reset(self, config: Optional[ScenarioConfig] = None) -> None:
@@ -49,6 +50,7 @@ class CyberattackEffectSimulator:
         self._delayed_queue.clear()
         self._dos_jam_burst = False
         self._unauth_sent = False
+        self._last_unauth_s = -1e9
         self._last_spoof_bias = Vec3()
 
     def arm(self) -> None:
@@ -63,6 +65,7 @@ class CyberattackEffectSimulator:
         self.actual_start_s = time_s
         self.actual_stop_s = None
         self._unauth_sent = False
+        self._last_unauth_s = -1e9
         self._delayed_queue.clear()
         self._dos_jam_burst = False
         if self.atk.attack_type == "replay":
@@ -234,13 +237,19 @@ class CyberattackEffectSimulator:
             return replayed, False
 
         if self.atk.attack_type == "unauthorized_cmd":
-            if not self._unauth_sent:
+            # Inject a forged unauthenticated C2 frame on launch and re-transmit at 1 Hz during the window.
+            # Frame IS delivered on C2 (not dropped -> packet_dropped=False); target auth decides accept vs reject.
+            if (not self._unauth_sent) or (time_s - self._last_unauth_s >= 1.0):
                 self._unauth_sent = True
+                self._last_unauth_s = time_s
                 start_pos = self.cfg.site.default_start
                 if self.atk.unauth_command == "RTH":
                     tgt = Vec3(start_pos[0], start_pos[1], start_pos[2])
                 elif self.atk.unauth_command == "DIVERT":
-                    tgt = Vec3(-110.0, 95.0, 25.0)
+                    if self.cfg.site.world_id == "ny_i95":
+                        tgt = Vec3(-110.0, 45.0, 26.0)
+                    else:
+                        tgt = Vec3(-110.0, 95.0, 25.0)
                 else:
                     tgt = packet.target_pos
                 forged = CommandPacket(
@@ -250,7 +259,7 @@ class CyberattackEffectSimulator:
                     target_pos=tgt,
                     authenticated=False,
                 )
-                return forged, True
+                return forged, False
             # Hold the unauthorized state during window if unauth command accepted
             return packet, False
 
