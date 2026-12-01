@@ -1038,6 +1038,7 @@
       this.mouseSteerEnabled = false;
       this._pendingMouseDeltaX = 0.0;
       this._lastTrailKey = "";
+      this._lastSpoofKey = "";
       this._lastWpKey = "";
 
       this.dragging = false;
@@ -1227,6 +1228,7 @@
       this._loadGeographicWorld();
       this._loadStudioDronePBR();
       this.dynTrail = this._uploadMesh(new Float32Array(0), gl.DYNAMIC_DRAW);
+      this.dynSpoofBeam = this._uploadMesh(new Float32Array(0), gl.DYNAMIC_DRAW);
       this.dynWaypoints = this._uploadMesh(new Float32Array(0), gl.DYNAMIC_DRAW);
       this.dynStartPin = this._uploadMesh(new Float32Array(0), gl.DYNAMIC_DRAW);
       this.dynStartPinOpaque = this._uploadMesh(new Float32Array(0), gl.DYNAMIC_DRAW);
@@ -1916,7 +1918,7 @@
           }
         }
 
-        if (state.latest && state.latest.e_k > 2.5 && this.showGhost) {
+        if (state.latest && state.latest.e_k > 2.0 && this.showGhost) {
           const r = state.latest.p_reference, p = state.latest.p_reported;
           tm.addQuad([r.x, r.y, r.z - 0.08], [r.x, r.y, r.z + 0.08], [p.x, p.y, p.z + 0.08], [p.x, p.y, p.z - 0.08], [0.92, 0.74, 0.22, 0.80], 4.0);
         }
@@ -1925,6 +1927,69 @@
         const tArr = tm.toFloat32();
         gl.bufferData(gl.ARRAY_BUFFER, tArr, gl.DYNAMIC_DRAW);
         this.dynTrail.count = tArr.length / 11;
+      }
+
+      // Dedicated GPS Spoofing 3D visual overlay (always visible during active GPS spoofing or when Ghost is enabled)
+      const isSpoofActive = Boolean(state.latest && state.latest.attack_active && state.latest.attack_type === "gnss_spoofing");
+      const showSpoofOverlay = Boolean(state.latest && (this.showGhost || isSpoofActive) && state.latest.e_k > 1.8);
+      const spoofKey = showSpoofOverlay
+        ? `on:${hist.length}:${latestT}:${state.latest.e_k.toFixed(1)}`
+        : "off";
+      if (spoofKey !== this._lastSpoofKey) {
+        this._lastSpoofKey = spoofKey;
+        const sm = new MeshBuilder();
+        if (showSpoofOverlay) {
+          const r = state.latest.p_reference;
+          const p = state.latest.p_reported;
+          const dx = p.x - r.x, dy = p.y - r.y;
+          const dl = Math.hypot(dx, dy);
+          const nx = dl >= 0.05 ? (-dy / dl) * 0.11 : 0.11;
+          const ny = dl >= 0.05 ? (dx / dl) * 0.11 : 0.0;
+          // Orthogonal amber-crimson divergence tether connecting real drone to spoofed GPS ghost
+          const beamCol = [0.98, 0.72, 0.18, 0.88];
+          sm.addQuad([r.x, r.y, r.z - 0.09], [r.x, r.y, r.z + 0.09], [p.x, p.y, p.z + 0.09], [p.x, p.y, p.z - 0.09], beamCol, 4.0);
+          sm.addQuad([r.x - nx, r.y - ny, r.z], [r.x + nx, r.y + ny, r.z], [p.x + nx, p.y + ny, p.z], [p.x - nx, p.y - ny, p.z], [0.96, 0.34, 0.28, 0.78], 4.0);
+
+          // Ground-projection ring & vertical drop line beneath the false GPS fix
+          const gz = this.worldId === "ny_i95" ? 0.16 : Math.max(WATER_LEVEL, terrainHeight(p.x, p.y)) + 0.12;
+          if (p.z > gz + 0.4) {
+            const dropCol = [0.94, 0.30, 0.28, 0.45];
+            sm.addQuad([p.x - 0.06, p.y, gz], [p.x + 0.06, p.y, gz], [p.x + 0.06, p.y, p.z], [p.x - 0.06, p.y, p.z], dropCol, 4.0);
+            sm.addQuad([p.x, p.y - 0.06, gz], [p.x, p.y + 0.06, gz], [p.x, p.y + 0.06, p.z], [p.x, p.y - 0.06, p.z], dropCol, 4.0);
+          }
+          const segs = 28, rIn = 1.05, rOut = 1.40;
+          const ringCol = [0.96, 0.28, 0.26, 0.78];
+          for (let i = 0; i < segs; i++) {
+            const a0 = (i / segs) * Math.PI * 2, a1 = ((i + 1) / segs) * Math.PI * 2;
+            sm.addQuad(
+              [p.x + Math.cos(a0) * rIn, p.y + Math.sin(a0) * rIn, gz],
+              [p.x + Math.cos(a0) * rOut, p.y + Math.sin(a0) * rOut, gz],
+              [p.x + Math.cos(a1) * rOut, p.y + Math.sin(a1) * rOut, gz],
+              [p.x + Math.cos(a1) * rIn, p.y + Math.sin(a1) * rIn, gz],
+              ringCol, 4.0
+            );
+          }
+
+          // Recent crimson spoofed-GPS path ribbon so divergence is immediately clear even with full trails off
+          if (hist.length >= 2) {
+            const startIdx = Math.max(1, hist.length - 180);
+            for (let i = startIdx; i < hist.length; i += 2) {
+              if (hist[i].e_k < 1.8) continue;
+              const a = hist[i - 1].p_reported;
+              const b = hist[i].p_reported;
+              const sdx = b.x - a.x, sdy = b.y - a.y, sdz = b.z - a.z;
+              const sdl = Math.hypot(sdx, sdy);
+              if (Math.hypot(sdx, sdy, sdz) < 0.05) continue;
+              const snx = sdl >= 0.02 ? (-sdy / sdl) * 0.08 : 0.08;
+              const sny = sdl >= 0.02 ? (sdx / sdl) * 0.08 : 0.0;
+              sm.addQuad([a.x - snx, a.y - sny, a.z], [a.x + snx, a.y + sny, a.z], [b.x + snx, b.y + sny, b.z], [b.x - snx, b.y - sny, b.z], [0.94, 0.28, 0.26, 0.72], 4.0);
+            }
+          }
+        }
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.dynSpoofBeam.vbo);
+        const sArr = sm.toFloat32();
+        gl.bufferData(gl.ARRAY_BUFFER, sArr, gl.DYNAMIC_DRAW);
+        this.dynSpoofBeam.count = sArr.length / 11;
       }
 
       const s0 = state.start_location
@@ -2930,7 +2995,17 @@
         this._drawWorldMesh(this.dynTrail, ident);
       }
 
-      if (!awaitingStart && l && this.showGhost && l.e_k > 2.5) {
+      const spoofVisualActive = Boolean(
+        !awaitingStart &&
+        l &&
+        (this.showGhost || (l.attack_active && l.attack_type === "gnss_spoofing")) &&
+        l.e_k > 1.8
+      );
+      if (spoofVisualActive && this.dynSpoofBeam && this.dynSpoofBeam.count > 0) {
+        this._drawWorldMesh(this.dynSpoofBeam, ident);
+      }
+
+      if (spoofVisualActive) {
         const repDraw = this._smoothRep || l.p_reported;
         const attDraw = this._smoothAtt || l.attitude;
         const dGhost = Math.hypot(eye.x - repDraw.x, eye.y - repDraw.y, eye.z - repDraw.z);

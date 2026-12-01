@@ -138,6 +138,61 @@ class TestSimulationCore(unittest.TestCase):
         self.assertLess(abs(p_land.y), 0.45)
         self.assertLessEqual(p_land.z, 0.08)
 
+    def test_gnss_spoofing_disrupts_helipad_landing_even_with_moderate_bias(self) -> None:
+        # Moderate 6.5 m GPS spoof applied right as the UAV arrives over (0, 0, 18) must pull it off the H
+        # and prevent landing completion (landing controller must trust filtered GNSS, not omniscient truth).
+        cfg = apply_world_profile(
+            ScenarioConfig(
+                seed=42,
+                attack=AttackConfig(
+                    attack_type="gnss_spoofing",
+                    start_time_s=28.0,
+                    duration_s=90.0,
+                    spoof_bias_xyz=(5.5, -3.5, 0.0),
+                    spoof_mode="ramp",
+                    spoof_ramp_s=2.0,
+                ),
+            ),
+            "ny_i95",
+        )
+        eng = SimulationEngine(cfg)
+        summary = eng.run_to_completion()
+        self.assertNotEqual(summary.outcome, "completed")
+        self.assertTrue(summary.success)
+        self.assertFalse(summary.safety_breach)
+        self.assertGreater(summary.max_ek_m, 5.5)
+
+        # In PILOT mode, GPS spoofing launched mid-auto-landing must cleanly cancel landing_active & pull UAV away
+        cfg_pilot = apply_world_profile(
+            ScenarioConfig(
+                seed=42,
+                attack=AttackConfig(
+                    attack_type="gnss_spoofing",
+                    start_time_s=0.0,
+                    duration_s=30.0,
+                    spoof_bias_xyz=(20.0, -15.0, 0.0),
+                    spoof_mode="step",
+                ),
+            ),
+            "ny_i95",
+        )
+        eng_p = SimulationEngine(cfg_pilot, auto_decision=False)
+        eng_p.reset(cfg_pilot, auto_decision=False, pilot_mode=True)
+        eng_p.backend.teleport(Vec3(0.5, -0.5, 12.0))
+        eng_p.controller.p_reported = Vec3(0.5, -0.5, 12.0)
+        eng_p.controller.land(current_pos=Vec3(0.5, -0.5, 12.0))
+        for _ in range(15):
+            eng_p.step()
+        self.assertTrue(eng_p.controller.landing_active)
+        eng_p.attack_sim.launch(eng_p.backend.get_ground_truth().time_s)
+        for _ in range(30):
+            eng_p.step()
+        self.assertFalse(eng_p.controller.landing_active)
+        self.assertFalse(eng_p.controller.pilot_auto_land)
+        self.assertEqual(eng_p.controller.flight_mode, "PILOT")
+        p_after = eng_p.backend.get_ground_truth().position
+        self.assertGreater(abs(p_after.x) + abs(p_after.y), 3.0)
+
 
 if __name__ == "__main__":
     unittest.main()

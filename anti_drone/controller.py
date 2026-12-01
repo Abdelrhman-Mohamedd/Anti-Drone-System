@@ -34,6 +34,7 @@ class UAVNavigationAndGuidance:
         self.last_packet: Optional[CommandPacket] = None
         self.last_yaw_deg: float = 35.0
         self.p_reported: Vec3 = Vec3(*config.site.default_start)
+        self._nav_filt: Vec3 = Vec3(*config.site.default_start)
 
         # Player game inputs (body-frame forward, right, up in m/s + yaw_rate in deg/s)
         self.pilot_body_vel: Vec3 = Vec3(0.0, 0.0, 0.0)
@@ -75,6 +76,7 @@ class UAVNavigationAndGuidance:
         self.last_packet = None
         self.last_yaw_deg = 35.0
         self.p_reported = start
+        self._nav_filt = start
         self.pilot_body_vel = Vec3(0.0, 0.0, 0.0)
         self.pilot_yaw_rate_dps = 0.0
         self._pilot_hold_anchor = start
@@ -164,6 +166,7 @@ class UAVNavigationAndGuidance:
     def land(self, current_pos: Optional[Vec3] = None) -> None:
         self.pilot_session = True
         pos = current_pos if current_pos is not None else self.p_reported
+        self._nav_filt = self.p_reported
         tx, ty, _ = self.cfg.site.target_waypoint
         if math.hypot(pos.x - tx, pos.y - ty) <= 18.0:
             # Near the helipad: engage precision centered vertical landing onto the green H at (0, 0, 0)
@@ -220,6 +223,19 @@ class UAVNavigationAndGuidance:
             pred.x + alpha_est * (raw_gnss.x - pred.x),
             pred.y + alpha_est * (raw_gnss.y - pred.y),
             max(0.0, pred.z + alpha_est * (raw_gnss.z - pred.z)),
+        )
+        # Low-pass navigation filter: smooths zero-mean Gaussian GNSS noise for precision landing
+        # while passing sustained GNSS spoofing biases faithfully into the landing controller.
+        filt_pred = Vec3(
+            self._nav_filt.x + truth.velocity.x * dt,
+            self._nav_filt.y + truth.velocity.y * dt,
+            max(0.0, self._nav_filt.z + truth.velocity.z * dt),
+        )
+        alpha_filt = clamp(dt / 0.45, 0.08, 0.35)
+        self._nav_filt = Vec3(
+            filt_pred.x + alpha_filt * (self.p_reported.x - filt_pred.x),
+            filt_pred.y + alpha_filt * (self.p_reported.y - filt_pred.y),
+            max(0.0, filt_pred.z + alpha_filt * (self.p_reported.z - filt_pred.z)),
         )
 
         # Raw open-loop MANUAL mode (used only by explicit unit tests)
@@ -366,13 +382,26 @@ class UAVNavigationAndGuidance:
             self._was_gnss_spoofing = is_gnss_spoofing
 
             # Pilot-commanded precision helipad auto-landing onto the center of the green H at (0, 0, 0)
-            if self.pilot_auto_land and not is_gnss_spoofing:
-                vel_land, completed = self._step_helipad_precision_landing(truth, final_wp, t, dt)
-                self._pilot_hold_anchor = self.p_reported
-                if completed:
+            if self.pilot_auto_land:
+                if is_gnss_spoofing:
+                    # GNSS spoofing disrupts auto-landing cleanly and returns control to spoofed POSHOLD
                     self.pilot_auto_land = False
+                    self.landing_active = False
                     self.flight_mode = "PILOT"
-                return vel_land, self.last_yaw_deg, rx_pkt, dropped_or_altered, seq_anomaly
+                    self.bus.record_event(
+                        t,
+                        "FLIGHT",
+                        "TargetUAVController",
+                        "LANDING_ABORTED_GNSS",
+                        "Helipad auto-landing disrupted by GNSS navigation divergence",
+                    )
+                else:
+                    vel_land, completed = self._step_helipad_precision_landing(truth, final_wp, t, dt)
+                    self._pilot_hold_anchor = self.p_reported
+                    if completed:
+                        self.pilot_auto_land = False
+                        self.flight_mode = "PILOT"
+                    return vel_land, self.last_yaw_deg, rx_pkt, dropped_or_altered, seq_anomaly
 
             cmd_v = self._last_rx_pilot_vel
             self.last_yaw_deg = (self.last_yaw_deg + self._last_rx_yaw_rate * dt) % 360.0
@@ -467,15 +496,27 @@ class UAVNavigationAndGuidance:
         final_wp = Vec3(*self.cfg.site.target_waypoint)
         true_h_err = math.hypot(truth.position.x - final_wp.x, truth.position.y - final_wp.y)
         est_h_err = math.hypot(self.p_reported.x - final_wp.x, self.p_reported.y - final_wp.y)
+        filt_h_err = math.hypot(self._nav_filt.x - final_wp.x, self._nav_filt.y - final_wp.y)
         horiz_speed = math.hypot(truth.velocity.x, truth.velocity.y)
 
         # Phase 1 -> 2 -> 3: Approach (0,0,18) -> Align precisely over center of green H -> Smooth vertical landing to (0,0,0)
         if self.landing_active:
             # If a cyberattack pulls the UAV away from the helipad during descent, abort landing safely
-            if true_h_err > self.cfg.site.target_radius + 2.0 or est_h_err > self.cfg.site.target_radius + 3.0:
+            if (
+                true_h_err > self.cfg.site.target_radius + 1.2
+                or filt_h_err > self.cfg.site.target_radius + 2.0
+                or est_h_err > self.cfg.site.target_radius + 3.0
+            ):
                 self.landing_active = False
                 self._align_timer_s = 0.0
                 self.flight_mode = "SCRIPTED"
+                self.bus.record_event(
+                    t,
+                    "FLIGHT",
+                    "TargetUAVController",
+                    "HELIPAD_LANDING_ABORTED",
+                    f"Aborted vertical descent due to lateral/GNSS drift (true_err={true_h_err:.2f} m, est_err={est_h_err:.2f} m)",
+                )
                 vel_cmd = self._p_control_to(guided_target, max_speed=8.5)
                 return vel_cmd, self.last_yaw_deg, rx_pkt, dropped_or_altered, seq_anomaly
 
@@ -485,18 +526,19 @@ class UAVNavigationAndGuidance:
             return vel_land, self.last_yaw_deg, rx_pkt, dropped_or_altered, seq_anomaly
 
         # Once at the target point (0, 0, 18) with downward visual lock on the green H directly below:
-        # precisely align over the center of the H, then begin controlled vertical descent past 18 m to (0, 0, 0).
+        # align using the UAV's filtered GNSS navigation estimate (so GNSS spoofing genuinely diverts alignment),
+        # then begin controlled vertical descent past 18 m to (0, 0, 0).
         if is_final_wp and true_h_err <= self.cfg.site.target_radius and est_h_err <= self.cfg.site.target_radius + 1.5:
-            # Critically-damped PI horizontal alignment directly over center of the H at z = 18 m
-            ex = final_wp.x - truth.position.x
-            ey = final_wp.y - truth.position.y
-            ez = final_wp.z - truth.position.z
+            # Critically-damped PI horizontal alignment driven by filtered GNSS estimate (_nav_filt)
+            ex = final_wp.x - self._nav_filt.x
+            ey = final_wp.y - self._nav_filt.y
+            ez = final_wp.z - self._nav_filt.z
             self._land_int_x = clamp(self._land_int_x + ex * dt, -1.8, 1.8)
             self._land_int_y = clamp(self._land_int_y + ey * dt, -1.8, 1.8)
             vx = clamp(ex * 1.35 + self._land_int_x * 0.30 - truth.velocity.x * 0.22, -2.6, 2.6)
             vy = clamp(ey * 1.35 + self._land_int_y * 0.30 - truth.velocity.y * 0.22, -2.6, 2.6)
             vz = clamp(ez * 1.15, -2.2, 2.2)
-            if true_h_err <= 0.45 and abs(ez) <= 1.2 and horiz_speed <= 0.90:
+            if filt_h_err <= 0.55 and true_h_err <= 0.75 and abs(ez) <= 1.2 and horiz_speed <= 0.90:
                 self._align_timer_s += dt
                 self.hover_timer_s = min(self.cfg.site.mission_hover_duration, self._align_timer_s)
                 if self._align_timer_s >= 0.7:
@@ -527,26 +569,28 @@ class UAVNavigationAndGuidance:
         time_s: float,
         dt: float,
     ) -> Tuple[Vec3, bool]:
-        """Align precisely over (pad_target.x, pad_target.y) and descend vertically to z = 0.0."""
-        ex = pad_target.x - truth.position.x
-        ey = pad_target.y - truth.position.y
-        h_err = math.hypot(ex, ey)
-        z = truth.position.z
+        """Align precisely over (pad_target.x, pad_target.y) using filtered GNSS and descend vertically to z = 0.0."""
+        ex = pad_target.x - self._nav_filt.x
+        ey = pad_target.y - self._nav_filt.y
+        filt_h_err = math.hypot(ex, ey)
+        true_h_err = math.hypot(pad_target.x - truth.position.x, pad_target.y - truth.position.y)
+        z_true = truth.position.z
+        z_est = self._nav_filt.z
 
-        # Critically-damped PI horizontal centering over the exact center of the white H
-        if h_err < 3.5:
+        # Critically-damped PI horizontal centering driven by filtered GNSS estimate (_nav_filt)
+        if filt_h_err < 3.5:
             self._land_int_x = clamp(self._land_int_x + ex * dt, -1.8, 1.8)
             self._land_int_y = clamp(self._land_int_y + ey * dt, -1.8, 1.8)
         vx = clamp(ex * 1.40 + self._land_int_x * 0.34 - truth.velocity.x * 0.25, -2.8, 2.8)
         vy = clamp(ey * 1.40 + self._land_int_y * 0.34 - truth.velocity.y * 0.25, -2.8, 2.8)
 
-        # If not yet centered over the H (e.g. pilot clicked Land from 10 m away), center first before descending
-        if h_err > 0.55 and z > 1.5:
-            vz = clamp((min(z, pad_target.z) - z) * 0.8, -0.5, 1.0)
+        # If not yet centered over the H (e.g. pilot clicked Land from 10 m away or GNSS pushed off-center), center before descending
+        if filt_h_err > 0.65 and z_true > 1.5:
+            vz = clamp((min(z_est, pad_target.z) - z_est) * 0.8, -0.5, 1.0)
             return Vec3(vx, vy, vz), False
 
-        # Touchdown on the center of the green H at (0, 0, 0)
-        if z <= 0.08 and h_err <= 0.45:
+        # Touchdown on the center of the green H at (0, 0, 0) (physical contact + pad alignment check)
+        if z_true <= 0.08 and true_h_err <= 0.65:
             self.landed = True
             self.landing_active = False
             self.hover_timer_s = self.cfg.site.mission_hover_duration
@@ -562,10 +606,10 @@ class UAVNavigationAndGuidance:
             return Vec3(0.0, 0.0, 0.0), True
 
         # Smooth, controlled vertical descent past 18 m all the way down to ground level (z = 0)
-        if z > 4.0:
+        if z_est > 4.0:
             vz = -2.2
         else:
-            vz = -clamp(0.45 + z * 0.44, 0.45, 2.2)
+            vz = -clamp(0.45 + z_est * 0.44, 0.45, 2.2)
         return Vec3(vx, vy, vz), False
 
     def _p_control_to(self, target: Vec3, max_speed: float) -> Vec3:

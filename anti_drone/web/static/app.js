@@ -1314,7 +1314,7 @@
       banner.hidden = false;
       banner.dataset.tone = "danger";
       if (l.attack_type === "gnss_spoofing") {
-        banner.textContent = `GPS Spoofing active · Reported location offset by ${l.e_k.toFixed(1)} m`;
+        banner.textContent = `GPS Spoofing active · e(k) = ${l.e_k.toFixed(1)} m · Red ghost shows false GPS fix`;
       } else if (l.attack_type === "comms_dos") {
         banner.textContent = `Communication Loss active · Link ${Math.round(l.link_health * 100)}% · ${readable(l.flight_mode)}`;
       } else if (l.attack_type === "replay") {
