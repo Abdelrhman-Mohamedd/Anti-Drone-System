@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AERIS — New York I-95 &amp; Port Said Counter-UAV Flight Lab</title>
+  <title>AERIS — New York I-95 Counter-UAV Flight Lab</title>
   <link rel="icon" href="/assets/aeris-mark.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="/vendor/maplibre-gl.css" />
   <link rel="stylesheet" href="/styles.css" />
@@ -96,8 +96,7 @@
                   <h2><span class="live-dot"></span>3D Flight Scene</h2>
                   <span class="scene-location" id="scene-location-badge">NEW YORK · I-95</span>
                   <div class="world-switcher" role="group" aria-label="3D Environment Map">
-                    <button type="button" id="world-ny-btn" class="world-switch-btn active" aria-pressed="true">New York · I-95 3D</button>
-                    <button type="button" id="world-ps-btn" class="world-switch-btn" aria-pressed="false">Port Said · OSM</button>
+                    <button type="button" id="world-ny-btn" class="world-switch-btn active" aria-pressed="true" disabled>New York · I-95 3D</button>
                   </div>
                 </div>
                 <div class="scene-state">
@@ -154,7 +153,7 @@
                 <div class="metric-tile">
                   <span class="metric-label">Altitude</span>
                   <strong id="flight-altitude">—</strong>
-                  <small>Above coastal plane (m)</small>
+                  <small>Above model ground (m)</small>
                 </div>
                 <div class="metric-tile">
                   <span class="metric-label">Speed</span>
@@ -195,23 +194,41 @@
           <div class="flight-rail">
             <div class="card tracking-card">
               <div class="card-head">
-                <h2>3D Tracking Map &amp; Launch</h2>
+                <h2>Live 2D Map &amp; Launch</h2>
                 <div class="head-actions">
                   <span class="tag" id="launch-state-tag">PICK START</span>
                   <button id="btn-change-start" class="btn-ghost btn-xs" hidden>Change start</button>
                 </div>
               </div>
 
+              <div class="minimap-controls">
+                <div role="group" aria-label="Tracking map view">
+                  <button type="button" id="map-view-2d" class="btn-xs active" aria-pressed="true">2D map</button>
+                  <button type="button" id="map-view-3d" class="btn-xs" aria-pressed="false">3D view</button>
+                </div>
+                <button type="button" id="map-expand" class="btn-xs" aria-expanded="false">Expand</button>
+              </div>
               <div id="map3d-wrap" class="map3d-wrap">
-                <div id="geographic-map3d" aria-label="Live 3D tracking map"></div>
-                <div id="map3d-status" class="map3d-status" role="status">Loading 3D geographic twin…</div>
+                <div id="geographic-map3d" aria-label="New York map synchronized with the simulated drone"></div>
+                <div id="map3d-status" class="map3d-status" role="status">Loading New York tracking map…</div>
                 <div id="map-pick-hint" class="map-pick-hint">Click map to pick launch point</div>
                 <div class="map-compass" aria-hidden="true">N ↑</div>
               </div>
+              <div class="minimap-telemetry" aria-label="Live map flight readings">
+                <span>Altitude <strong id="minimap-altitude">—</strong></span>
+                <span>Speed <strong id="minimap-speed">—</strong></span>
+                <span>Heading <strong id="minimap-heading">—</strong></span>
+              </div>
+              <div class="minimap-options">
+                <label><input type="checkbox" id="map-streets" /> Street map · online</label>
+                <label><input type="checkbox" id="map-recent-trail" checked /> Recent path</label>
+              </div>
+              <p id="map-source-note" class="minimap-note">Offline scene map · same simulated position as the 3D view.</p>
+              <p id="map-street-attribution" class="minimap-note" hidden>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a></p>
 
               <div id="launch-dock" class="launch-dock">
                 <p class="dock-prompt">
-                  <strong>1.</strong> Click the 3D map or enter coordinates to choose your launch point.
+                  <strong>1.</strong> Click the map or enter coordinates to choose your launch point.
                   <strong>2.</strong> Start manual flight.
                 </p>
 
@@ -269,10 +286,10 @@
               </div>
 
               <div class="map-attribution">
-                <span id="map-attribution-text">NY I-95 3D Scene (CC BY 4.0) · Switchable Port Said OSM Twin</span>
+                <span id="map-attribution-text">NY I-95 3D Scene (CC BY 4.0) · Shared ENU Twin</span>
                 <details class="world-notes">
                   <summary>World notes</summary>
-                  <p id="world-notes-text">Full 112,024-triangle PBR New York Interstate 95 environment (47 materials, multi-level overpass bridges with real underpass clearance, Washington Heights blocks, and Hudson/Harlem River), paired with a switchable Port Said OpenStreetMap twin.</p>
+                  <p id="world-notes-text">Full 112,024-triangle PBR New York Interstate 95 environment (47 materials, multi-level overpass bridges with real underpass clearance, Washington Heights blocks, and Hudson/Harlem River). Flight, tracking map, collision checks, and evaluation use the same New York ENU frame.</p>
                 </details>
               </div>
             </div>
@@ -770,14 +787,15 @@
           <div>
             <span class="eyebrow">04 / RESULTS</span>
             <h1>Evidence, Defender Success &amp; Exports</h1>
-            <p>Fixed-seed Monte Carlo evaluation comparing the baseline mission against the three core synthetic effects.</p>
+            <p>Fixed-seed New York I-95 benchmark comparing the baseline mission against four modeled cyber effects.</p>
+            <p id="eval-world-caption" role="status">New York I-95 benchmark uses the same world and safety profile as Flight Studio.</p>
           </div>
         </div>
 
         <div class="card">
           <div class="eval-bar">
             <label>Flights per scenario
-              <input id="t3-trials" type="number" value="10" min="5" max="100" />
+              <input id="t3-trials" type="number" value="30" min="5" max="100" />
             </label>
             <label>Random seed
               <input id="t3-seed" type="number" value="1000" min="1" max="999999" />
@@ -815,14 +833,14 @@
           <div class="kpi-card">
             <span>Safety breaches</span>
             <strong id="friendly-breaches">—</strong>
-            <small>Across core attack scenarios</small>
+            <small>Across all four attack scenarios</small>
           </div>
         </div>
 
         <div id="friendly-comparison" class="friendly-comparison">
           <div class="results-empty">
             <h2>No batch evaluation run yet</h2>
-            <p>Click <strong>Run evaluation</strong> above to compare the baseline against GPS Spoofing, Communication Loss / DoS, and Replay Attack across deterministic seeds.</p>
+            <p>Click <strong>Run evaluation</strong> above to compare the New York I-95 baseline against GPS Spoofing, Communication Loss / DoS, Replay, and Unauthorized Command across deterministic seeds.</p>
           </div>
         </div>
 
@@ -851,13 +869,15 @@
                   <th>Mean Max e(k)</th>
                   <th>Mean Max Route Offset</th>
                   <th>Pre-Effect Delay</th>
-                  <th>Response Delay</th>
+                  <th>Effect → Detection</th>
+                  <th>Detection → Decision (n)</th>
                   <th>Outcomes (C/I/D/L)</th>
                 </tr>
               </thead>
               <tbody></tbody>
             </table>
           </div>
+          <p class="card-sub">Route offset is the shortest 3D distance to the planned approach and helipad descent. Detection → Decision measures simulation time from the first observed anomaly to a recorded decision; n is the number of eligible trials. Same-tick rule decisions are 0.00 s, not measured CPU/network latency. Missing observation/decision pairs are shown as —.</p>
         </div>
 
         <div class="grid-2col-equal">
@@ -984,20 +1004,20 @@
           </div>
           <div class="limits-grid">
             <div class="limit-item">
-              <h3>OpenStreetMap Attribution (ODbL 1.0)</h3>
-              <p>Bundled offline Port Said extract (origin <strong>31.265° N, 32.302° E</strong>, local ENU metres): <strong>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a></strong>. No runtime tile servers or Internet requests are used during flight.</p>
+              <h3>New York I-95 Scene Attribution (CC BY 4.0)</h3>
+              <p>Bundled offline scene at <strong>40.8472° N, 73.9385° W</strong>: <a href="https://sketchfab.com/3d-models/fixed-new-york-highway-interstate-95-f668f36f01d44a6cae4b6bfa2f9b3021" target="_blank" rel="noopener">New York I-95 3D scene</a>. No runtime tile servers or Internet requests are used during flight.</p>
             </div>
             <div class="limit-item">
-              <h3>Footprints &amp; Estimated Heights</h3>
-              <p>Includes <strong>711</strong> real building footprints and 530 street segments. Heights are estimated deterministically for <strong>707 of 711</strong> buildings without OSM height/level tags; facades are illustrative, not photogrammetry.</p>
+              <h3>Shared 3D Geometry</h3>
+              <p>Includes <strong>584</strong> building/infrastructure footprints and <strong>3,657</strong> road features derived from the bundled scene. Elevated spans retain their deck and underpass heights. The scene is a teaching model, not a surveyed aviation map.</p>
             </div>
             <div class="limit-item">
-              <h3>Virtual Research Enclosure</h3>
-              <p>The <strong>118 × 118 m</strong> training enclosure at the origin (containing the 100 × 100 m inner protected zone) and its approach corridor are fictional and replace 6 mapped structures to keep the assignment mission reproducible.</p>
+              <h3>Fictional Mission Zone</h3>
+              <p>The <strong>100 × 100 m</strong> protected zone, approach route, and helipad mission are fictional teaching constructs in the New York scene. The <strong>2,400 × 2,400 m</strong> outer safety envelope is separate from the protected zone.</p>
             </div>
             <div class="limit-item">
               <h3>Physical &amp; Scope Boundaries</h3>
-              <p>Ground is modeled as a flat coastal plane and building contact uses an inelastic teaching model. All telemetry and cyber effects are <strong>100% synthetic</strong> with zero real RF, GNSS, or live UAV interaction.</p>
+              <p>Structure contact uses mesh-derived footprint prisms with elevated-span base heights and an inelastic teaching model. All telemetry and cyber effects are <strong>100% synthetic</strong> with zero real RF, GNSS, or live UAV interaction.</p>
             </div>
           </div>
         </div>
@@ -1005,7 +1025,7 @@
     </main>
 
     <footer class="workspace-footer">
-      <span id="footer-world-label">AERIS · New York I-95 &amp; Port Said Flight Lab (CCY4301)</span>
+      <span id="footer-world-label">AERIS · New York I-95 Flight Lab (CCY4301)</span>
       <span><strong>SIMULATION ONLY</strong> · All flight telemetry and cyber effects are synthetic.</span>
     </footer>
   </div>

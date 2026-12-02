@@ -267,6 +267,8 @@ class TrialSummary:
     timeline: TimelineMarkers
     simulated: bool = True
     params: Dict[str, Any] = field(default_factory=dict)
+    first_anomaly_s: Optional[float] = None
+    detection_decision_delay_s: Optional[float] = None
 
     def to_dict(self) -> Dict[str, Any]:
         data = asdict(self)

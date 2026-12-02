@@ -1,4 +1,4 @@
-"""Shared Port Said footprints drive rendered-building safety and physical contact."""
+"""Shared New York footprints drive rendered-building safety and physical contact."""
 
 import unittest
 from unittest.mock import patch
@@ -65,7 +65,7 @@ class TestGeographicCollision(unittest.TestCase):
         cfg.site.buildings = []
         safety = SafetyAndEvaluationModule(cfg, TelemetryEventBus())
         safety.reset()
-        point = Vec3(vertex[0], vertex[1], min(5, building['height'] / 2))
+        point = Vec3(vertex[0], vertex[1], max(2.5, (building.get('base_z', 0) + building['height']) / 2))
         result = safety.evaluate_step(UAVState(1, point, Vec3(), Attitude(), 0))
         expected = building.get('name') or f"OSM-{building['id']}"
         self.assertIn(f'OBSTACLE_CLEARANCE({expected})', result['safety_reasons'])
@@ -95,7 +95,7 @@ class TestGeographicCollision(unittest.TestCase):
     def test_city_grid_keeps_contacts_beyond_the_containment_envelope(self):
         backend = RigidBody6DoFUAVBackend(wind_std=0)
         building = next(entry[0] for entry in backend._collision_obstacles
-                        if all(point[0] > 200 for point in entry[0]['polygon']))
+                        if all(point[0] > 1200 for point in entry[0]['polygon']))
         a, b = building['polygon'][:2]
         mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
         length = ((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2) ** .5
@@ -103,7 +103,7 @@ class TestGeographicCollision(unittest.TestCase):
         outside = (mid[0] + normal[0], mid[1] + normal[1])
         if distance_to_footprint(*outside, building['polygon']) < .5:
             outside = (mid[0] - normal[0], mid[1] - normal[1])
-        altitude = min(5, building['height'] / 2)
+        altitude = (building.get('base_z', 0) + building['height']) / 2
         previous = Vec3(*outside, altitude)
         position, _ = backend._resolve_building_contacts(previous, Vec3(*mid, altitude), Vec3(1, 0, 0))
         self.assertEqual(position, previous)

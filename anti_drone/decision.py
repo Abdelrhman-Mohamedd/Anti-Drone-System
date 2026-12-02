@@ -135,6 +135,13 @@ class CounterUAVDecisionModule:
                 "EFFECT_VERIFIED",
                 f"Observed post-intervention anomaly {time_s - self.timeline.attack_start_s:.2f} s after launch",
             )
+            self.bus.record_event(
+                time_s,
+                "POST_INTERVENTION",
+                "CounterUAVDecisionModule",
+                "DEFENSIVE_DECISION",
+                f"Monitoring inconsistency recorded; continue response assessment (effect auto-stop={self.cfg.attack.auto_safety_abort})",
+            )
 
         if attack_sim.active and self.cfg.attack.auto_safety_abort:
             margin = self.cfg.safety.safety_abort_margin_m
@@ -142,7 +149,8 @@ class CounterUAVDecisionModule:
             if abs(p_reference.x) >= lim or abs(p_reference.y) >= lim or safety_breach:
                 attack_sim.stop(time_s)
                 self.gate_state = "ABORTED"
-                self.timeline.decision_s = self.timeline.decision_s or time_s
+                if self.timeline.decision_s is None:
+                    self.timeline.decision_s = time_s
                 self.bus.record_event(
                     time_s,
                     "SAFETY",

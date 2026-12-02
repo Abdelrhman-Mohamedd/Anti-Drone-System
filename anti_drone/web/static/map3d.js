@@ -1,15 +1,13 @@
-/* Offline 3D geographic twin of Port Said.
+/* Offline 3D geographic twin of New York I-95.
  * Shares exact origin, ENU projection, building footprints, and overlay defaults with viewport3d.js and anti_drone/geography.py.
  */
 (function () {
   'use strict';
 
   const ORIGIN = [-73.9385, 40.8472]; // Default [lon, lat] (NY I-95); dynamically synced per world
-  const PORT_SAID_ORIGIN = [32.302, 31.265];
   const METERS_PER_DEGREE = 111319.490793;
   const WORLD_URLS = {
     ny_i95: '/assets/ny-i95-world.json',
-    port_said: '/assets/port-said-world.json',
   };
 
   function formatLatLon(lat, lon) {
@@ -33,6 +31,10 @@
       this.lastUpdate = 0;
       this.origin = [...ORIGIN];
       this.follow = true;
+      this.viewMode = '2d';
+      this.streetMap = false;
+      this.recentTrail = true;
+      this.droneMarker = null;
 
       // Natural geographic presentation: all diagnostic/tactical overlays OFF by default.
       this.overlays = {
@@ -100,6 +102,7 @@
           fetch(worldUrl),
         ]);
         if (!response.ok) throw Error('World data unavailable');
+        this.lib = lib;
         this.world = await response.json();
         if (Array.isArray(this.world.origin) && this.world.origin.length >= 2) {
           this.origin = [Number(this.world.origin[0]), Number(this.world.origin[1])];
@@ -114,9 +117,9 @@
             light: { anchor: 'viewport', color: '#fff8e7', intensity: 0.48, position: [1.5, 195, 42] },
           },
           center: this.origin,
-          zoom: this.worldId === 'ny_i95' ? 15.6 : 16.2,
-          pitch: 54,
-          bearing: this.worldId === 'ny_i95' ? 62 : -24,
+          zoom: 16.7,
+          pitch: 0,
+          bearing: 0,
           maxZoom: 20,
           minZoom: 13.5,
           attributionControl: false,
@@ -129,6 +132,8 @@
         this.map.on('load', () => {
           this.addWorld();
           this.ready = true;
+          this.setViewMode('2d');
+          this._bindMiniMapControls();
           if (status) status.hidden = true;
           this._applyPickCursor();
           this._refreshStartPin();
@@ -140,7 +145,12 @@
           this.update(this.state, true);
         });
 
-        this.map.on('error', () => {
+        this.map.on('error', (event) => {
+          if (this.streetMap && event.sourceId === 'aeris-streets') {
+            this.setStreetMap(false);
+            this._mapMessage('Street map unavailable. Offline tracking is active.');
+            return;
+          }
           if (status) {
             status.hidden = false;
             status.textContent = 'The tracking map is unavailable. Flight controls and telemetry remain available.';
@@ -172,7 +182,7 @@
             if (canvas.title) canvas.title = '';
             return;
           }
-          const hits = this.map.queryRenderedFeatures(e.point, { layers: ['city', 'training'] });
+          const hits = this.map.queryRenderedFeatures(e.point, { layers: ['city', 'city-flat', 'training'] });
           if (hits && hits.length > 0) {
             const h = Number(hits[0].properties?.height || 0);
             const name = hits[0].properties?.name || 'Building';
@@ -210,6 +220,94 @@
         b.setAttribute('aria-pressed', String(this.follow));
         b.textContent = this.follow ? 'Following UAV' : 'Follow UAV';
       }
+    }
+
+    _mapMessage(message) {
+      const label = document.getElementById('map-source-note');
+      if (label) label.textContent = message;
+    }
+
+    _bindMiniMapControls() {
+      document.getElementById('map-view-2d')?.addEventListener('click', () => this.setViewMode('2d'));
+      document.getElementById('map-view-3d')?.addEventListener('click', () => this.setViewMode('3d'));
+      document.getElementById('map-streets')?.addEventListener('change', (event) => this.setStreetMap(event.target.checked));
+      document.getElementById('map-recent-trail')?.addEventListener('change', (event) => {
+        this.recentTrail = event.target.checked;
+        this.update(this.state, true);
+      });
+      document.getElementById('map-expand')?.addEventListener('click', () => this.setExpanded(!this.expanded));
+      document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && this.expanded) this.setExpanded(false);
+      });
+    }
+
+    setExpanded(expanded) {
+      this.expanded = Boolean(expanded);
+      document.querySelector('.tracking-card')?.classList.toggle('map-expanded', this.expanded);
+      const button = document.getElementById('map-expand');
+      if (button) {
+        button.setAttribute('aria-expanded', String(this.expanded));
+        button.textContent = this.expanded ? 'Close map' : 'Expand';
+      }
+      this.map?.resize();
+    }
+
+    setViewMode(mode) {
+      if (!['2d', '3d'].includes(mode)) return;
+      this.viewMode = mode;
+      if (!this.map || !this.ready) return;
+      const flat = mode === '2d';
+      this.map.jumpTo({ pitch: flat ? 0 : 54, bearing: flat ? 0 : 62 });
+      if (flat) {
+        this.map.dragRotate.disable();
+        this.map.touchZoomRotate.disableRotation();
+      } else {
+        this.map.dragRotate.enable();
+        this.map.touchZoomRotate.enableRotation();
+      }
+      for (const value of ['2d', '3d']) {
+        const button = document.getElementById('map-view-' + value);
+        button?.setAttribute('aria-pressed', String(mode === value));
+        button?.classList.toggle('active', mode === value);
+      }
+      this._syncBaseLayers();
+      this.update(this.state, true);
+    }
+
+    setStreetMap(enabled) {
+      if (!this.ready || !this.map) return;
+      this.streetMap = Boolean(enabled);
+      if (this.streetMap && !this.map.getSource('aeris-streets')) {
+        // Only normal visible-map tile requests, on explicit opt-in. No prefetch
+        // or offline tile downloads; browser HTTP caching remains untouched.
+        this.map.addSource('aeris-streets', {
+          type: 'raster', tileSize: 256, maxzoom: 19,
+          tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
+          attribution: '© OpenStreetMap contributors',
+        });
+        this.map.addLayer({ id: 'aeris-streets', type: 'raster', source: 'aeris-streets' }, 'parks');
+      }
+      const checkbox = document.getElementById('map-streets');
+      if (checkbox) checkbox.checked = this.streetMap;
+      const attribution = document.getElementById('map-street-attribution');
+      if (attribution) attribution.hidden = !this.streetMap;
+      this._syncBaseLayers();
+      this._mapMessage(this.streetMap
+        ? 'OpenStreetMap · online geographic context. Scene alignment is approximate.'
+        : 'Offline scene map · same simulated position as the 3D view.');
+    }
+
+    _syncBaseLayers() {
+      if (!this.map) return;
+      const visibility = (id, visible) => {
+        if (this.map.getLayer(id)) this.map.setLayoutProperty(id, 'visibility', visible ? 'visible' : 'none');
+      };
+      for (const id of ['parks', 'water', 'roads-edge', 'roads']) visibility(id, !this.streetMap);
+      visibility('aeris-streets', this.streetMap);
+      visibility('city-flat', this.viewMode === '2d' && !this.streetMap);
+      visibility('city', this.viewMode === '3d');
+      visibility('training', this.viewMode === '3d');
+      visibility('aeris-drone', this.viewMode === '3d');
     }
 
     addSource(name, features) {
@@ -258,7 +356,7 @@
     async setWorld(worldId) {
       if (!WORLD_URLS[worldId] || worldId === this.worldId) return;
       this.worldId = worldId;
-      this.origin = worldId === 'ny_i95' ? [...ORIGIN] : [...PORT_SAID_ORIGIN];
+      this.origin = [...ORIGIN];
       this.startMarker = null;
       this._trainingKey = '';
       this._lastBackendStartKey = '';
@@ -325,6 +423,8 @@
       });
 
       this.addSource('city', feats.city);
+      map.addLayer({ id: 'city-flat', type: 'fill', source: 'city',
+        paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.75, 'fill-outline-color': '#8fa099' } });
       map.addLayer({
         id: 'city',
         type: 'fill-extrusion',
@@ -352,7 +452,7 @@
       });
 
       // Overlay sources start completely empty (OFF by default)
-      for (const name of ['site', 'route', 'trail', 'drone', 'reported', 'start-pin']) {
+      for (const name of ['site', 'route', 'trail', 'recent-trail', 'drone', 'reported', 'start-pin']) {
         this.addSource('aeris-' + name, []);
       }
 
@@ -380,6 +480,8 @@
         source: 'aeris-trail',
         paint: { 'line-color': '#2b7a5e', 'line-width': 2.8 },
       });
+      map.addLayer({ id: 'aeris-recent-trail', type: 'line', source: 'aeris-recent-trail',
+        paint: { 'line-color': '#0f766e', 'line-width': 2.5, 'line-opacity': 0.7 } });
 
       // Clean launch start pin (emerald halo + crisp emerald ring + white core)
       map.addLayer({
@@ -449,6 +551,8 @@
     setStartPickMode(enabled, onPick = null) {
       this.startPickMode = Boolean(enabled);
       this._onStartPick = typeof onPick === 'function' ? onPick : null;
+      const hint = document.getElementById('map-pick-hint');
+      if (hint) hint.hidden = !this.startPickMode;
       this._applyPickCursor();
     }
 
@@ -692,6 +796,15 @@
         }
       }
 
+      this._updateLiveMarker(l, hideDrone || !l);
+      const recent = this.map.getSource('aeris-recent-trail');
+      if (recent) {
+        const points = this.recentTrail && !awaitingStart
+          ? (state.history?.telemetry || []).slice(-120).map(t => this.toGeographic(t.p_reference.x, t.p_reference.y))
+          : [];
+        recent.setData(collection(points.length > 1 ? [feature({ type: 'LineString', coordinates: points })] : []));
+      }
+
       // Follow live UAV during flight (do not fight map panning / focusLocation while picking start)
       if (!awaitingStart && l && l.p_reference && this.follow) {
         const pos = this.toGeographic(l.p_reference.x, l.p_reference.y);
@@ -699,6 +812,45 @@
       }
 
       this._updateCoordinateReadout();
+    }
+
+    _updateLiveMarker(latest, hidden) {
+      const p = latest?.p_reference;
+      hidden = hidden || !p;
+      const show = !hidden && p && this.viewMode === '2d';
+      if (!this.droneMarker && show && this.lib) {
+        const element = document.createElement('div');
+        element.className = 'minimap-drone';
+        element.innerHTML = '<svg width="26" height="30" viewBox="0 0 26 30" aria-hidden="true"><path d="M13 2 L24 27 L13 21 L2 27 Z" fill="currentColor" stroke="white" stroke-width="2" stroke-linejoin="round"/></svg>';
+        element.setAttribute('role', 'img');
+        this.droneMarker = new this.lib.Marker({ element, rotationAlignment: 'map', anchor: 'center' });
+      }
+      if (this.droneMarker) {
+        if (show) {
+          const position = this.toGeographic(p.x, p.y);
+          const yaw = Number(latest.attitude?.yaw_deg || 0);
+          // Simulation yaw is counter-clockwise from east; map bearings are
+          // clockwise from north. This conversion keeps the arrow physically aligned.
+          const heading = ((90 - yaw) % 360 + 360) % 360;
+          this.droneMarker.setLngLat(position).setRotation(heading);
+          if (!this._markerShown) this.droneMarker.addTo(this.map);
+          this._markerShown = true;
+          const element = this.droneMarker.getElement();
+          element.dataset.lon = position[0];
+          element.dataset.lat = position[1];
+          element.dataset.heading = heading;
+          element.setAttribute('aria-label', `Simulated drone: ${formatLatLon(position[1], position[0])}, heading ${heading.toFixed(0)} degrees`);
+        } else if (this._markerShown) {
+          this.droneMarker.remove();
+          this._markerShown = false;
+        }
+      }
+      const speed = latest?.velocity
+        ? Math.hypot(latest.velocity.x, latest.velocity.y, latest.velocity.z) : null;
+      const update = (id, value) => { const element = document.getElementById(id); if (element) element.textContent = value; };
+      update('minimap-altitude', hidden ? '—' : `${Number(p.z).toFixed(1)} m`);
+      update('minimap-speed', hidden || speed === null ? '—' : `${speed.toFixed(1)} m/s`);
+      update('minimap-heading', hidden ? '—' : `${(((90 - Number(latest.attitude?.yaw_deg || 0)) % 360 + 360) % 360).toFixed(0)}°`);
     }
 
     droneGeometry(latest) {

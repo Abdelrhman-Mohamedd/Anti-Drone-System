@@ -66,6 +66,11 @@ class TestWebAPI(unittest.TestCase):
         status, eval_res = self._post("/api/evaluate", {"trials_per_condition": 2})
         self.assertEqual(status, 200)
         self.assertEqual(eval_res["summary"]["total_trials"], 12)
+        self.assertEqual(eval_res["experiment"]["world_id"], "ny_i95")
+        _, evaluated_state = self._get("/api/state")
+        self.assertEqual(json.loads(evaluated_state)["last_eval_summary"]["experiment"], eval_res["experiment"])
+        self.assertEqual(eval_res["summary"]["scenarios"]["baseline"]["decision_delay_samples"], 0)
+        self.assertEqual(eval_res["summary"]["scenarios"]["gnss_spoofing"]["mean_detection_decision_delay_s"], 0)
 
         status, svg_bytes = self._get("/api/charts/outcome_metrics.svg")
         self.assertEqual(status, 200)
@@ -83,6 +88,9 @@ class TestWebAPI(unittest.TestCase):
         _, script_bytes = self._get("/app.js")
         bound_ids = set(re.findall(r'\$\("([^"]+)"\)', script_bytes.decode("utf-8")))
         self.assertFalse(bound_ids - set(ids), f"Missing UI elements: {bound_ids - set(ids)}")
+        _, map_script = self._get('/map3d.js')
+        map_ids = set(re.findall(r"getElementById\('([^']+)'\)", map_script.decode('utf-8')))
+        self.assertFalse(map_ids - set(ids), f'Missing map controls: {map_ids - set(ids)}')
         for path in (
             "/map3d.js",
             "/assets/icons.svg",
@@ -93,7 +101,6 @@ class TestWebAPI(unittest.TestCase):
             "/assets/drone_ao.png",
             "/assets/ny_i95_scene.bin",
             "/assets/ny-i95-world.json",
-            "/assets/port-said-world.json",
         ):
             status, data = self._get(path)
             self.assertEqual(status, 200)
@@ -104,7 +111,7 @@ class TestWebAPI(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertTrue(image.startswith(b"\x89PNG\r\n\x1a\n"))
 
-        # Verify live world switching between NY I-95 and Port Said
+        # Verify the only supported world uses its actual geographic safety profile.
         status, ny_st = self._post("/api/control", {"action": "set_world", "world_id": "ny_i95"})
         self.assertEqual(status, 200)
         self.assertEqual(ny_st["config"]["site"]["world_id"], "ny_i95")
@@ -118,10 +125,9 @@ class TestWebAPI(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertTrue(arm_ny["ok"], arm_ny.get("reason"))
 
-        status, ps_st = self._post("/api/control", {"action": "set_world", "world_id": "port_said"})
-        self.assertEqual(status, 200)
-        self.assertEqual(ps_st["config"]["site"]["world_id"], "port_said")
-        self.assertEqual(ps_st["config"]["safety"]["max_alt"], 60.0)
+        with self.assertRaises(urllib.error.HTTPError) as error:
+            self._post("/api/control", {"action": "set_world", "world_id": "unknown_world"})
+        self.assertEqual(error.exception.code, 400)
 
     def test_live_pilot_mid_flight_tab2_attack_and_restore(self) -> None:
         # Switch to PILOT mode and feed live WASD input

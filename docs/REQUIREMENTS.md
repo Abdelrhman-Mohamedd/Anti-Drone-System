@@ -1,46 +1,59 @@
-# Course requirements and this implementation
+# CCY4301 Technical Requirements Mapping - New York I-95
 
-Reference: the five-page CCY4301 project description supplied on 29 November 2026.
+The supplied five-page professor specification is the reference. All implemented
+effects and outcomes are offline simulations, not operational counter-UAV tools.
 
-## Working simulator
+## Scenario and working system (PDF sections 1-4)
 
-- The simulator boots in **manual-first paused standby** inside **01 Flight Studio**. Before manual takeoff, the operator explicitly selects and validates a launch point on the 3D tracking map or via Local ENU (`x, y, z`) / geographic (`lat, lon, z`) coordinates, with `2.0 m` clearance checked against all bundled Port Said OSM and training-enclosure buildings.
-- An optional **Run guided baseline route** action (and reproducible presets in **05 Lab & Settings**) runs the defined CCY4301 unauthorized UAV approach route and five-second courtyard target hover.
-- **01 Flight Studio** displays actual simulated flight position in both the WebGL 2.0 3D scene and the simultaneous 3D tracking map, alongside expandable Scientific Telemetry (both ENU and Lat/Lon for actual and reported positions). **03 Live Monitor** provides dedicated real-time telemetry, boundary separation, plots, alerts, and event logs. The shared reference frame is East/North/Up metres at longitude `32.302`, latitude `31.265`.
-- Both 3D views use one bundled geographic extract (`port-said-world.json`). Building footprints and collision heights are shared by rendering, physical contacts, start-location clearance validation, and safety checks. Diagnostic overlays (trails, geofences, reported ghost position) are off by default. A documented fictional `118 × 118 m` virtual research training enclosure provides a controlled mission area.
-- The 6-DoF physics model includes navigation, communication, sensing, cascaded PID control, and 4-motor actuation. Pilot inputs support keyboard, browser gamepad, or guided/waypoint navigation, with no unintended auto-steering in manual `PILOT` mode.
+New York I-95 is the only world. A fictional restricted mission zone, explicit
+approach/helipad landing mission, no-action baseline, security objective, outcome
+criteria, and distinct physical safety envelope are defined in `config.py` and
+the technical report. Manual flight starts paused until the pilot explicitly
+chooses a valid location and starts; the guided benchmark is an explicit action.
 
-## Required experiments
+The five required modules are implemented by physics/controller, monitoring,
+attack-effect simulation, counter-UAV decision, and safety/evaluation modules.
+The existing NY 3D scene, geographic map, and mesh-derived collision footprints
+share the same ENU frame and safety profile.
+The compact map defaults to synchronized 2D, with optional 3D and opt-in online
+street context. Its reference marker follows actual simulated position and
+heading; offline operation remains available. Real-street registration is approximate.
 
-- A no-action baseline is available via **Run guided baseline route** in **01 Flight Studio**, scripted presets in **05 Lab & Settings**, and repeatable fixed-seed batch evaluation in **04 Results**.
-- **02 Attack Lab** is dedicated solely to the three core synthetic cyber effects, presented as three self-contained cards with presets, core settings, and expandable Advanced parameters:
-  - **GPS Spoofing:** introduces a synthetic navigation bias (`spoof_bias_xyz`, `step`/`ramp`, `spoof_ramp_s`) into the simulated receiver; physical motion results from the controller reacting to the false reading, never teleportation.
-  - **Communication Loss / DoS:** introduces synthetic C2 packet blackout, drop rate, or added latency, triggering hover (`2 s`) and return-to-launch (`5 s`) failsafes.
-  - **Replay Attack:** replaces fresh simulated control packets with older recorded commands from the current flight's history window.
-- Configuring presets or editing parameters never launches an effect and immediately invalidates any prior arming. Each effect requires explicit **1. Arm** (pre-intervention authorization & safety check) followed by **2. Apply** (re-checking parameter match and safety envelope before activation). **Stop** restores simulated navigation and C2 links live without resetting flight position or time.
-- Pairing a second device (**05 Lab & Settings** → `/lab.html`) provides an authenticated remote control strictly limited to these three abstract simulator effects with automatic physical safety stop enforced; it is never an operational attack tool.
+## Effects, workflow, and case study (PDF sections 5-7)
 
-## Evidence and evaluation
+Four effects exceed the minimum of three: GPS spoofing, communication loss/DoS,
+replay, and unauthorized command. Each affects the closed-loop information path.
+Attack Lab uses choose -> configure -> arm -> apply -> stop. Friendly-target and
+physical safety checks gate intervention. No parameter edit silently launches.
 
-- Actual run outputs in **04 Results** report and visually separate four distinct measures:
-  - **Mission Completed:** UAV reached and held the target zone within the mission deadline.
-  - **Mission Disrupted (total):** UAV did not complete the mission (interrupted, diverted, or delayed).
-  - **Safe Disruption (Defender Success):** unauthorized mission was prevented (disrupted) **AND** zero physical safety breaches occurred.
-  - **Safety Breach:** tracked independently whenever outer perimeter (`300 × 300 m`), altitude (`2–60 m`), tilt, descent rate, oscillation, or `2.0 m` building clearance limits are violated.
-- **03 Live Monitor** records the six-step dual-phase timeline (threat identification, authorization/safety check, attack start, effect observed, decision, and final outcome) alongside separated **Inner Protected Zone** (`100 × 100 m`) vs. **Outer Physical Safety Envelope** indicators.
-- **04 Results** pairs plain-language per-scenario cards with the full scientific comparison table (`C/I/D/L` outcome breakdown, `e(k)`, route offset, pre/post delays), 2×2 anomaly detection confusion matrix, generated SVG plots, Run History, and Telemetry CSV / State JSON exports.
-- Batch evaluations vary across deterministic seeds under a shared scene and mission definition; no figures are invented or described as measurements from a real UAV.
+The guided mission approaches and lands on the green H; touchdown completes the
+mission. Batch conditions preserve a shared start/mission, include a no-action
+baseline, vary one effect at a time, and record assumptions, telemetry, control
+state, intervention timeline, mission outcome, and safety violations.
 
-## Academic deliverables in `docs/`
+## Measures and evidence (PDF section 8)
 
-- **Technical Report:** `docs/technical_report.md` — covers background, Port Said restricted-area scenario, 5-module UAV CPS architecture, threat model, experimental procedure, 180-trial simulated findings, limitations, and safety discussion.
-- **Architecture & Attack Flowcharts:** `docs/diagrams.md` — synced to the final Port Said 5-workspace & paired-lab implementation (`RigidBody6DoFUAVBackend`, `geography.py`, and all 4 modeled scenarios).
-- **10–15 Minute Presentation & Demo Script:** `docs/presentation_and_demo.md` — 12-slide outline plus rehearsed PDF §11 live demonstration flow (single-laptop or 2-laptop `--lan` paired lab).
-- **Individual Contribution Statement:** `docs/individual_contributions.md` — structured role/deliverable table for up to 8 confirmed group members (fill in confirmed student names and AAST IDs before submission).
+- Completion, total disruption, safe disruption, independent safety-breach rate.
+- Complete-route 3D path offset including descent, and position disagreement e(k).
+- Threat-to-effect, effect-to-detection, and observed-anomaly-to-decision intervals.
+- Eligible delay sample counts; missing timestamps remain null. Same-tick
+  decisions are zero simulation seconds, not CPU/network measurements.
+- Rule-monitor confusion matrix, Accuracy, Precision, Recall, F1, and FPR.
+- Measured trial count/seed, JSON/CSV trial records, four labeled SVG plots, and
+  report tables generated from the actual New York results.
 
-## Limits to state in the demonstration
+No AI/ML classifier is claimed; the professor permits a rule-based system.
 
-- The city is a geographic reconstruction, not photogrammetry. Most building heights (707 of 711) are deterministic estimates; the `118 × 118 m` virtual research enclosure and its clear approach corridor are fictional.
-- Ground is modeled as a flat coastal plane. Building contact is an inelastic teaching model without crash damage or real aerodynamics validation.
-- Controller support was tested with synthetic browser input. A physical USB/Bluetooth controller has **not** been verified here and still needs checking on the presentation machine.
-- Paired API and browser behavior were tested on one machine (loopback/integration tests). A separate physical second laptop and the classroom Wi-Fi/firewall policy have **not** been verified end-to-end and still require a live classroom check.
+## Boundaries and deliverables (PDF sections 9-11)
+
+No real UAV, GNSS/RF interference, third-party exploitation, or live takeover is
+implemented. Command authenticity is an abstract Boolean model. The technical
+report covers architecture, threat assumptions, procedure, findings, limits, and
+safety. `diagrams.md` contains an architecture diagram and four attack flowcharts.
+`presentation_and_demo.md` supplies a technically aligned demo outline.
+
+Automated tests cover physics, collision/underpass geometry, manual startup,
+intervention gates/effects/recovery, HTTP pairing, metrics, and exports. Separate
+checks reproduce the recorded dataset/report and verify clean Windows startup.
+Team identities/contributions, final presentation delivery, and physical hardware
+or classroom network rehearsal are team-owned and are not claimed as completed.

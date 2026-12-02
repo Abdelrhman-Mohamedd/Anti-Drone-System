@@ -259,6 +259,13 @@ class SimulationEngine:
         if tl.attack_start_s is not None and tl.effect_observed_s is not None:
             post_delay = max(0.0, tl.effect_observed_s - tl.attack_start_s)
 
+        # PDF section 8 measures observed anomaly -> recorded decision, separately
+        # from effect launch -> detection. No observation/decision is not zero.
+        first_anomaly = self.monitoring.first_anomaly_s
+        decision_delay: Optional[float] = None
+        if first_anomaly is not None and tl.decision_s is not None and tl.decision_s >= first_anomaly:
+            decision_delay = tl.decision_s - first_anomaly
+
         ground_truth_attack = self.cfg.attack.attack_type not in ("none", "benign_noisy")
         return TrialSummary(
             scenario_label=self.scenario_label,
@@ -281,6 +288,8 @@ class SimulationEngine:
             anomaly_detected=self.monitoring.anomaly_detected,
             timeline=tl,
             simulated=True,
+            first_anomaly_s=round(first_anomaly, 3) if first_anomaly is not None else None,
+            detection_decision_delay_s=round(decision_delay, 3) if decision_delay is not None else None,
         )
 
     def get_live_state(self) -> Dict[str, Any]:

@@ -13,7 +13,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from anti_drone.config import AttackConfig, ScenarioConfig, SiteGeometry
+from anti_drone.config import AttackConfig, BuildingBox, ScenarioConfig, SiteGeometry
 from anti_drone.geography import distance_to_footprint, load_world, to_geographic, to_local
 from anti_drone.models import Vec3, vec_dist
 from anti_drone.simulation import SimulationEngine
@@ -175,24 +175,26 @@ class TestManualStartupAndStartLocation(unittest.TestCase):
 
         # 2. Reject out-of-bounds world coordinates and invalid altitudes
         for bad in (
-            {"action": "set_start_location", "x": 800.0, "y": 0.0, "z": 20.0},
+            {"action": "set_start_location", "x": 3000.0, "y": 0.0, "z": 20.0},
             {"action": "set_start_location", "x": 0.0, "y": 2300.0, "z": 20.0},
             {"action": "set_start_location", "x": -30.0, "y": -5.0, "z": 1.0},
-            {"action": "set_start_location", "x": -30.0, "y": -5.0, "z": 70.0},
+            {"action": "set_start_location", "x": -30.0, "y": -5.0, "z": 230.0},
         ):
             code, _ = self._post("/api/control", bad)
             self.assertEqual(code, 400)
 
-        # 3. Reject start inside campus building Reactor-A ([15..38, 12..36], height=24.0)
+        # 3. Test an explicit configurable obstacle independently of scene geometry.
+        self.ctrl.engine.cfg.site.buildings = [BuildingBox('Validation fixture', 15, 38, 12, 36, 24)]
         code, err = self._post("/api/control", {"action": "set_start_location", "x": 25.0, "y": 24.0, "z": 15.0})
         self.assertEqual(code, 400)
-        self.assertIn("Reactor-A", err["error"])
+        self.assertIn("Validation fixture", err["error"])
         self.assertIn("26.5", err["error"])  # height + 2.5 m safe altitude
 
-        # Above Reactor-A roof + clearance is accepted
+        # Above fixture roof + clearance is accepted.
         code, ok_above = self._post("/api/control", {"action": "set_start_location", "x": 25.0, "y": 24.0, "z": 27.0})
         self.assertEqual(code, 200)
         self.assertAlmostEqual(ok_above["start_location"]["z"], 27.0, places=3)
+        self.ctrl.engine.cfg.site.buildings = []
 
         # 4. Reject start inside an actual bundled OSM collision building
         world = load_world()
@@ -208,7 +210,8 @@ class TestManualStartupAndStartLocation(unittest.TestCase):
         vx, vy = osm_b["polygon"][0]
         expected_label = osm_b.get("name") or f"OSM-{osm_b['id']}"
         code, err = self._post(
-            "/api/control", {"action": "set_start_location", "x": vx, "y": vy, "z": 4.0}
+            "/api/control", {"action": "set_start_location", "x": vx, "y": vy,
+                             "z": max(2.5, (osm_b.get('base_z', 0) + float(osm_b['height'])) / 2)}
         )
         self.assertEqual(code, 400)
         self.assertIn(expected_label, err["error"])

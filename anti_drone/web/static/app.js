@@ -25,23 +25,7 @@
         ["-45,25,58", "Skyline Overlook"],
       ],
     },
-    port_said: {
-      brandSub: "PORT SAID · FLIGHT LAB",
-      topTitle: "Port Said Coastal Airspace",
-      topSub: "31.265° N · 32.302° E · Virtual research enclosure",
-      badge: "PORT SAID COAST",
-      footer: "AERIS · Port Said Coastal Flight Lab (CCY4301)",
-      maxAlt: 60,
-      latPlaceholder: "31.26419",
-      lonPlaceholder: "32.30069",
-      attribution: "© OpenStreetMap contributors (ODbL 1.0) · Bundled offline extract",
-      notes: "Real Port Said OSM footprints (711 buildings; 707 estimated heights), flat coastal ground plane, and a fictional 118×118 m virtual research training enclosure replacing 6 mapped structures.",
-      spots: [
-        ["-125,-90,22", "Approach Corridor"],
-        ["-85,35,20", "West Boulevard"],
-        ["25,110,20", "Coastal Promenade"],
-      ],
-    },
+
   };
 
   function formatGeoCoord(lat, lon) {
@@ -377,8 +361,6 @@
     const isNy = wid === "ny_i95";
     $("world-ny-btn").classList.toggle("active", isNy);
     $("world-ny-btn").setAttribute("aria-pressed", String(isNy));
-    $("world-ps-btn").classList.toggle("active", !isNy);
-    $("world-ps-btn").setAttribute("aria-pressed", String(!isNy));
 
     ["spot-1", "spot-2", "spot-3"].forEach((id, idx) => {
       const chip = $(id);
@@ -435,7 +417,7 @@
 
   async function submitStartLocation(payload) {
     try {
-      const worldLabel = activeWorldId === "ny_i95" ? "New York I-95" : "Port Said";
+      const worldLabel = "New York I-95";
       setValidationMessage("idle", `Validating launch clearance against ${worldLabel} structures…`);
       const nextState = await api("/api/control", "POST", { action: "set_start_location", ...payload }, { silent: true });
       startSelectionError = false;
@@ -1646,11 +1628,6 @@
       initialWorldSynced = true;
       if (!serverWorldId) {
         showFeedback("Restart run_gui.py in your terminal so the Python backend loads the New York I-95 safety envelope & collisions.", "warn");
-      } else if (serverWorldId === "port_said" && !userChoseWorld && !sessionStarted && !state.start_location_selected) {
-        // Fresh browser session connected to a server still on default port_said: promote to NY I-95 default
-        api("/api/control", "POST", { action: "set_world", world_id: "ny_i95" }, { silent: true })
-          .then(renderState)
-          .catch(() => {});
       } else if (serverWorldId && serverWorldId !== activeWorldId) {
         applyWorldUiProfile(serverWorldId);
       }
@@ -1795,7 +1772,7 @@
 
     // Evaluation summary (Tab 4)
     if (state.last_eval_summary) {
-      const evKey = JSON.stringify(state.last_eval_summary.confusion_matrix || {}) + ":" + state.last_eval_summary.total_trials;
+      const evKey = JSON.stringify(state.last_eval_summary);
       if (evKey !== lastEvalKey) {
         lastEvalKey = evKey;
         renderEvaluation(state.last_eval_summary, !loadedInitialEvalCharts);
@@ -1813,7 +1790,7 @@
   function renderFriendlyResults(summary) {
     const scenarios = summary.scenarios || {};
     const baseline = scenarios.baseline;
-    const coreEffects = ["gnss_spoofing", "comms_dos", "replay"].filter((k) => scenarios[k]);
+    const coreEffects = ["gnss_spoofing", "comms_dos", "replay", "unauthorized_cmd"].filter((k) => scenarios[k]);
 
     $("friendly-trials").textContent = summary.total_trials ?? "—";
     $("friendly-baseline").textContent = baseline ? `${(baseline.mission_completion_rate * 100).toFixed(0)}%` : "—";
@@ -1846,8 +1823,11 @@
       const headlineVal = idx === 0 ? pct(r.mission_completion_rate) : pct(r.safe_disruption_rate);
       const headlineSub = idx === 0 ? "mission completed" : "safe disruption (defender success)";
       const delayText = r.mean_post_delay_s == null
-        ? "No recorded response delay."
-        : `Mean response delay ${Number(r.mean_post_delay_s).toFixed(2)} s.`;
+        ? "No verified effect detection."
+        : `Effect-to-detection ${Number(r.mean_post_delay_s).toFixed(2)} s.`;
+      const decisionText = r.mean_detection_decision_delay_s == null
+        ? "No eligible anomaly/decision pair."
+        : `Detection-to-decision ${Number(r.mean_detection_decision_delay_s).toFixed(2)} s (${r.decision_delay_samples} trials).`;
 
       return `<article class="result-card">
         <span class="result-category">${idx === 0 ? "REFERENCE BASELINE" : `EXPERIMENT 0${idx}`}</span>
@@ -1859,13 +1839,17 @@
           ${bar("Safe disruption", r.safe_disruption_rate, "#0f766e")}
           ${bar("Safety breach", r.safety_breach_rate, "#be123c")}
         </div>
-        <p>${r.trials} trials · Mean max e(k) ${Number(r.mean_max_ek_m).toFixed(1)} m · Route offset ${Number(r.mean_max_path_deviation_m).toFixed(1)} m. ${delayText}</p>
+        <p>${r.trials} trials · Mean max e(k) ${Number(r.mean_max_ek_m).toFixed(1)} m · Route offset ${Number(r.mean_max_path_deviation_m).toFixed(1)} m. ${delayText} ${decisionText}</p>
       </article>`;
     }).join("");
   }
 
   function renderEvaluation(summary, refreshImages = true) {
     if (!summary) return;
+    const experiment = summary.experiment;
+    $("eval-world-caption").textContent = experiment
+      ? `${experiment.world_name} benchmark · ${summary.total_trials} simulated trials · seed ${experiment.base_seed} · same New York world and safety profile as Flight Studio.`
+      : "Legacy results: benchmark metadata is missing. Run evaluation to regenerate measured results.";
     renderFriendlyResults(summary);
 
     const tbody = $("eval-table").querySelector("tbody");
@@ -1886,6 +1870,7 @@
         <td>${s.mean_max_path_deviation_m.toFixed(2)} m</td>
         <td>${s.mean_pre_delay_s !== null ? `${s.mean_pre_delay_s.toFixed(2)} s` : "—"}</td>
         <td>${s.mean_post_delay_s !== null ? `${s.mean_post_delay_s.toFixed(2)} s` : "—"}</td>
+        <td>${s.mean_detection_decision_delay_s != null ? `${s.mean_detection_decision_delay_s.toFixed(2)} s (${s.decision_delay_samples})` : "—"}</td>
         <td class="mono">${breakdown}</td>
       </tr>`;
     }).join("");
@@ -1939,7 +1924,7 @@
   function setupControls() {
     const canvas = $("canvas3d");
     canvas.tabIndex = 0;
-    canvas.setAttribute("aria-label", "Port Said 3D flight simulation. Click to focus keyboard flight controls.");
+    canvas.setAttribute("aria-label", "New York I-95 3D flight simulation. Click to focus keyboard flight controls.");
     canvas.addEventListener("pointerdown", () => canvas.focus({ preventScroll: true }));
 
     viewport = new window.Viewport3D(canvas, appendWaypoint, highlightCamButton);
@@ -1949,8 +1934,6 @@
 
     geographicView.open();
     applyWorldUiProfile("ny_i95");
-    $("world-ny-btn").addEventListener("click", () => switchWorld("ny_i95"));
-    $("world-ps-btn").addEventListener("click", () => switchWorld("port_said"));
     syncOverlays();
     setupLaunchDock();
     setupAttackLab();

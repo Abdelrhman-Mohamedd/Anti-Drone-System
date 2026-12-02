@@ -2,7 +2,7 @@
 
 import unittest
 
-from anti_drone.config import AttackConfig, ScenarioConfig, apply_world_profile
+from anti_drone.config import AttackConfig, BuildingBox, ScenarioConfig, apply_world_profile
 from anti_drone.models import Vec3
 from anti_drone.simulation import SimulationEngine
 
@@ -100,9 +100,10 @@ class TestSimulationCore(unittest.TestCase):
         self.assertIn("LOW_ALTITUDE", eng.safety.safety_reasons)
 
         # Verify building clearance check also works
+        cfg.site.buildings = [BuildingBox('Test obstacle', 15, 38, 12, 36, 24)]
         eng2 = SimulationEngine(cfg)
         eng2.controller.set_mode("MANUAL")
-        eng2.backend.teleport(Vec3(25.0, 25.0, 10.0))  # Inside Reactor-A
+        eng2.backend.teleport(Vec3(25.0, 25.0, 10.0))  # Inside the explicit test obstacle
         eng2.step()
         self.assertTrue(eng2.safety.safety_breach)
 

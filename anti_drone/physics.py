@@ -93,8 +93,8 @@ class RigidBody6DoFUAVBackend(SimulationBackend):
     def set_collision_geometry(
         self,
         training_buildings,
-        outer_half_size: float = 150.0,
-        world_id: str = "port_said",
+        outer_half_size: float = 1200.0,
+        world_id: str = "ny_i95",
     ) -> None:
         """Cache broad-phase bounds for the visible city and configurable campus."""
         # Index the whole bundled city, because interactive pilots may deliberately

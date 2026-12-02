@@ -31,10 +31,10 @@
   <text x="257.5" y="377" text-anchor="middle" fill="#e2e8f0" font-size="11">Benign-Noisy Control</text>
   <rect x="344.8" y="274.0" width="28.0" height="81.0" fill="#3b82f6" rx="2"/>
   <text x="358.8" y="269.0" text-anchor="middle" fill="#cbd5e1" font-size="10">30%</text>
-  <rect x="377.8" y="202.0" width="28.0" height="153.0" fill="#22c55e" rx="2"/>
-  <text x="391.8" y="197.0" text-anchor="middle" fill="#cbd5e1" font-size="10">57%</text>
-  <rect x="410.8" y="319.0" width="28.0" height="36.0" fill="#ef4444" rx="2"/>
-  <text x="424.8" y="314.0" text-anchor="middle" fill="#cbd5e1" font-size="10">13%</text>
+  <rect x="377.8" y="166.0" width="28.0" height="189.0" fill="#22c55e" rx="2"/>
+  <text x="391.8" y="161.0" text-anchor="middle" fill="#cbd5e1" font-size="10">70%</text>
+  <rect x="410.8" y="355.0" width="28.0" height="0.0" fill="#ef4444" rx="2"/>
+  <text x="424.8" y="350.0" text-anchor="middle" fill="#cbd5e1" font-size="10">0%</text>
   <text x="385.8" y="377" text-anchor="middle" fill="#e2e8f0" font-size="11">GNSS Spoofing</text>
   <rect x="473.1" y="265.0" width="28.0" height="90.0" fill="#3b82f6" rx="2"/>
   <text x="487.1" y="260.0" text-anchor="middle" fill="#cbd5e1" font-size="10">33%</text>

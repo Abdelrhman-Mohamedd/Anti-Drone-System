@@ -39,7 +39,7 @@ def main() -> None:
     parser.add_argument("--lan", action="store_true", help="Allow an explicitly paired lab device on your private network")
     parser.add_argument(
         "--world",
-        choices=("ny_i95", "port_said"),
+        choices=("ny_i95",),
         default="ny_i95",
         help="Initial 3D geographic environment (default: ny_i95)",
     )

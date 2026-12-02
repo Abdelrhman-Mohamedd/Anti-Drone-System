@@ -24,7 +24,7 @@ def _distance_to_building(p: Vec3, b: BuildingBox) -> float:
     return math.sqrt(dx * dx + dy * dy + dz * dz)
 
 
-def _geographic_collision_subset(half_size: float, world_id: str = "port_said") -> tuple:
+def _geographic_collision_subset(half_size: float, world_id: str = "ny_i95") -> tuple:
     return tuple((building,
                   min(p[0] for p in building["polygon"]), max(p[0] for p in building["polygon"]),
                   min(p[1] for p in building["polygon"]), max(p[1] for p in building["polygon"]))
@@ -63,8 +63,7 @@ class SafetyAndEvaluationModule:
         self._dev_sq_sum = 0.0
         self._step_count = 0
         self._vz_history.clear()
-        start = Vec3(*self.cfg.site.default_start)
-        self._planned_polyline = [start] + [Vec3(*wp) for wp in self.cfg.site.default_waypoints]
+        self._planned_polyline = [Vec3(*point) for point in self.cfg.site.reference_route()]
         self._geographic_obstacles = _geographic_collision_subset(
             self.cfg.site.outer_half_size + 20, world_id=self.cfg.site.world_id
         )
@@ -192,6 +191,7 @@ def aggregate_trials(trials: List[TrialSummary]) -> Dict[str, Any]:
         anomalies = sum(1 for g in group if g.anomaly_detected)
         pre_delays = [g.pre_intervention_delay_s for g in group if g.pre_intervention_delay_s is not None]
         post_delays = [g.post_intervention_delay_s for g in group if g.post_intervention_delay_s is not None]
+        decision_delays = [g.detection_decision_delay_s for g in group if g.detection_decision_delay_s is not None]
         comp_times = [g.completion_time_s for g in group if g.completion_time_s is not None]
         outcome_counts = {
             "completed": sum(1 for g in group if g.outcome == "completed"),
@@ -212,6 +212,8 @@ def aggregate_trials(trials: List[TrialSummary]) -> Dict[str, Any]:
             "mean_rmse_path_deviation_m": round(sum(g.rmse_path_deviation_m for g in group) / n, 3),
             "mean_pre_delay_s": round(sum(pre_delays) / len(pre_delays), 3) if pre_delays else None,
             "mean_post_delay_s": round(sum(post_delays) / len(post_delays), 3) if post_delays else None,
+            "mean_detection_decision_delay_s": round(sum(decision_delays) / len(decision_delays), 3) if decision_delays else None,
+            "decision_delay_samples": len(decision_delays),
             "outcome_counts": outcome_counts,
             "simulated": True,
         }

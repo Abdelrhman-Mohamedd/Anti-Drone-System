@@ -1,4 +1,4 @@
-/* Offline WebGL 2.0 Port Said Geographic Environment, Real-Time Sun Shadows & Studio PBR Quadrotor Engine
+/* Offline WebGL 2.0 New York I-95 Geographic Environment, Real-Time Sun Shadows & Studio PBR Quadrotor Engine
  * Zero external libraries — runs 100% offline on GPU via WebGL2 (#version 300 es) with:
  *   - 83,712-triangle Studio Drone mesh + 4x 2048x2048 PBR Atlases (Diffuse, SpecGloss, Normal, AO)
  *   - 2048x2048 Real-Time Directional Sun Shadow Mapping with 9-tap Poisson PCF soft shadows
@@ -14,7 +14,6 @@
 
   // Shared ENU frame: x east, y north, z up. The physics ground is z=0.
   const NY_ORIGIN = [-73.9385, 40.8472]; // [lon, lat] NYC I-95 Trans-Manhattan Expressway
-  const PORT_SAID_ORIGIN = [32.302, 31.265]; // [lon, lat] Port Said Coast
   const ORIGIN = NY_ORIGIN;
   const METERS_PER_DEGREE = 111319.490793;
   let ACTIVE_ORIGIN = NY_ORIGIN;
@@ -1057,7 +1056,6 @@
       this.nyScene = null;
       this._nyLoading = false;
       this.nyWorldData = null;
-      this.portSaidWorldData = null;
 
       if (this.gl) {
         this._initGL();
@@ -1228,7 +1226,6 @@
       this._buildHelipadMesh();
       this._buildFallbackDroneAndBlurDiscs();
       this._loadNyI95Scene();
-      this._loadGeographicWorld();
       this._loadStudioDronePBR();
       this.dynTrail = this._uploadMesh(new Float32Array(0), gl.DYNAMIC_DRAW);
       this.dynSpoofBeam = this._uploadMesh(new Float32Array(0), gl.DYNAMIC_DRAW);
@@ -1471,7 +1468,11 @@
           waterBatches: batches.filter((b) => b.pass === 3),
         };
         this.canvas.dataset.nySceneReady = "true";
+        this.canvas.dataset.worldReady = "true";
+        this.canvas.dataset.buildings = this.nyWorldData?.buildings?.length || 0;
+        this.canvas.dispatchEvent(new CustomEvent("geographyready", { detail: this.nyWorldData }));
       } catch (err) {
+        this.canvas.dataset.worldReady = "error";
         console.error("NY I-95 3D scene load error:", err.message);
       } finally {
         this._nyLoading = false;
@@ -1479,15 +1480,13 @@
     }
 
     setWorld(worldId) {
-      if (worldId !== "ny_i95" && worldId !== "port_said") return;
+      if (worldId !== "ny_i95") return;
       if (this.worldId === worldId) return;
       this.worldId = worldId;
-      ACTIVE_ORIGIN = worldId === "ny_i95" ? NY_ORIGIN : PORT_SAID_ORIGIN;
+      ACTIVE_ORIGIN = NY_ORIGIN;
       if (worldId === "ny_i95") {
         if (this.nyWorldData) this.world = WORLD_DATA = this.nyWorldData;
         if (!this.nyScene) this._loadNyI95Scene();
-      } else if (this.portSaidWorldData) {
-        this.world = WORLD_DATA = this.portSaidWorldData;
       }
       this._startPreview = null;
       this._preStartUserMoved = false;
@@ -1499,37 +1498,6 @@
       this.pitch = ov.pitch;
       this.yaw = ov.yaw;
       this._updateStartPinMesh(null);
-    }
-
-    async _loadGeographicWorld() {
-      try {
-        const response = await fetch("/assets/port-said-world.json");
-        if (!response.ok) throw new Error("Geographic extract unavailable");
-        const world = await response.json();
-        if (world.version !== 1 || !world.buildings?.length || !world.roads?.length) throw new Error("Invalid geographic extract");
-        this.portSaidWorldData = world;
-        // Build Port Said GPU meshes once so switching to Port Said is instant
-        const prevWorld = this.world;
-        this.world = world;
-        this._buildTerrainAndWater();
-        this._buildGeographicCity();
-        this._buildStreetLandscape();
-        if (this.worldId === "ny_i95" && this.nyWorldData) {
-          this.world = WORLD_DATA = this.nyWorldData;
-          ACTIVE_ORIGIN = NY_ORIGIN;
-        } else if (this.worldId === "port_said") {
-          this.world = WORLD_DATA = world;
-          ACTIVE_ORIGIN = PORT_SAID_ORIGIN;
-        } else {
-          this.world = prevWorld || world;
-        }
-        this.canvas.dataset.worldReady = "true";
-        this.canvas.dataset.buildings = world.buildings.length;
-        this.canvas.dispatchEvent(new CustomEvent("geographyready", { detail: world }));
-      } catch (error) {
-        this.canvas.dataset.worldReady = "error";
-        console.error("Port Said world:", error.message);
-      }
     }
 
     _buildTerrainAndWater() {
@@ -1653,7 +1621,7 @@
 
     _buildHelipadMesh() {
       // Dedicated clearly visible green circular helipad with large white 'H' at ground level (0, 0, 0).
-      // Always rendered in both New York I-95 and Port Said directly beneath target (0, 0, 18).
+      // Always rendered in New York I-95 directly beneath target (0, 0, 18).
       const hp = new MeshBuilder();
       // Subtle dark asphalt/concrete outer collar flush with road level (z = 0.02..0.055)
       hp.addCylinder(0, 0, 0.02, 0.055, 7.5, 7.35, 48, [0.16, 0.19, 0.21, 1.0], 0.0, true);
@@ -2746,7 +2714,7 @@
 
       if (state && state.config) {
         const backendWorld = state.config.site && state.config.site.world_id;
-        if (backendWorld && (backendWorld === "ny_i95" || backendWorld === "port_said") && backendWorld !== this.worldId) {
+        if (backendWorld && backendWorld === "ny_i95" && backendWorld !== this.worldId) {
           this.setWorld(backendWorld);
         }
         this._ensureSiteMeshes(state.config.site, state.config.safety);

@@ -11,7 +11,7 @@
   <header class="site-header">
     <div class="wrap">
       <p class="eyebrow">Offline Product Field Guide · SIMULATION ONLY</p>
-      <h1>AERIS — Port Said Flight &amp; Counter-UAV Lab</h1>
+      <h1>AERIS — New York I-95 Flight &amp; Counter-UAV Lab</h1>
       <p class="lede">Beginner-friendly guide for manual-first flight, controlled synthetic cyber-effect experiments, and scientific evaluation in AERIS (CCY4301).</p>
       <nav aria-label="Quick links" class="quick-links">
         <a href="/">01 Flight Studio</a>
@@ -27,8 +27,8 @@
     <section class="card">
       <h2>1) Five Single-Purpose Workspaces</h2>
       <ul>
-        <li><strong>01 Flight Studio:</strong> Realistic 3D Port Said flight scene paired with an always-visible 3D tracking map, explicit launch-point picker, and keyboard/gamepad pilot controls. All trails, geofences, and ghost overlays are OFF by default.</li>
-        <li><strong>02 Attack Lab:</strong> Focused solely on configuring, arming, applying, and stopping the three core synthetic effects (GPS Spoofing, Communication Loss / DoS, Replay Attack).</li>
+        <li><strong>01 Flight Studio:</strong> Realistic 3D New York I-95 flight scene paired with an always-visible 3D tracking map, explicit launch-point picker, and keyboard/gamepad pilot controls. All trails, geofences, and ghost overlays are OFF by default.</li>
+        <li><strong>02 Attack Lab:</strong> Focused solely on configuring, arming, applying, and stopping four synthetic effects (GPS Spoofing, Communication Loss / DoS, Replay Attack, Unauthorized Command).</li>
         <li><strong>03 Live Monitor:</strong> 6-step dual-phase intervention timeline, separated Inner Protected Zone vs. Outer Physical Safety Envelope indicators, live response charts, alerts, and event log.</li>
         <li><strong>04 Results:</strong> Fixed-seed Monte Carlo evaluation distinguishing Mission Completed, Mission Disrupted (total), Safe Disruption (defender success), and Safety Breach, plus 2×2 confusion matrix and CSV/JSON/SVG exports.</li>
         <li><strong>05 Lab &amp; Settings:</strong> Paired second-device classroom lab controls, reproducible CCY4301 scripted benchmarks, and geographic modeling assumptions.</li>
@@ -45,11 +45,12 @@
         </ol>
       </article>
       <article class="card">
-        <h2>3) Three Synthetic Cyber Effects</h2>
+        <h2>3) Four Synthetic Cyber Effects</h2>
         <ul>
           <li><strong>GPS Spoofing:</strong> Injects a synthetic offset into the simulated GPS receiver. The real UAV is never teleported—drift comes from the controller reacting to the false reading.</li>
           <li><strong>Communication Loss / DoS:</strong> Drops or delays simulated control packets, triggering hover (2 s) and return-to-launch (5 s) failsafes.</li>
           <li><strong>Replay Attack:</strong> Replaces fresh commands with older simulated packets recorded earlier in the flight.</li>
+          <li><strong>Unauthorized Command:</strong> Models acceptance/rejection of an unauthenticated command. This is a Boolean model, not a cryptographic implementation.</li>
         </ul>
         <p class="small">Configuring a preset or editing parameters never launches an effect and invalidates any previous arming. You must explicitly click <strong>1. Arm</strong> and then <strong>2. Apply</strong>.</p>
       </article>
@@ -62,8 +63,9 @@
         A baseline flight completing normally is reference behavior, not defender success. Safety breaches are tracked independently of mission outcome.
       </p>
       <p>
-        Position disagreement is measured as <code>e(k) = norm(p_reported - p_reference)</code> using one shared ENU coordinate frame (origin <code>31.265° N, 32.302° E</code>).
+        Position disagreement is measured as <code>e(k) = norm(p_reported - p_reference)</code> using the shared New York ENU coordinate frame (origin <code>40.8472° N, 73.9385° W</code>).
       </p>
+    <p>The Results benchmark uses this same New York world. Its route reference includes helipad descent. Detection-to-decision delay is simulation time; zero means same-tick assessment, while missing timestamp pairs are n/a.</p>
     </section>
 
     <section class="grid">
@@ -79,7 +81,7 @@
           Launch with <code>--lan</code> or <code>Start-Paired-Lab.cmd</code>, open <strong>05 Lab &amp; Settings</strong>, and generate a 15-minute pairing key. A teammate opens <code>/lab.html</code> on the same trusted private LAN to apply ONLY the three synthetic effects.
         </p>
         <p class="small">
-          Port Said footprints come from <strong>© OpenStreetMap contributors</strong> (ODbL 1.0): 711 buildings (707 estimated heights), flat coastal ground, inelastic contact teaching model, and a fictional 118×118 m virtual training enclosure.
+          New York I-95 uses the bundled CC BY 4.0 3D scene and its mesh-derived ENU twin, including 584 structure footprints, 3,657 road features, and elevated spans. Collision uses simplified footprint prisms; all outcomes are synthetic.
         </p>
       </article>
     </section>

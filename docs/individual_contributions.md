@@ -17,8 +17,8 @@
 | 2 | *(Enter Name)* | *(Enter ID)* | Cyberattack-Effect Simulator (GNSS Spoofing, DoS/Burst Jamming, Replay, Unauthorized Command) | `anti_drone/attacks.py` | |
 | 3 | *(Enter Name)* | *(Enter ID)* | Monitoring Module (`e(k)`, Link Health, Freshness Alerts) & Counter-UAV Decision Workflow | `anti_drone/monitoring.py`, `anti_drone/decision.py`, `anti_drone/event_bus.py` | |
 | 4 | *(Enter Name)* | *(Enter ID)* | Safety & Evaluation Module, Protected vs. Safety Envelopes & Monte Carlo Experiments | `anti_drone/safety.py`, `anti_drone/experiments.py`, `anti_drone/charts.py`, `run_experiments.py` | |
-| 5 | *(Enter Name)* | *(Enter ID)* | Offline 3D WebGL2 Environment (New York I-95 & Port Said Dual-World Twin) & 3D Tracking Map | `anti_drone/geography.py`, `anti_drone/web/static/viewport3d.js`, `anti_drone/web/static/map3d.js` | |
-| 6 | *(Enter Name)* | *(Enter ID)* | 5-Workspace Ground Control Station GUI, 2×2 Attack Lab & Paired Second-Device Lab | `anti_drone/web/server.py`, `anti_drone/web/static/index.html`, `app.js`, `lab.html`, `lab.js` | |
+| 5 | *(Enter Name)* | *(Enter ID)* | Offline 3D WebGL2 Environment (New York I-95 Geographic Twin) & 3D Tracking Map | `anti_drone/geography.py`, `anti_drone/web/static/viewport3d.js`, `anti_drone/web/static/map3d.js` | |
+| 6 | *(Enter Name)* | *(Enter ID)* | 5-Workspace Ground Control Station GUI, Guided Attack Lab & Paired Second-Device Lab | `anti_drone/web/server.py`, `anti_drone/web/static/index.html`, `app.js`, `lab.html`, `lab.js` | |
 | 7 | *(Enter Name)* | *(Enter ID)* | Automated Verification Test Suite, Reproducibility & Launchers | `tests/*.py`, `run_gui.py`, `Start-Anti-Drone.cmd`, `Start-Paired-Lab.cmd` | |
 | 8 | *(Enter Name)* | *(Enter ID)* | Technical Report, Architecture Diagrams, Flowcharts & Presentation / Live Demo | `docs/technical_report.md`, `docs/diagrams.md`, `docs/presentation_and_demo.md` | |
 

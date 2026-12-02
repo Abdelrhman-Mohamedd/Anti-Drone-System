@@ -23,6 +23,13 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: Simulation, API, geography, and runtime integrity
         run: python -B -m unittest discover -s tests -v
+      - name: Minimap movement, heading, follow, and offline behavior
+        run: node --test tests/test_minimap.cjs
+      - name: Technical report matches the recorded New York results
+        run: python -B scripts/sync_evidence.py --check
+      - name: Reproduce the full published New York benchmark
+        if: runner.os == 'Linux' && matrix.python == '3.13'
+        run: python -B scripts/sync_evidence.py --check --reproduce
       - name: Clean Windows double-click launcher
         if: runner.os == 'Windows' && matrix.python == '3.13'
         run: python -B scripts/smoke_windows_launcher.py

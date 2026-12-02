@@ -13,6 +13,7 @@ import csv
 import json
 import math
 import random
+from hashlib import sha256
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
@@ -23,6 +24,7 @@ from .charts import (
     render_trajectory_svg,
 )
 from .config import AttackConfig, ScenarioConfig
+from .geography import ORIGIN
 from .models import TrialSummary
 from .safety import aggregate_trials
 from .simulation import SimulationEngine
@@ -197,19 +199,20 @@ def sample_realistic_scenario(
             atk.spoof_ramp_s = round(prng.uniform(4.5, 7.5), 2)
             atk.auto_safety_abort = True
         else:
-            # Aggressive unguarded spoofing pushing UAV into Reactor-A (h=24m), low altitude, or outer perimeter
+            # Unguarded offsets explore larger horizontal and altitude errors.
+            # They do not guarantee a safety breach in the wider NY envelope.
             regime = "aggressive_safety_risk"
             atk.start_time_s = round(prng.uniform(8.0, 14.0), 2)
             atk.duration_s = round(prng.uniform(60.0, 110.0), 1)
-            hazard_choice = prng.choice(["reactor_push", "altitude_drop", "outer_push"])
-            if hazard_choice == "reactor_push":
-                # Pushes real UAV toward Reactor-A (x: 15..38, y: 12..36, height=24m)
+            hazard_choice = prng.choice(["diagonal_bias", "altitude_drop", "large_horizontal_bias"])
+            if hazard_choice == "diagonal_bias":
+                # Cross-track error toward the northeast of the helipad.
                 atk.spoof_bias_xyz = (round(prng.uniform(-34.0, -18.0), 2), round(prng.uniform(-32.0, -16.0), 2), 0.0)
             elif hazard_choice == "altitude_drop":
                 # Spoofs altitude high (+20..24m) -> UAV descends below min_alt=2m
                 atk.spoof_bias_xyz = (round(prng.uniform(25.0, 40.0), 2), round(prng.uniform(15.0, 28.0), 2), round(prng.uniform(19.0, 24.0), 2))
             else:
-                # Pushes real UAV beyond outer safety perimeter (|x| > 150m)
+                # Large horizontal error, still potentially within the NY envelope.
                 atk.spoof_bias_xyz = (round(prng.uniform(165.0, 185.0), 2), round(prng.uniform(85.0, 115.0), 2), 0.0)
             atk.spoof_mode = "step"
             atk.spoof_ramp_s = 1.0
@@ -362,11 +365,39 @@ def run_monte_carlo_suite(
                 representative_traces[label] = [t.to_dict() for t in engine.bus.telemetry_history]
 
     agg = aggregate_trials(trials)
+    benchmark_site = ScenarioConfig().site
+    experiment = {
+        "world_id": benchmark_site.world_id,
+        "world_name": "New York I-95",
+        "base_seed": base_seed,
+        "trials_per_condition": trials_per_condition,
+        "simulation_step_s": ScenarioConfig().dt,
+        "origin_lon_lat": list(ORIGIN),
+        "world_data_sha256": sha256((Path(__file__).resolve().parent / 'web/static/assets/ny-i95-world.json').read_bytes()).hexdigest(),
+        "site_profile": {
+            "outer_half_size": benchmark_site.outer_half_size,
+            "protected_half_size": benchmark_site.protected_half_size,
+            "threat_detection_radius": benchmark_site.threat_detection_radius,
+        },
+        "safety_profile": ScenarioConfig().safety.to_dict(),
+        "reference_route": [list(point) for point in benchmark_site.reference_route()],
+        "mission": "Approach, align over the helipad, and land at z=0 before the 120 s deadline",
+        "metric_definitions": {
+            "path_deviation": "Shortest 3D distance to the complete planned route, including helipad descent (m)",
+            "pre_intervention_delay_s": "Threat identification to effect launch (s)",
+            "post_intervention_delay_s": "Effect launch to first verified monitoring inconsistency (s)",
+            "detection_decision_delay_s": "First observed monitoring anomaly to recorded defensive decision (s)",
+        },
+        "decision_timing_note": "0.0 s means the rule-based decision is recorded in the same simulation tick; not measured CPU or network latency. Missing observations or decisions are null.",
+    }
+    agg["experiment"] = experiment
     payload: Dict[str, Any] = {
+        "schema_version": 2,
         "simulated": True,
         "realistic_sampling": realistic_sampling,
         "trials_per_condition": trials_per_condition,
         "base_seed": base_seed,
+        "experiment": experiment,
         "summary": agg,
         "trials": [t.to_dict() for t in trials],
     }
@@ -395,12 +426,14 @@ def run_monte_carlo_suite(
             "rmse_path_deviation_m",
             "pre_intervention_delay_s",
             "post_intervention_delay_s",
+            "first_anomaly_s",
+            "detection_decision_delay_s",
             "ground_truth_attack",
             "anomaly_detected",
             "simulated",
         ]
         with csv_path.open("w", newline="", encoding="utf-8") as f:
-            writer = csv.DictWriter(f, fieldnames=fieldnames)
+            writer = csv.DictWriter(f, fieldnames=fieldnames, lineterminator='\n')
             writer.writeheader()
             for tr in trials:
                 row = {k: getattr(tr, k) for k in fieldnames}

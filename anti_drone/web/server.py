@@ -48,7 +48,7 @@ def _number(body: Dict[str, Any], key: str, low: float, high: float) -> None:
 
 @lru_cache(maxsize=4)
 def _all_world_collision_buildings(
-    world_id: str = "port_said",
+    world_id: str = "ny_i95",
 ) -> Tuple[Tuple[Dict[str, Any], float, float, float, float], ...]:
     """Precompute AABBs for all collision buildings in the bundled geographic world."""
     entries: List[Tuple[Dict[str, Any], float, float, float, float]] = []
@@ -368,7 +368,7 @@ class SimulationControllerState:
         self,
         results_dir: Path | None = None,
         start_live_pilot: bool = False,
-        default_world: str = "port_said",
+        default_world: str = "ny_i95",
     ) -> None:
         self.lock = threading.RLock()
         self.results_dir = results_dir or Path("results")
@@ -1093,7 +1093,9 @@ def _make_handler(ctrl: SimulationControllerState, lab: LabAccess | None = None)
             self.send_header("Content-Type", mime or "application/octet-stream")
             self.send_header("Content-Length", str(len(raw)))
             self.send_header("X-Content-Type-Options", "nosniff")
-            self.send_header("Referrer-Policy", "no-referrer")
+            # Optional OSM street tiles require a normal browser Referer. Only
+            # the simulator origin is sent cross-origin, never paths or tokens.
+            self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
             self.end_headers()
             self.wfile.write(raw)
 
@@ -1178,7 +1180,7 @@ def create_server(
     results_dir: Path | None = None,
     start_live_pilot: bool = False,
     lan_enabled: bool = False,
-    default_world: str = "port_said",
+    default_world: str = "ny_i95",
 ) -> Tuple[ThreadingHTTPServer, SimulationControllerState]:
     ctrl = SimulationControllerState(
         results_dir=results_dir,

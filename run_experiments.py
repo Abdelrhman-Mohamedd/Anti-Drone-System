@@ -23,6 +23,7 @@ def main() -> None:
     summary = result["summary"]
     print("\n=== CCY4301 ANTI-DRONE SIMULATION RESULTS [SIMULATED ONLY] ===")
     print(f"Total simulated trials: {summary['total_trials']} ({args.trials} per condition)")
+    print("Benchmark world: New York I-95 (same geographic and safety profile as interactive flight)")
     print("-" * 92)
     print(
         f"{'Scenario':<18} {'Comp%':>7} {'SafeDisr%':>10} {'SafetyBr%':>10} "
@@ -44,6 +45,12 @@ def main() -> None:
         f"Acc={cm['accuracy']*100:.1f}% Prec={cm['precision']*100:.1f}% "
         f"Rec={cm['recall']*100:.1f}% F1={cm['f1_score']*100:.1f}% FPR={cm['false_positive_rate']*100:.1f}%"
     )
+    print("Decision delay = first observed anomaly to recorded decision (simulation time):")
+    for label, stats in summary["scenarios"].items():
+        delay = stats["mean_detection_decision_delay_s"]
+        value = f"{delay:.3f} s" if delay is not None else "n/a (no eligible observation/decision pair)"
+        print(f"  {label}: {value}; samples={stats['decision_delay_samples']}")
+    print(result["experiment"]["decision_timing_note"])
     print(f"Exported JSON, CSV, and 4 SVG charts to: {args.out.resolve()}")
 
 

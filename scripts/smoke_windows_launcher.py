@@ -152,9 +152,12 @@ def launch_and_check(project: Path, *, paired: bool = False, installed: bool = F
             assert state['session_started'] is False
             assert state['start_location_selected'] is False
             assert state['latest']['flight_mode'] == 'PILOT'
+            assert state['config']['site']['world_id'] == 'ny_i95'
+            assert state['config']['site']['outer_half_size'] == 1200
             for asset in ('/', '/app.js', '/studio.css', '/map3d.js', '/viewport3d.js',
                           '/vendor/maplibre-gl.mjs', '/vendor/maplibre-gl-worker.mjs',
-                          '/assets/port-said-world.json', '/help.html', '/lab.html'):
+                          '/assets/ny-i95-world.json', '/assets/ny_i95_scene.bin',
+                          '/assets/drone_pbr.bin', '/help.html', '/lab.html'):
                 with client.open(url + asset, timeout=5) as response:
                     assert response.status == 200, asset
                     assert len(response.read()) > 0, asset

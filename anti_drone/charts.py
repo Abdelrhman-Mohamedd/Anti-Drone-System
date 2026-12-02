@@ -6,6 +6,7 @@ All outputs are labeled [SIMULATED] per CCY4301 academic reporting rules.
 from __future__ import annotations
 
 import html
+import math
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
@@ -51,7 +52,9 @@ def render_trajectory_svg(
     """Render top-down 2D trajectory comparison across baseline and attack runs."""
     w, h = 880, 620
     pad_l, pad_t, plot_size = 60, 82, 480
-    half = site.outer_half_size
+    extent = max((max(abs(p['p_reference']['x']), abs(p['p_reference']['y']))
+                  for points in traces.values() for p in points), default=125)
+    half = min(site.outer_half_size, max(175.0, math.ceil(extent / 25) * 25.0 + 25))
 
     def sx(x: float) -> float:
         return pad_l + ((x + half) / (2 * half)) * plot_size
@@ -59,17 +62,22 @@ def render_trajectory_svg(
     def sy(y: float) -> float:
         return pad_t + ((half - y) / (2 * half)) * plot_size
 
-    parts = [_svg_header(w, h, "Trajectory Comparison: Baseline vs. Cyberattack Effects", "Top-down X-Y projection with Inner Protected Zone (100x100m) and Outer Safety Envelope (300x300m)")]
+    parts = [_svg_header(w, h, "New York I-95: Baseline vs. Cyberattack Effects",
+                         f"Top-down mission view +/-{half:g} m; protected zone {2 * site.protected_half_size:g} m square; outer safety envelope {2 * site.outer_half_size:g} m square")]
 
     # Outer safety perimeter
     parts.append(
         f'  <rect x="{sx(-half):.1f}" y="{sy(half):.1f}" width="{plot_size:.1f}" height="{plot_size:.1f}" '
-        f'fill="#111c33" stroke="#38bdf8" stroke-width="2" stroke-dasharray="6,4"/>\n'
+        f'fill="#111c33" stroke="#64748b" stroke-width="1"/>\n'
     )
     # Grid lines every 50m
-    for g in (-100, -50, 0, 50, 100):
+    for g in range(-int(half // 50) * 50, int(half // 50) * 50 + 1, 50):
         parts.append(f'  <line x1="{sx(g):.1f}" y1="{sy(half):.1f}" x2="{sx(g):.1f}" y2="{sy(-half):.1f}" stroke="#1e293b" stroke-width="1"/>\n')
         parts.append(f'  <line x1="{sx(-half):.1f}" y1="{sy(g):.1f}" x2="{sx(half):.1f}" y2="{sy(g):.1f}" stroke="#1e293b" stroke-width="1"/>\n')
+        parts.append(f'  <text x="{sx(g):.1f}" y="{sy(-half) + 17:.1f}" text-anchor="middle" fill="#94a3b8" font-size="10">{g}</text>\n')
+        parts.append(f'  <text x="{pad_l - 7}" y="{sy(g) + 3:.1f}" text-anchor="end" fill="#94a3b8" font-size="10">{g}</text>\n')
+    parts.append(f'  <text x="{pad_l + plot_size / 2}" y="{h - 12}" text-anchor="middle" fill="#cbd5e1" font-size="12">East x (m)</text>\n')
+    parts.append(f'  <text transform="translate(16,{pad_t + plot_size / 2}) rotate(-90)" text-anchor="middle" fill="#cbd5e1" font-size="12">North y (m)</text>\n')
 
     # Inner protected zone
     p_half = site.protected_half_size
@@ -127,7 +135,8 @@ def render_trajectory_svg(
     parts.append(f'  <text x="{lx + 42}" y="{row_y - 2}" fill="#cbd5e1" font-size="11">Inner Protected Zone (100x100m)</text>\n')
     row_y += 24
     parts.append(f'  <rect x="{lx + 16}" y="{row_y - 12}" width="16" height="12" fill="none" stroke="#38bdf8" stroke-dasharray="3,2"/>\n')
-    parts.append(f'  <text x="{lx + 42}" y="{row_y - 2}" fill="#cbd5e1" font-size="11">Outer Safety Envelope (300x300m)</text>\n')
+    parts.append(f'  <text x="{lx + 42}" y="{row_y - 2}" fill="#cbd5e1" font-size="11">Safety envelope: +/-{site.outer_half_size:g} m</text>\n')
+    parts.append(f'  <text x="{lx + 16}" y="{row_y + 22}" fill="#94a3b8" font-size="10">Mission zoom; safety bounds outside view.</text>\n')
 
     parts.append("</svg>\n")
     out_path.write_text("".join(parts), encoding="utf-8")

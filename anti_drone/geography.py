@@ -7,23 +7,13 @@ import math
 from pathlib import Path
 from typing import Any
 
-ORIGIN = (32.302, 31.265)  # Port Said [longitude, latitude]
-NY_I95_ORIGIN = (-73.9385, 40.8472)  # NYC I-95 Washington Heights [longitude, latitude]
+ORIGIN = (-73.9385, 40.8472)  # NYC I-95 Washington Heights [longitude, latitude]
+NY_I95_ORIGIN = ORIGIN
 METERS_PER_DEGREE = 111319.490793
 ASSETS_DIR = Path(__file__).resolve().parent / 'web/static/assets'
-WORLD_PATH = ASSETS_DIR / 'port-said-world.json'
 NY_WORLD_PATH = ASSETS_DIR / 'ny-i95-world.json'
 
 WORLDS: dict[str, dict[str, Any]] = {
-    'port_said': {
-        'world_id': 'port_said',
-        'name': 'Port Said coast',
-        'origin': ORIGIN,
-        'path': WORLD_PATH,
-        'world_url': '/assets/port-said-world.json',
-        'scene_bin_url': None,
-        'height_note': 'Building heights without OSM height/level tags are estimated.',
-    },
     'ny_i95': {
         'world_id': 'ny_i95',
         'name': 'New York · Interstate 95',
@@ -36,27 +26,27 @@ WORLDS: dict[str, dict[str, Any]] = {
 }
 
 
-def _spec(world_id: str = 'port_said') -> dict[str, Any]:
+def _spec(world_id: str = 'ny_i95') -> dict[str, Any]:
     if world_id not in WORLDS:
         raise ValueError(f'Unknown geographic world: {world_id}')
     return WORLDS[world_id]
 
 
-def to_geographic(x: float, y: float, world_id: str = 'port_said') -> tuple[float, float]:
+def to_geographic(x: float, y: float, world_id: str = 'ny_i95') -> tuple[float, float]:
     """Convert local east/north metres to longitude/latitude at the active world origin."""
     origin = _spec(world_id)['origin']
     return (origin[0] + x / (METERS_PER_DEGREE * math.cos(math.radians(origin[1]))),
             origin[1] + y / METERS_PER_DEGREE)
 
 
-def to_local(lon: float, lat: float, world_id: str = 'port_said') -> tuple[float, float]:
+def to_local(lon: float, lat: float, world_id: str = 'ny_i95') -> tuple[float, float]:
     origin = _spec(world_id)['origin']
     return ((lon - origin[0]) * METERS_PER_DEGREE * math.cos(math.radians(origin[1])),
             (lat - origin[1]) * METERS_PER_DEGREE)
 
 
 @lru_cache(maxsize=4)
-def load_world(world_id: str = 'port_said') -> dict:
+def load_world(world_id: str = 'ny_i95') -> dict:
     """Load the versioned bundled extract once; no runtime network requests."""
     spec = _spec(world_id)
     world = json.loads(spec['path'].read_text(encoding='utf-8'))
@@ -65,12 +55,12 @@ def load_world(world_id: str = 'port_said') -> dict:
     return world
 
 
-def geography_metadata(world_id: str = 'port_said') -> dict:
+def geography_metadata(world_id: str = 'ny_i95') -> dict:
     spec = _spec(world_id)
     world = load_world(world_id)
     return {
         'world_id': spec['world_id'],
-        'available_worlds': ['ny_i95', 'port_said'],
+        'available_worlds': ['ny_i95'],
         'name': spec['name'],
         'origin': list(spec['origin']),
         'coordinate_system': world['coordinate_system'],
@@ -100,7 +90,7 @@ def distance_to_footprint(x: float, y: float, polygon: list) -> float:
 
 
 @lru_cache(maxsize=16)
-def nearby_collision_buildings(half_size: float = 170, world_id: str = 'port_said') -> tuple[dict, ...]:
+def nearby_collision_buildings(half_size: float = 1220, world_id: str = 'ny_i95') -> tuple[dict, ...]:
     """Only include footprints near the containment area in the physics hot path."""
     return tuple(b for b in load_world(world_id)['buildings'] if b.get('collision') and
                  min(p[0] for p in b['polygon']) <= half_size and
