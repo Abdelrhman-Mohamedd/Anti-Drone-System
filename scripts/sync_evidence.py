@@ -8,12 +8,52 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 from pathlib import Path
 import sys
 import tempfile
+import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+
+
+def compare_svg_rendering(expected: str, actual: str) -> float:
+    """Require identical labels/style/structure; allow one 0.1 px rounding unit.
+
+    Trigonometric floating-point evaluation can place a trace vertex on opposite
+    sides of an SVG's one-decimal rounding boundary on Windows and Linux. This
+    tolerance applies ONLY to rendered coordinates, never experiment JSON/CSV.
+    """
+    number = re.compile(r'[-+]?(?:\d+\.\d*|\.\d+|\d+)(?:[eE][-+]?\d+)?')
+    coordinate_attributes = {'x', 'y', 'x1', 'x2', 'y1', 'y2', 'cx', 'cy', 'points', 'd'}
+    largest_difference = 0.0
+
+    def visit(left, right):
+        nonlocal largest_difference
+        if (left.tag != right.tag or left.attrib.keys() != right.attrib.keys()
+                or len(left) != len(right)
+                or (left.text or '').strip() != (right.text or '').strip()
+                or (left.tail or '').strip() != (right.tail or '').strip()):
+            raise ValueError('SVG structure or label changed')
+        for key, value in left.attrib.items():
+            other = right.attrib[key]
+            if value == other:
+                continue
+            if key not in coordinate_attributes or number.sub('#', value) != number.sub('#', other):
+                raise ValueError(f'SVG non-coordinate attribute changed: {key}')
+            a, b = number.findall(value), number.findall(other)
+            if not a or len(a) != len(b):
+                raise ValueError(f'SVG coordinate count changed: {key}')
+            difference = max(abs(float(x) - float(y)) for x, y in zip(a, b))
+            if difference > 0.100000001:
+                raise ValueError(f'SVG {key} differs by {difference:g} px (limit 0.1 px)')
+            largest_difference = max(largest_difference, difference)
+        for a, b in zip(left, right):
+            visit(a, b)
+
+    visit(ET.fromstring(expected), ET.fromstring(actual))
+    return largest_difference
 
 
 def evidence_section(payload: dict) -> str:
@@ -104,9 +144,20 @@ def main() -> None:
             if fresh != payload:
                 raise SystemExit('Published JSON does not match a fresh fixed-seed run.')
             for path in output.rglob('*'):
-                if path.is_file() and path.read_text(encoding='utf-8') != (result_dir / path.relative_to(output)).read_text(encoding='utf-8'):
+                if not path.is_file():
+                    continue
+                expected = (result_dir / path.relative_to(output)).read_text(encoding='utf-8')
+                actual = path.read_text(encoding='utf-8')
+                if expected == actual:
+                    continue
+                if path.suffix != '.svg':
                     raise SystemExit(f'Published artifact differs: {path.relative_to(output)}')
-        print(f"PASS: reproduced {payload['summary']['total_trials']} trials; JSON, CSV, and all four charts match.")
+                try:
+                    difference = compare_svg_rendering(expected, actual)
+                except ValueError as error:
+                    raise SystemExit(f'Published chart differs: {path.name}: {error}') from error
+                print(f'PASS: {path.name} labels/style/structure match; maximum coordinate rounding difference {difference:.3f} px.')
+        print(f"PASS: reproduced {payload['summary']['total_trials']} trials; JSON/CSV match exactly and all four charts match within 0.1 px rendering precision.")
     print('PASS: technical report matches the recorded benchmark.')
 
 

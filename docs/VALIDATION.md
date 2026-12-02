@@ -29,6 +29,10 @@ with every physical PC, GPU, browser, controller, or classroom network.
 published New York dataset and compares full JSON, CSV, all four SVG charts, and
 the technical report's generated numerical section. The report cannot silently
 retain numbers from an earlier world or measurement definition.
+JSON and CSV measurements must match exactly. SVG labels, style, structure, and
+vertex counts must match; rendered coordinates alone allow at most 0.1 pixel
+(one SVG rounding unit) for Windows/Linux floating-point rounding differences.
+This does not relax any numerical result, mission outcome, or statistical check.
 
 The dependency-free Node tests exercise the actual browser minimap controller:
 reference-versus-spoofed position, yaw-to-heading conversion, pan/follow behavior,
