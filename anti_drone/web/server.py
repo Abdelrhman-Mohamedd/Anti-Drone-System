@@ -386,12 +386,15 @@ class SimulationControllerState:
         results_dir: Path | None = None,
         start_live_pilot: bool = False,
         default_world: str = "ny_i95",
+        clear_photos_on_start: bool = False,
     ) -> None:
         self.lock = threading.RLock()
         self.results_dir = results_dir or Path("results")
         self.photos_dir = self.results_dir / "mission-photos"
         self.photo_name = re.compile(r"mission-[a-z_]+-[0-9]+(?:[.][0-9]+)?s-[a-f0-9]{32}[.]png")
         self.pending_photos = {}
+        if clear_photos_on_start:
+            self.clear_photos()
         cfg = apply_world_profile(ScenarioConfig(dt=0.04 if start_live_pilot else 0.1), default_world)
         self.engine = SimulationEngine(cfg, auto_decision=not start_live_pilot)
         if start_live_pilot:
@@ -424,6 +427,18 @@ class SimulationControllerState:
         self._stop_event = threading.Event()
         self._thread = threading.Thread(target=self._loop, daemon=True)
         self._thread.start()
+
+    def clear_photos(self) -> int:
+        """Delete saved mission-*.png photographs from the local gallery directory."""
+        removed = 0
+        with self.lock:
+            self.pending_photos.clear()
+            if self.photos_dir.is_dir():
+                for item in list(self.photos_dir.glob("mission-*.png")):
+                    if self.photo_name.fullmatch(item.name) and item.is_file():
+                        item.unlink(missing_ok=True)
+                        removed += 1
+        return removed
 
     def register_photo(self):
         capture = self.engine.photo_capture
@@ -1286,11 +1301,13 @@ def create_server(
     start_live_pilot: bool = False,
     lan_enabled: bool = False,
     default_world: str = "ny_i95",
+    clear_photos_on_start: bool = False,
 ) -> Tuple[ThreadingHTTPServer, SimulationControllerState]:
     ctrl = SimulationControllerState(
         results_dir=results_dir,
         start_live_pilot=start_live_pilot,
         default_world=default_world,
+        clear_photos_on_start=clear_photos_on_start,
     )
     lab = LabAccess(enabled=lan_enabled)
     try:
@@ -1307,7 +1324,12 @@ def create_server(
 
 
 def run_server(host: str = "127.0.0.1", port: int = 8765) -> None:
-    server, ctrl = create_server(host=host, port=port, start_live_pilot=True)
+    server, ctrl = create_server(
+        host=host,
+        port=port,
+        start_live_pilot=True,
+        clear_photos_on_start=True,
+    )
     print(f"CCY4301 Anti-Drone 3D Game & Console running at http://{host}:{port} [SIMULATION ONLY]")
     try:
         server.serve_forever()

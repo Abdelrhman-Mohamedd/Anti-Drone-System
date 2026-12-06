@@ -127,6 +127,27 @@ class TestWebAPI(unittest.TestCase):
         self.assertEqual(json.loads(self._get("/api/photos")[1]), [name])
         self.assertIsNone(self.ctrl.get_state()["pending_photo"])
 
+    def test_clear_photos_on_start_clears_previous_session_gallery(self):
+        photos_dir = self.ctrl.results_dir / "mission-photos"
+        photos_dir.mkdir(parents=True, exist_ok=True)
+        stale = photos_dir / f"mission-baseline-33.5s-{'a' * 32}.png"
+        keep = photos_dir / "notes.txt"
+        stale.write_bytes(b"stale")
+        keep.write_text("keep", encoding="utf-8")
+        srv, ctrl = create_server(
+            host="127.0.0.1",
+            port=0,
+            results_dir=self.ctrl.results_dir,
+            start_live_pilot=True,
+            clear_photos_on_start=True,
+        )
+        try:
+            self.assertFalse(stale.exists())
+            self.assertTrue(keep.exists())
+        finally:
+            ctrl.shutdown()
+            srv.server_close()
+
     def test_refinery_clicks_clear_terrain_and_reset_uses_current_route(self):
         from anti_drone.config import SiteGeometry
         from anti_drone.geography import terrain_height

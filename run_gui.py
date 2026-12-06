@@ -53,6 +53,7 @@ def main() -> None:
             start_live_pilot=True,
             lan_enabled=args.lan,
             default_world=args.world,
+            clear_photos_on_start=True,
         )
     except OSError as error:
         parser.exit(1, f"Could not start the server: {error}\nTry --port 0 to use an available port.\n")
