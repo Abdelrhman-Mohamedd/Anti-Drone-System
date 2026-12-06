@@ -24,6 +24,19 @@ runtime is extracted into `.runtime/`. Extract the entire ZIP into a writable
 folder. A custom distribution that omits runtime packages needs installed Python
 or a first-time download from python.org. See [runtime licenses](runtime-packages/README.md).
 
+## macOS and Linux
+
+Extract the ZIP, open a terminal in the folder containing `run_gui.py`, and use
+Python 3.10 or later with a WebGL 2 browser. The simulator uses the Python
+standard library and the bundled scene files.
+
+```sh
+python3 run_gui.py --port 0
+```
+
+Keep the terminal open and use the local URL printed after **Simulator ready**.
+Press Ctrl+C in the terminal to stop the server.
+
 ## Command-line startup
 
 ```text
@@ -33,7 +46,7 @@ python run_gui.py --port 8765
 New York I-95 is the only supported world. Port `0` selects an available port.
 Startup is paused, manual-first, and has no selected launch position. Coordinates
 can be entered in ENU metres or geographic latitude/longitude. The operator
-explicitly starts manual flight or selects **Run guided baseline route**.
+explicitly starts manual flight or selects **Run guided imagery mission**.
 
 Keyboard: W/A/S/D, Q/E, Space/Shift. Browser gamepad input supports Mode 2 and
 Classic mappings; physical controller compatibility must be checked on the demo
@@ -82,9 +95,13 @@ control, and the four effects. Results are written to `results/summary.json`,
 `results/trials.csv`, and four labeled SVG charts. The Results workspace shows
 the benchmark world/seed, completion/disruption/safety rates, confusion matrix,
 route offset, and distinct effect-to-detection and detection-to-decision delays.
-The full reference path includes intentional helipad descent. Same-tick decisions
+The route ends above a fenced refinery integrated into the original New York city mesh. The complete Simutrans model and its license are documented in the [refinery asset notes](docs/REFINERY.md). An uninterrupted five-second exposure at the airborne objective records a simulated photograph. With Flight Studio open, a completed exposure automatically saves a 1280 × 800 simulated camera PNG in `results/mission-photos/`. Open **Mission photographs** beneath the 3D view to display or download it. A prevented exposure produces no camera image. The defender aims to prevent collection while preserving flight safety. Same-tick decisions
 are 0.00 seconds of simulation time, not a measurement of CPU or network latency.
 Missing decisions/observations are null, not invented zeroes.
+
+[View a sample mission comparison](results/mission-demo/mission-comparison.png).
+The gallery starts empty on a fresh download. Each installation keeps its own
+captures in `results/mission-photos/`.
 
 ## Optional paired classroom device
 

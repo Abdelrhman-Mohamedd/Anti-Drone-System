@@ -30,7 +30,7 @@ The temporary key is a session credential: share it only with the demonstration 
 ## Demonstrate an effect
 
 1. In **01 Flight Studio** on the host, pick a validated start location and click **Start Manual Flight**
-   (or click **Run guided baseline route**).
+   (or click **Run guided imagery mission**).
 2. On the paired device (`/lab.html`), choose **GPS Spoofing**, **Communication Loss / DoS**, or **Replay Attack**.
 3. Pick a preset or configure the duration, core settings, and any expandable Advanced parameters.
    Presets and edits never launch an effect automatically.

@@ -23,10 +23,14 @@ class TestSharedGeography(unittest.TestCase):
         self.assertIn('New York', world['attribution']['text'])
         self.assertEqual(world['attribution']['license'], 'CC BY 4.0')
         for building in world['buildings']:
-            self.assertTrue(building['id'].isdigit())
+            if building.get('kind') == 'refinery':
+                self.assertTrue(building['id'].startswith('refinery-'))
+                self.assertEqual(building['height_source'], 'imported_mesh')
+            else:
+                self.assertTrue(building['id'].isdigit())
+                self.assertIn(building['height_source'], ('osm', 'levels', 'estimated', 'scene_mesh'))
             self.assertGreaterEqual(len(building['polygon']), 4)
             self.assertGreater(building['height'], building.get('base_z', 0))
-            self.assertIn(building['height_source'], ('osm', 'levels', 'estimated'))
             for x, y in building['polygon']:
                 self.assertTrue(math.isfinite(x) and math.isfinite(y))
 
@@ -44,19 +48,6 @@ class TestSharedGeography(unittest.TestCase):
         self.assertEqual(distance_to_footprint(0, 2, shape), 0)
         self.assertAlmostEqual(distance_to_footprint(3, 3, shape), 2)
         self.assertAlmostEqual(distance_to_footprint(5, 0, shape), 1)
-
-    def test_training_route_is_clear_of_city_geometry(self):
-        world = load_world()
-        corridor = world['training_site']['approach_corridor']
-        for building in nearby_collision_buildings():
-            if float(building.get('base_z', 0)) > 26:
-                continue
-            for a, b in zip(corridor, corridor[1:]):
-                for i in range(21):
-                    t = i / 20
-                    x, y = a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t
-                    self.assertGreater(distance_to_footprint(x, y, building['polygon']), 2,
-                                       f"Mapped building {building['id']} obstructs the virtual approach")
 
 
 class TestNewYorkI95Geography(unittest.TestCase):
@@ -83,22 +74,36 @@ class TestNewYorkI95Geography(unittest.TestCase):
         self.assertEqual(cfg.safety.max_alt, 220.0)
         self.assertEqual(cfg.site.outer_half_size, 1200.0)
         self.assertEqual(cfg.site.buildings, [])
+        refinery = [b for b in world['buildings'] if b.get('kind') == 'refinery']
+        self.assertGreater(len(refinery), 20)
+        target = cfg.site.target_waypoint
+        self.assertEqual(list(target[:2]), world['training_site']['center'])
+        self.assertTrue(any(distance_to_footprint(*target[:2], b['polygon']) == 0 for b in refinery))
+        self.assertLess(max(b['height'] for b in refinery), target[2])
+
+    def test_western_district_has_ground_roads_and_solid_buildings(self):
+        from anti_drone.geography import terrain_height
+        world = load_world()
+        additions = [b for b in world["buildings"] if b["height_source"] == "scene_mesh"]
+        self.assertEqual(len(additions), 38)
+        for x,y in [(-525,-630),(-490,-800),(-342,-805),(-510,-990)]:
+            self.assertGreater(terrain_height(x,y), 35)
+        self.assertTrue(any(r.get("name") == "Avenue junction" for r in world["roads"]))
+        for b in additions:
+            self.assertTrue(b["collision"])
+            x,y = b["polygon"][0]
+            self.assertGreater(b["height"], terrain_height(x,y)+8)
 
     def test_ny_i95_baseline_corridor_is_clear(self):
-        world = load_world('ny_i95')
-        corridor = world['training_site']['approach_corridor']
-        for building in nearby_collision_buildings(world_id='ny_i95'):
-            if float(building.get('base_z', 0.0)) > 26.0:
-                continue
-            for a, b in zip(corridor, corridor[1:]):
-                for i in range(21):
-                    t = i / 20
-                    x, y = a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t
-                    self.assertGreater(
-                        distance_to_footprint(x, y, building['polygon']),
-                        2,
-                        f"NY I-95 structure {building['id']} obstructs the approach corridor",
-                    )
+        cfg = ScenarioConfig()
+        route = cfg.site.reference_route()
+        self.assertEqual([list(p[:2]) for p in route], load_world()['training_site']['approach_corridor'])
+        for a, b in zip(route, route[1:]):
+            for i in range(21):
+                x, y, z = (start + (end-start)*i/20 for start, end in zip(a, b))
+                for building in nearby_collision_buildings():
+                    if building.get('base_z', 0) - 2 <= z <= building['height'] + 2:
+                        self.assertGreater(distance_to_footprint(x, y, building['polygon']), 2, building['id'])
 
 
 if __name__ == '__main__':

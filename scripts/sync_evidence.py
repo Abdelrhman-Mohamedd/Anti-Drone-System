@@ -86,8 +86,8 @@ def evidence_section(payload: dict) -> str:
         lines.append('| ' + ' | '.join(values) + ' |')
     lines += [
         '', 'C/I/D/L = completed / interrupted / diverted / delayed.', '',
-        '**Route offset:** shortest 3D distance to the complete planned route, including the vertical helipad descent to z=0. '
-        'Normal descent is not a path error. Residual baseline offset measures real simulated approach tracking and corner-cutting. '
+        '**Route offset:** shortest 3D distance to the complete planned route, ending at the airborne imagery objective. '
+        'Residual baseline offset measures real simulated approach tracking and corner-cutting. '
         'This geometric metric is not progress or time delay: interpret it together with mission completion and duration.', '',
         '**Three different intervals:** threat identification to effect launch; effect launch to verified inconsistency; '
         'and first observed monitoring anomaly to recorded defensive decision. The last interval is the PDF section 8 decision-delay measure. '

@@ -40,6 +40,118 @@ class TestWebAPI(unittest.TestCase):
         with self._opener.open(req, timeout=15) as resp:
             return resp.status, json.loads(resp.read().decode("utf-8"))
 
+    def test_live_effect_state_between_samples_and_at_expiry(self):
+        # Use the same locked controller methods as the HTTP handlers. Advance
+        # the clock explicitly so a background tick cannot mask stale status.
+        with self.ctrl.lock:
+            for effect in ("gnss_spoofing", "comms_dos", "replay", "unauthorized_cmd"):
+                with self.subTest(effect=effect):
+                    self.ctrl.handle_control({"action":"set_scenario", "attack_type":"none"})
+                    for _ in range(12):
+                        self.ctrl.engine.step()
+                    arm = {"action":"authorize_arm","attack_type":effect,"duration_s":0.5}
+                    if effect == "unauthorized_cmd":
+                        # Keep this lifecycle flight open. An accepted return
+                        # at the starting point can legitimately finish it.
+                        arm["target_requires_auth"] = True
+                    self.assertTrue(self.ctrl.handle_attack(arm)["ok"])
+                    live = self.ctrl.handle_attack({"action":"launch"})["state"]
+                    self.assertTrue(live["latest"]["attack_active"])
+                    self.assertEqual(live["latest"]["attack_type"], effect)
+                    self.assertFalse(live["history"]["telemetry"][-1]["attack_active"])
+                    self.assertIsNone(live["latest"]["command_response"])
+                    self.ctrl.engine.step()
+                    stop = self.ctrl.handle_attack({"action":"stop"})["state"]
+                    self.assertFalse(stop["latest"]["attack_active"])
+                    self.assertTrue(stop["history"]["telemetry"][-1]["attack_active"])
+                    self.assertTrue(self.ctrl.handle_attack(arm)["ok"])
+                    self.assertTrue(self.ctrl.handle_attack({"action":"launch"})["ok"])
+                    for _ in range(9):
+                        self.ctrl.engine.step()
+                    expired = self.ctrl.get_state()
+                    self.assertFalse(expired["latest"]["attack_active"])
+                    self.assertEqual(expired["gate_state"], "EXPIRED")
+                    self.assertFalse(expired["authorized"])
+            self.ctrl.running = False
+
+    def test_receiver_reports_both_command_decisions_and_finished_flight_stays_closed(self):
+        with self.ctrl.lock:
+            for required in (False, True):
+                self.ctrl.handle_control({"action":"set_scenario","attack_type":"none"})
+                self.ctrl.handle_attack({"action":"authorize_arm","attack_type":"unauthorized_cmd",
+                                         "target_requires_auth":required})
+                initial = self.ctrl.handle_attack({"action":"launch"})["state"]
+                self.assertIsNone(initial["latest"]["command_response"])
+                self.ctrl.engine.step()
+                decision = self.ctrl.get_state()["latest"]["command_response"]
+                self.assertEqual(decision["status"], "REJECTED" if required else "ACCEPTED")
+                self.assertEqual(decision["command"], "RTH")
+            self.ctrl.engine.run_to_completion()
+            self.assertFalse(self.ctrl.get_state()["latest"]["attack_active"])
+            for action in ("authorize_arm","launch"):
+                self.assertFalse(self.ctrl.handle_attack({"action":action})["ok"])
+            self.assertTrue(self.ctrl.engine.finished)
+            self.ctrl.running = False
+            reset = self.ctrl.handle_control({"action":"set_scenario","attack_type":"unauthorized_cmd"})
+            self.assertFalse(reset["config"]["attack"]["target_requires_auth"])
+
+    def test_photo_archive_requires_exposure_and_survives_reset(self):
+        import struct
+        import zlib
+        def chunk(kind, payload):
+            return (struct.pack(">I", len(payload)) + kind + payload +
+                    struct.pack(">I", zlib.crc32(kind + payload)))
+        png = (bytes.fromhex("89504e470d0a1a0a") +
+               chunk(b"IHDR", struct.pack(">IIBBBBB", 1280,800,8,0,0,0,0)) +
+               chunk(b"IDAT", zlib.compress(bytes(1281*800))) + chunk(b"IEND", b""))
+        _, empty = self._get("/api/photos")
+        self.assertEqual(json.loads(empty), [])
+        with self.ctrl.lock:
+            self.ctrl.engine.run_to_completion()
+            capture = self.ctrl.get_state()["pending_photo"]
+        name = capture["filename"]
+        path = "/api/photos/" + name
+        def post_image(url, body):
+            req = urllib.request.Request(f"http://127.0.0.1:{self.port}"+url, data=body,
+                                         headers={"Content-Type": "image/png"})
+            with self._opener.open(req) as response:
+                return json.load(response)
+        for url,body in [(path.replace(capture["id"], "0"*32), png),(path, png[:-8])]:
+            with self.assertRaises(urllib.error.HTTPError) as err:
+                post_image(url,body)
+            self.assertEqual(err.exception.code,400)
+        self._post("/api/control", {"action":"reset"})
+        self.assertTrue(post_image(path,png)["saved"])
+        self.assertTrue(post_image(path,png)["saved"])
+        self.assertEqual(self._get(path)[1], png)
+        self.assertEqual(json.loads(self._get("/api/photos")[1]), [name])
+        self.assertIsNone(self.ctrl.get_state()["pending_photo"])
+
+    def test_refinery_clicks_clear_terrain_and_reset_uses_current_route(self):
+        from anti_drone.config import SiteGeometry
+        from anti_drone.geography import terrain_height
+        from urllib.error import HTTPError
+
+        site = SiteGeometry()
+        x, y = site.target_waypoint[:2]
+        floor = terrain_height(x, y)
+        self.assertGreater(floor, 40)
+        explicit = {"action": "set_start_location", "x": x, "y": y, "z": 20}
+        with self.assertRaises(HTTPError) as error:
+            self._post("/api/control", explicit)
+        self.assertEqual(error.exception.code, 400)
+        _, picked = self._post("/api/control", {**explicit, "surface_pick": True})
+        loc = picked["start_location"]
+        self.assertEqual((loc["x"], loc["y"]), (x, y))
+        self.assertGreater(loc["z"], floor + 2)
+        _, custom = self._post("/api/control", {"action": "set_waypoints", "waypoints": [[x,y,20]],
+                                                "surface_pick_last": True})
+        self.assertEqual(custom["waypoints"][-1]["z"], loc["z"])
+        with self.assertRaises(HTTPError):
+            self._post("/api/control", {"action": "set_waypoints", "waypoints": [[x,y,20]]})
+        _, reset = self._post("/api/control", {"action": "reset_waypoints"})
+        self.assertEqual([tuple(p[k] for k in ("x","y","z")) for p in reset["waypoints"]], site.default_waypoints)
+
     def test_static_and_api_endpoints(self) -> None:
         status, html_bytes = self._get("/")
         self.assertEqual(status, 200)

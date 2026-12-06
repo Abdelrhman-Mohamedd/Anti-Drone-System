@@ -41,7 +41,7 @@
         <ol>
           <li>Open <strong>01 Flight Studio</strong>. The simulator boots in standby—no automatic route runs on startup.</li>
           <li>Click anywhere clear on the <strong>3D Tracking Map</strong>, type coordinates (Local ENU metres or Lat/Lon), or click an optional quick-fill spot. Building clearance is validated automatically.</li>
-          <li>Click <strong>Start Manual Flight</strong> to fly freely with keyboard or gamepad. (Or click <em>Run guided baseline route</em> to opt into the scripted CCY4301 mission.)</li>
+          <li>Click <strong>Start Manual Flight</strong> to fly freely with keyboard or gamepad. (Or click <em>Run guided imagery mission</em> to opt into the scripted CCY4301 mission.)</li>
         </ol>
       </article>
       <article class="card">
@@ -65,7 +65,7 @@
       <p>
         Position disagreement is measured as <code>e(k) = norm(p_reported - p_reference)</code> using the shared New York ENU coordinate frame (origin <code>40.8472° N, 73.9385° W</code>).
       </p>
-    <p>The Results benchmark uses this same New York world. Its route reference includes helipad descent. Detection-to-decision delay is simulation time; zero means same-tick assessment, while missing timestamp pairs are n/a.</p>
+    <p>The Results benchmark uses this same New York world. The guided route enters a fictional industrial compound. Five continuous seconds at the airborne objective record a simulated photograph. Detection-to-decision delay is simulation time; zero means same-tick assessment, while missing timestamp pairs are n/a.</p>
     </section>
 
     <section class="grid">
@@ -81,7 +81,7 @@
           Launch with <code>--lan</code> or <code>Start-Paired-Lab.cmd</code>, open <strong>05 Lab &amp; Settings</strong>, and generate a 15-minute pairing key. A teammate opens <code>/lab.html</code> on the same trusted private LAN to apply ONLY the three synthetic effects.
         </p>
         <p class="small">
-          New York I-95 uses the bundled CC BY 4.0 3D scene and its mesh-derived ENU twin, including 584 structure footprints, 3,657 road features, and elevated spans. Collision uses simplified footprint prisms; all outcomes are synthetic.
+          New York I-95 uses the bundled CC BY 4.0 3D scene and its mesh-derived ENU twin, including 622 city and district footprints, 3,666 road features and elevated spans. The integrated Simutrans refinery adds 180 collision prisms derived from its mesh. Collision uses simplified footprint prisms; all outcomes are synthetic.
         </p>
       </article>
     </section>

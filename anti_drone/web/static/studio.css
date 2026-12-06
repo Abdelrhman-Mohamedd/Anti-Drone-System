@@ -288,6 +288,10 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+#flight-safety {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .metric-tile small {
   display: block;
   font-size: 11px;
@@ -1502,3 +1506,11 @@ canvas.mini-chart:last-child { margin-bottom: 0; }
   .coord-grid, .coord-alt-row, .controller-settings, .form-grid { grid-template-columns: 1fr; }
   .result-bars > div { grid-template-columns: 98px 1fr 32px; }
 }
+
+.mission-gallery { padding: 16px; }
+.mission-gallery .card-head { padding: 0; }
+#photo-status { margin: 8px 0; }
+#photo-gallery { display: grid; grid-template-columns: repeat(auto-fill,minmax(155px,1fr)); gap: 12px; }
+#photo-gallery figure { margin: 0; }
+#photo-gallery img { width: 100%; aspect-ratio: 8/5; object-fit: cover; display: block; border-radius: 6px; }
+#photo-gallery figcaption { padding: 6px 0; font-size: 13px; }

@@ -22,8 +22,7 @@ tables and `results/summary.json`, not numbers copied from an older environment.
 
 1. Start `python run_gui.py --port 8765` or the Windows launcher. Show the New York
    scene and paused standby. Enable trails/geofence only if useful for explanation.
-2. Explicitly run the guided no-action baseline. Show approach, alignment, and
-   vertical touchdown on the green H. A five-second hover is not the completion rule.
+2. Explicitly run the guided no-action baseline. Show perimeter entry, five seconds of simulated exposure, and the airborne photo event.
 3. Start a fresh comparable flight. In Attack Lab choose GPS spoofing, configure,
    arm, and apply. Show reported/reference divergence and physical guidance response.
    Stop restores clean inputs without resetting flight time.

@@ -44,6 +44,9 @@ class TestGeographicCollision(unittest.TestCase):
                                                                 Vec3(100, 100, 10.2), Vec3(0, 0, -2))
         self.assertAlmostEqual(position.z, DIAMOND['height'] + backend.body_radius_m)
         self.assertEqual(velocity.z, 0)
+        self.assertEqual(backend.contact_surface, "Roof")
+        lift, _ = backend._resolve_building_contacts(position, Vec3(100, 100, 10.6), Vec3(0, 0, 2))
+        self.assertEqual(lift.z, 10.6)
         high, high_velocity = backend._resolve_building_contacts(Vec3(100, 100, 14),
                                                                 Vec3(100, 100, 13), Vec3(0, 0, -2))
         self.assertEqual(high.z, 13)
@@ -56,7 +59,50 @@ class TestGeographicCollision(unittest.TestCase):
             truth = backend.step(Vec3(8, 0, 0), 0, .1)
             self.assertGreaterEqual(distance_to_footprint(truth.position.x, truth.position.y,
                                                          DIAMOND['polygon']), backend.body_radius_m - 1e-8)
-        self.assertLess(truth.position.x, 95)
+        # At a pointed corner the aircraft can slide around either face.
+        self.assertGreater(truth.position.x, 93)
+
+    def test_glancing_wall_preserves_slide_and_climb(self):
+        backend = self.backend()
+        backend.set_collision_geometry([BuildingBox("Test wall", 0, 10, -20, 20, 160)])
+        p, v = backend._resolve_building_contacts(Vec3(-.5, 0, 150), Vec3(-.2, .2, 150.1), Vec3(3, 2, 1))
+        self.assertEqual(p, Vec3(-.4, .2, 150.1))
+        self.assertEqual(v, Vec3(0, 2, 1))
+        self.assertEqual(backend.contact_surface, "Wall")
+        for x in [-.1, 0, .1]:
+            # Previously overlapping or exactly on an edge: backing away must
+            # work even before the entire body has cleared the buffer.
+            p, v = backend._resolve_building_contacts(Vec3(x, 0, 150), Vec3(x - .05, 0, 150), Vec3(-1, 0, 0))
+            self.assertAlmostEqual(p.x, x - .05)
+            self.assertEqual(v, Vec3(-1, 0, 0))
+
+    def test_pilot_can_release_wall_then_clear_live_alert_without_reset(self):
+        cfg = ScenarioConfig(seed=42, wind_std=0)
+        cfg.site.default_start = (-5, 0, 100)
+        cfg.site.buildings = [BuildingBox("Test wall", 0, 10, -30, 30, 110)]
+        engine = SimulationEngine(cfg)
+        engine.controller.last_yaw_deg = 0
+        engine.controller.set_pilot_input(5, 0, 0)
+        for _ in range(40):
+            snap = engine.step()
+            self.assertLessEqual(snap.p_reference.x, -.4 + 1e-8)
+        latest = engine.get_live_state()["latest"]
+        self.assertEqual(latest["contact_surface"], "Wall")
+        self.assertTrue(latest["active_safety_breach"])
+        engine.controller.set_pilot_input(0, 4, 0)
+        for _ in range(20):
+            engine.step()
+        self.assertLess(engine.backend.get_ground_truth().position.y, -2)
+        engine.controller.set_pilot_input(-5, 0, 0)
+        for _ in range(35):
+            engine.step()
+        latest = engine.get_live_state()["latest"]
+        self.assertLess(latest["p_reference"]["x"], -cfg.safety.min_clearance)
+        self.assertIsNone(latest["contact_surface"])
+        self.assertFalse(latest["active_safety_breach"])
+        self.assertTrue(latest["safety_breach"])
+        self.assertNotEqual(latest["security_status"], "SAFETY_ALERT")
+        self.assertFalse(engine.finished)
 
     def test_safety_checks_actual_bundled_building_footprints(self):
         building = next(b for b in nearby_collision_buildings() if b['height'] >= 4)
@@ -106,7 +152,8 @@ class TestGeographicCollision(unittest.TestCase):
         altitude = (building.get('base_z', 0) + building['height']) / 2
         previous = Vec3(*outside, altitude)
         position, _ = backend._resolve_building_contacts(previous, Vec3(*mid, altitude), Vec3(1, 0, 0))
-        self.assertEqual(position, previous)
+        self.assertAlmostEqual(distance_to_footprint(position.x, position.y, building["polygon"]),
+                               backend.body_radius_m)
         self.assertIsNotNone(backend.last_collision)
 
     def test_geographic_collision_preserves_safe_baseline_route(self):
@@ -130,9 +177,15 @@ class TestGeographicCollision(unittest.TestCase):
         self.assertEqual(pos_under, Vec3(45, 0, 14))
         self.assertEqual(vel_under, Vec3(6, 0, 0))
         self.assertIsNone(backend.last_collision)
+        below, vel = backend._resolve_building_contacts(Vec3(47, 0, 23.5), Vec3(47.1, 0, 23.9), Vec3(1, 0, 2))
+        self.assertEqual(below, Vec3(47.1, 0, 23.6))
+        self.assertEqual(vel, Vec3(1, 0, 0))
+        self.assertEqual(backend.contact_surface, "Underside")
+        released, _ = backend._resolve_building_contacts(below, Vec3(47.2, 0, 23.4), Vec3(1, 0, -2))
+        self.assertEqual(released.z, 23.4)
         # Hitting bridge deck side at z=27m stops horizontal penetration
         pos_deck, vel_deck = backend._resolve_building_contacts(Vec3(39, 0, 27), Vec3(40.2, 0, 27), Vec3(6, 0, 0))
-        self.assertEqual(pos_deck, Vec3(39, 0, 27))
+        self.assertEqual(pos_deck, Vec3(40 - backend.body_radius_m, 0, 27))
         self.assertEqual(vel_deck, Vec3(0, 0, 0))
         self.assertEqual(backend.last_collision, 'I-95 Overpass Span')
 

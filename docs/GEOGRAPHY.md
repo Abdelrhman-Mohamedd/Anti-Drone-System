@@ -1,7 +1,7 @@
 # New York I-95 Geographic and 3D Model
 
 The bundled `ny_i95_scene.bin` PBR scene and `ny-i95-world.json` geographic twin
-are the project's only environment. Rendering assets are preserved. The ENU
+are the project's only environment. The original city mesh and an imported refinery share one binary. The ENU
 origin is longitude -73.9385, latitude 40.8472; x east, y north, z up in metres.
 Physics, navigation conversion, start-position validation, tracking map, and
 numerical experiments all use this world.
@@ -14,7 +14,7 @@ is bundled with the recorded CC BY 4.0 attribution. Preserve the attribution in
 `scripts/compile_ny_i95_world.py`; normal operation uses the included compiled
 assets and does not require compilation, network access, or extra packages.
 
-The scene has 112,024 triangles and 47 PBR draw batches. Its twin contains 584
+Before the refinery import, the city has 112,024 triangles and 47 PBR draw batches. Its twin contains 584
 building/infrastructure footprint records and 3,657 road features. Those records
 are derived from the mesh; they are not claims about independently surveyed
 building counts or heights. Elevated structures carry base/deck heights so the
@@ -24,9 +24,8 @@ collision model permits valid underpass flight and blocks deck contact.
 
 The fictional protected zone is 100 by 100 m. The outer simulation safety envelope
 is 2,400 by 2,400 m, altitude 2-220 m. Threat identification uses 1,150 m; automatic
-effect stopping uses a 15 m perimeter margin. The approach corridor and helipad
-mission are teaching constructs and do not authorize real flight or site targeting.
-The reference path includes the planned final vertical descent to ground level.
+effect stopping uses a 15 m perimeter margin. The approach corridor and fictional industrial compound are teaching constructs and do not authorize real flight or site targeting.
+The route ends at the airborne imagery objective. The imported Simutrans refinery contributes 158,619 triangles and 180 mesh-derived collision prisms. Flight Studio and the minimap display the same fictional installation. See the [model credits and build notes](REFINERY.md).
 
 ## Synchronized 2D map and optional street context
 

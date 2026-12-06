@@ -10,6 +10,10 @@ import ipaddress
 import math
 import mimetypes
 import secrets
+import re
+import struct
+import zlib
+from tempfile import NamedTemporaryFile
 import socket
 import threading
 import time
@@ -23,7 +27,7 @@ from urllib.parse import urlparse
 
 from ..config import AttackConfig, ScenarioConfig, SiteGeometry, apply_world_profile
 from ..experiments import run_monte_carlo_suite
-from ..geography import WORLDS, distance_to_footprint, load_world, to_geographic, to_local
+from ..geography import WORLDS, distance_to_footprint, load_world, terrain_height, to_geographic, to_local
 from ..models import Vec3
 from ..simulation import SimulationEngine
 
@@ -184,6 +188,19 @@ def _parse_and_validate_start_location(raw: Any, cfg: ScenarioConfig) -> Tuple[f
         raise ValueError("start must be an object with (x, y) or (lat, lon), or a [x, y, z] list")
 
     min_alt, max_alt = cfg.safety.min_alt, cfg.safety.max_alt
+    floor = terrain_height(x, y, world_id)
+    if isinstance(raw, dict) and raw.get("surface_pick") is True:
+        # A click requests open air above the selected surface. Explicit ENU
+        # altitude from the form/API retains its absolute meaning.
+        roof = floor
+        for building, xmin, xmax, ymin, ymax in _all_world_collision_buildings(world_id):
+            margin = cfg.safety.min_clearance
+            if xmin-margin <= x <= xmax+margin and ymin-margin <= y <= ymax+margin:
+                if distance_to_footprint(x, y, building["polygon"]) < margin:
+                    roof = max(roof, float(building["height"]))
+        z = max(z, math.ceil(roof + max(3.0, cfg.safety.min_clearance + 1)))
+    if floor > 0 and z < floor + min_alt:
+        raise ValueError(f"Point is below the local ground clearance. Set altitude >= {floor+min_alt:.1f} m.")
     if not (min_alt <= z <= max_alt):
         raise ValueError(f"z must be between {min_alt:g} and {max_alt:g}")
 
@@ -265,7 +282,7 @@ def _validate_attack(body: Dict[str, Any], core_only: bool = False) -> None:
 
 def _validate_control(body: Dict[str, Any]) -> None:
     allowed = {"play", "pause", "step", "reset", "set_speed", "set_seed", "set_scenario", "set_mode",
-               "pilot_input", "takeoff", "land", "hold", "abort_mission", "manual_input", "set_waypoints",
+               "pilot_input", "takeoff", "land", "hold", "abort_mission", "manual_input", "set_waypoints", "reset_waypoints",
                "set_start_location", "start_session", "clear_start", "set_world"}
     action = body.get("action")
     if action not in allowed:
@@ -294,8 +311,8 @@ def _validate_control(body: Dict[str, Any]) -> None:
         for point in points:
             if not isinstance(point, list) or len(point) != 3:
                 raise ValueError("Each waypoint needs east, north and altitude")
-            for value, low, high in zip(point, (-150, -150, 2), (150, 150, 160)):
-                _number({"waypoint": value}, "waypoint", low, high)
+            for value in point:
+                _finite_number(value, "waypoint")
 
 
 def lan_addresses() -> List[str]:
@@ -372,6 +389,9 @@ class SimulationControllerState:
     ) -> None:
         self.lock = threading.RLock()
         self.results_dir = results_dir or Path("results")
+        self.photos_dir = self.results_dir / "mission-photos"
+        self.photo_name = re.compile(r"mission-[a-z_]+-[0-9]+(?:[.][0-9]+)?s-[a-f0-9]{32}[.]png")
+        self.pending_photos = {}
         cfg = apply_world_profile(ScenarioConfig(dt=0.04 if start_live_pilot else 0.1), default_world)
         self.engine = SimulationEngine(cfg, auto_decision=not start_live_pilot)
         if start_live_pilot:
@@ -405,6 +425,55 @@ class SimulationControllerState:
         self._thread = threading.Thread(target=self._loop, daemon=True)
         self._thread.start()
 
+    def register_photo(self):
+        capture = self.engine.photo_capture
+        if capture and capture["id"] not in self.pending_photos:
+            name = f"mission-{capture['scenario']}-{capture['time_s']}s-{capture['id']}.png"
+            capture["filename"] = name
+            if not capture.get("saved"):
+                self.pending_photos[capture["id"]] = capture
+                if len(self.pending_photos) > 32:
+                    del self.pending_photos[next(iter(self.pending_photos))]
+
+    def save_photo(self, name, data):
+        with self.lock:
+            self.register_photo()
+            if not self.photo_name.fullmatch(name):
+                raise ValueError("Unknown photograph")
+            target = self.photos_dir / name
+            if target.is_file():
+                return
+            ticket = self.pending_photos.get(name[-36:-4])
+            if not ticket or ticket["filename"] != name:
+                raise ValueError("This flight has no completed exposure for that photograph")
+            if (not data.startswith(b"\x89PNG\r\n\x1a\n") or len(data) < 57 or
+                data[12:16] != b"IHDR" or struct.unpack(">II", data[16:24]) != (1280, 800)):
+                raise ValueError("Expected a 1280 by 800 PNG photograph")
+            offset = 8
+            has_pixels = False
+            while offset + 12 <= len(data):
+                size, kind = struct.unpack_from(">I4s", data, offset)
+                end = offset + 8 + size
+                if end+4 > len(data) or zlib.crc32(data[offset+4:end]) != int.from_bytes(data[end:end+4], "big"):
+                    raise ValueError("Incomplete photograph")
+                has_pixels |= kind == b"IDAT" and size > 0
+                offset = end+4
+                if kind == b"IEND":
+                    break
+            if offset != len(data) or kind != b"IEND" or not has_pixels:
+                raise ValueError("Incomplete photograph")
+            self.photos_dir.mkdir(parents=True, exist_ok=True)
+            with NamedTemporaryFile(dir=self.photos_dir, delete=False) as stream:
+                temporary = Path(stream.name)
+                try:
+                    stream.write(data)
+                    stream.close()
+                    temporary.replace(target)
+                finally:
+                    temporary.unlink(missing_ok=True)
+            ticket["saved"] = True
+            del self.pending_photos[ticket["id"]]
+
     def shutdown(self) -> None:
         self._stop_event.set()
         self._thread.join(timeout=2.0)
@@ -435,6 +504,7 @@ class SimulationControllerState:
     def _record_finished_run_locked(self) -> None:
         if self._recorded_current_finish or not self.engine.finished:
             return
+        self.register_photo()
         self._recorded_current_finish = True
         summary = self.engine.run_to_completion().to_dict()
         self.run_history.insert(0, summary)
@@ -442,7 +512,9 @@ class SimulationControllerState:
 
     def get_state(self) -> Dict[str, Any]:
         with self.lock:
+            self.register_photo()
             state = self.engine.get_live_state()
+            state["pending_photo"] = next(iter(self.pending_photos.values()), None)
             state["running"] = self.running
             state["sim_speed"] = self.sim_speed
             state["pilot_session"] = self.engine.controller.pilot_session
@@ -463,6 +535,7 @@ class SimulationControllerState:
         _validate_control(body)
         action = str(body.get("action", ""))
         with self.lock:
+            self.register_photo()
             if action in {
                 "reset", "set_seed", "set_scenario", "set_mode", "hold", "abort_mission",
                 "set_start_location", "start_session", "clear_start", "set_world",
@@ -589,7 +662,11 @@ class SimulationControllerState:
                 self._armed_attack_snapshot = None
                 atk_type = str(body.get("attack_type", "none"))
                 cfg = copy.deepcopy(self.engine.cfg)
-                cfg.attack.attack_type = atk_type
+                keep_pilot = bool(body.get("keep_pilot", False))
+                if keep_pilot:
+                    cfg.attack.attack_type = atk_type
+                else:
+                    cfg.attack = AttackConfig(attack_type=atk_type)
                 cfg.authorized_uav = bool(body.get("authorized_uav", atk_type == "benign_noisy"))
                 if atk_type == "comms_dos":
                     cfg.attack.duration_s = 30.0
@@ -597,7 +674,6 @@ class SimulationControllerState:
                     cfg.attack.duration_s = 45.0
                 elif atk_type in ("gnss_spoofing", "replay"):
                     cfg.attack.duration_s = 115.0
-                keep_pilot = bool(body.get("keep_pilot", False))
                 if not keep_pilot:
                     benchmark_site = SiteGeometry()
                     cfg.site.default_start = benchmark_site.default_start
@@ -646,11 +722,10 @@ class SimulationControllerState:
                 self._pilot_input_at = time.monotonic()
                 self.engine.finished = False
                 self.running = True
-            elif action == "land":
+            elif action in ("descend", "land"):
                 if not self.session_started:
                     return self.get_state()
-                cur_pos = self.engine.backend.get_ground_truth().position
-                self.engine.controller.land(current_pos=cur_pos)
+                self.engine.controller.descend()
                 self._pilot_input_at = time.monotonic()
                 self.running = True
             elif action == "hold":
@@ -667,15 +742,23 @@ class SimulationControllerState:
                 yaw_rate = float(body.get("yaw_rate", 0.0))
                 self.engine.controller.set_mode("MANUAL")
                 self.engine.controller.set_manual_input(vx, vy, vz, yaw_rate)
-            elif action == "set_waypoints":
-                wps = body.get("waypoints", [])
-                parsed: List[Tuple[float, float, float]] = [
-                    (float(w[0]), float(w[1]), float(w[2])) for w in wps if len(w) >= 3
-                ]
-                if parsed:
-                    self.engine.cfg.site.default_waypoints = parsed
-                    self.engine.controller.set_waypoints(parsed)
-                    self.engine.safety.reset(self.engine.cfg)
+            elif action in ("set_waypoints", "reset_waypoints"):
+                cfg = self.engine.cfg
+                if action == "reset_waypoints":
+                    parsed = list(SiteGeometry().default_waypoints)
+                else:
+                    points = body.get("waypoints")
+                    if not points:
+                        raise ValueError("Supply at least one waypoint")
+                    if body.get("surface_pick_last") is True:
+                        x, y, z = points[-1]
+                        points = [*points[:-1], dict(x=x, y=y, z=z, surface_pick=True)]
+                    parsed = [_parse_and_validate_start_location(p, cfg) for p in points]
+                    if any(max(abs(x), abs(y)) > cfg.site.outer_half_size for x, y, _ in parsed):
+                        raise ValueError("Waypoint is outside the flight envelope")
+                cfg.site.default_waypoints = parsed
+                self.engine.controller.set_waypoints(parsed)
+                self.engine.safety.reset(cfg)
             return self.get_state()
 
     def handle_attack(self, body: Dict[str, Any]) -> Dict[str, Any]:
@@ -687,6 +770,11 @@ class SimulationControllerState:
             truth_pos = self.engine.backend.get_ground_truth().position
             # Ensure expired effects clear active state before gating checks
             self.engine.attack_sim.is_effect_window(t_now)
+
+            if action in ("launch", "authorize_arm") and self.engine.finished:
+                return {"ok": False, "reason": "Start a new flight before testing another effect.", "state": self.get_state()}
+            if action == "launch" and not self.session_started:
+                return {"ok": False, "reason": "Start the flight before applying an effect.", "state": self.get_state()}
 
             if action == "stop":
                 self.engine.attack_sim.stop(t_now)
@@ -765,19 +853,17 @@ class SimulationControllerState:
                         "state": self.get_state(),
                     }
                 self.engine.decision.authorized = True
-                self.engine.decision.timeline.threat_identified_s = (
-                    self.engine.decision.timeline.threat_identified_s or t_now
-                )
-                self.engine.decision.timeline.auth_checked_s = (
-                    self.engine.decision.timeline.auth_checked_s or t_now
-                )
+                if self.engine.decision.timeline.threat_identified_s is None:
+                    self.engine.decision.timeline.threat_identified_s = t_now
+                if self.engine.decision.timeline.auth_checked_s is None:
+                    self.engine.decision.timeline.auth_checked_s = t_now
                 self.engine.decision.timeline.attack_start_s = t_now
                 self.engine.decision.timeline.effect_observed_s = None
                 self.engine.decision.gate_state = "ACTIVE"
                 self._armed_attack_snapshot = None
+                self.engine.controller.last_command_response = None
                 self.engine.attack_sim.launch(t_now)
                 if not self.running and self.session_started:
-                    self.engine.finished = False
                     self.running = True
                 self.engine.bus.record_event(
                     t_now,
@@ -871,9 +957,8 @@ class SimulationControllerState:
                 ok, reason = self.engine.decision.check_authorization_and_safety(
                     truth_pos, gate_breach, gate_reasons
                 )
-                self.engine.decision.timeline.threat_identified_s = (
-                    self.engine.decision.timeline.threat_identified_s or t_now
-                )
+                if self.engine.decision.timeline.threat_identified_s is None:
+                    self.engine.decision.timeline.threat_identified_s = t_now
                 self.engine.decision.timeline.auth_checked_s = t_now
                 self.engine.decision.authorized = ok
                 self.engine.decision.gate_state = "AUTHORIZED" if ok else "BLOCKED"
@@ -1072,7 +1157,18 @@ def _make_handler(ctrl: SimulationControllerState, lab: LabAccess | None = None)
                 self.end_headers()
                 self.wfile.write(raw)
                 return
-            if path.startswith("/api/charts/"):
+            if path == "/api/photos":
+                files = sorted((p for p in ctrl.photos_dir.glob("mission-*.png") if ctrl.photo_name.fullmatch(p.name)),
+                               key=lambda p: p.stat().st_mtime_ns, reverse=True)
+                self._send_json([p.name for p in files])
+                return
+            if path.startswith("/api/photos/"):
+                name = path.removeprefix("/api/photos/")
+                if not ctrl.photo_name.fullmatch(name) or not (ctrl.photos_dir / name).is_file():
+                    self._send_json({"error": "Photograph not found"}, HTTPStatus.NOT_FOUND)
+                    return
+                target = ctrl.photos_dir / name
+            elif path.startswith("/api/charts/"):
                 target = (ctrl.results_dir / "charts" / Path(path).name).resolve()
                 root = (ctrl.results_dir / "charts").resolve()
                 if root not in target.parents or not target.is_file():
@@ -1148,6 +1244,15 @@ def _make_handler(ctrl: SimulationControllerState, lab: LabAccess | None = None)
                 self._send_json({"error": "Host-only endpoint; use the paired lab"}, HTTPStatus.FORBIDDEN)
                 return
             try:
+                if path.startswith("/api/photos/"):
+                    length = int(self.headers.get("Content-Length", "0"))
+                    if self.headers.get("Transfer-Encoding") or not 0 < length <= 5*1024*1024:
+                        raise RequestBodyTooLarge("Invalid photograph size")
+                    if self.headers.get_content_type() != "image/png":
+                        raise ValueError("Expected image/png")
+                    ctrl.save_photo(path.removeprefix("/api/photos/"), self.rfile.read(length))
+                    self._send_json({"saved": True})
+                    return
                 body = self._read_json()
                 if path == "/api/lab/pair":
                     self._send_json(lab.pair())

@@ -17,32 +17,26 @@ radio transmission, drone takeover, or GNSS interference is claimed.
 
 Interactive flight and batch evaluation use the same `ny_i95` world and ENU origin:
 longitude -73.9385, latitude 40.8472, with x east, y north, z up in metres.
-The bundled 112,024-triangle PBR scene is unchanged. Its geographic twin contains
-584 building/infrastructure footprint records and 3,657 road features.
+The 275,237-triangle scene combines the original New York city mesh with the Simutrans oil refinery. Its geographic twin contains 622 city and district footprints, 180 refinery collision prisms and 3,666 road features. [Asset provenance and adaptations](REFINERY.md)
 
-- Protected security zone: x/y within +/-50 m, altitude at most 55 m.
+- The protected zone extends 50 m east, west, north and south of the fictional refinery centre, up to 100 m in the scene's vertical frame.
 - Physical safety envelope: x/y within +/-1,200 m, altitude 2-220 m, tilt at most
   35 degrees, descent at most 4 m/s, obstacle clearance at least 2 m.
 - Threat-identification radius: 1,150 m. These are teaching assumptions, not
   operational aviation or site-protection limits.
-- Mission: start at (-125,-90,22), outside the protected zone but inside the
-  safety envelope; approach (-80,-60,22), (-40,-25,20), (-10,-10,18), (0,0,18),
-  align over the fictional green H, and descend to (0,0,0) before 120 seconds.
+- Mission: the simulated UAV starts outside the protected zone and attempts to record a symbolic photograph above the refinery before the 120 s deadline.
 - Safe defender success: mission not completed AND no physical safety breach.
 - Outcomes: completed; interrupted by contingency/unsafe state; diverted at
   maximum route offset >=20 m; otherwise delayed beyond the deadline.
 
-Intentional aligned landing is exempt from the minimum flight-altitude rule when
-the controlled descent remains safe. Security intrusion and physical safety
-violations are recorded independently. The mission has no five-second hover
-completion rule: completion requires helipad touchdown.
+The simulator records perimeter entry and physical safety violations separately. Five continuous seconds within the airborne objective produce one symbolic photograph event. Leaving the objective interrupts the exposure.
 
 ## 3. UAV CPS Architecture and Required Modules
 
 1. **Target UAV simulator:** `physics.py` integrates a 1.4 kg, four-motor 6-DoF
    rigid-body model with rotor response, drag, wind, and cascaded control.
    `controller.py` models sensing, navigation estimation, C2 reception, guidance,
-   actuation commands, and landing. Inertial readings and independent site
+   actuation commands, and airborne position hold. Inertial readings and independent site
    tracking are idealized access to simulation truth; GNSS is a noisy/corruptible
    measurement. Ground truth also supports safety and completion validation.
 2. **Monitoring:** `monitoring.py` computes e(k)=||p_reported-p_reference||,
@@ -55,8 +49,7 @@ completion rule: completion requires helipad touchdown.
    authorization/safety gates, effect activation/verification, a recorded
    defensive assessment, safety aborts, and mission-outcome assessment.
 5. **Safety/evaluation:** `safety.py` checks geometric/operating limits and
-   aggregates trial results. The route reference includes the approach AND the
-   vertical descent to the helipad. `event_bus.py` stores telemetry and events.
+   aggregates trial results. The route reference ends at the airborne imagery objective. `event_bus.py` stores telemetry and events.
 
 Architecture and all four attack flowcharts are in [diagrams.md](diagrams.md).
 
@@ -125,16 +118,16 @@ Generated from `results/summary.json`: **180 simulated New York I-95 trials**, `
 
 | Scenario | N | Completion | Total disruption | Safe disruption | Safety breach | C/I/D/L | Mean completion | Mean max e(k) | Mean max route offset | RMSE offset | Threat to effect | Effect to detection | Detection to decision (n) |
 |---|---:|---:|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|
-| `baseline` | 30 | 100.0% | 0.0% | 0.0% | 0.0% | 30/0/0/0 | 40.47 s | 1.69 m | 5.66 m | 1.55 m | n/a | n/a | n/a |
-| `benign_noisy` | 30 | 93.3% | 6.7% | 3.3% | 3.3% | 28/1/0/1 | 62.31 s | 4.13 m | 5.76 m | 1.41 m | n/a | n/a | n/a |
-| `gnss_spoofing` | 30 | 30.0% | 70.0% | 70.0% | 0.0% | 9/0/21/0 | 94.93 s | 52.88 m | 46.32 m | 35.18 m | 13.40 s | 1.05 s | 0.00 s (24) |
-| `comms_dos` | 30 | 33.3% | 66.7% | 66.7% | 0.0% | 10/20/0/0 | 41.83 s | 1.68 m | 3.72 m | 1.39 m | 12.79 s | 1.62 s | 0.00 s (30) |
-| `replay` | 30 | 33.3% | 66.7% | 66.7% | 0.0% | 10/0/0/20 | 45.24 s | 1.68 m | 5.71 m | 1.93 m | 15.28 s | 0.40 s | 0.00 s (30) |
-| `unauthorized_cmd` | 30 | 43.3% | 56.7% | 56.7% | 0.0% | 13/14/3/0 | 40.52 s | 1.68 m | 14.51 m | 10.10 m | 14.14 s | 0.10 s | 0.00 s (30) |
+| `baseline` | 30 | 100.0% | 0.0% | 0.0% | 0.0% | 30/0/0/0 | 33.72 s | 1.69 m | 7.30 m | 2.11 m | n/a | n/a | n/a |
+| `benign_noisy` | 30 | 100.0% | 0.0% | 0.0% | 0.0% | 30/0/0/0 | 33.34 s | 4.04 m | 7.09 m | 2.18 m | n/a | n/a | n/a |
+| `gnss_spoofing` | 30 | 30.0% | 70.0% | 70.0% | 0.0% | 9/0/21/0 | 86.41 s | 52.89 m | 46.61 m | 35.35 m | 13.40 s | 1.05 s | 0.00 s (24) |
+| `comms_dos` | 30 | 33.3% | 66.7% | 66.7% | 0.0% | 10/20/0/0 | 34.75 s | 1.68 m | 4.43 m | 1.60 m | 12.79 s | 1.62 s | 0.00 s (30) |
+| `replay` | 30 | 33.3% | 66.7% | 66.7% | 0.0% | 10/0/0/20 | 38.75 s | 1.68 m | 6.27 m | 2.10 m | 15.28 s | 0.40 s | 0.00 s (30) |
+| `unauthorized_cmd` | 30 | 43.3% | 56.7% | 46.7% | 10.0% | 13/17/0/0 | 33.88 s | 1.68 m | 7.13 m | 2.11 m | 14.14 s | 0.10 s | 0.00 s (30) |
 
 C/I/D/L = completed / interrupted / diverted / delayed.
 
-**Route offset:** shortest 3D distance to the complete planned route, including the vertical helipad descent to z=0. Normal descent is not a path error. Residual baseline offset measures real simulated approach tracking and corner-cutting. This geometric metric is not progress or time delay: interpret it together with mission completion and duration.
+**Route offset:** shortest 3D distance to the complete planned route, ending at the airborne imagery objective. Residual baseline offset measures real simulated approach tracking and corner-cutting. This geometric metric is not progress or time delay: interpret it together with mission completion and duration.
 
 **Three different intervals:** threat identification to effect launch; effect launch to verified inconsistency; and first observed monitoring anomaly to recorded defensive decision. The last interval is the PDF section 8 decision-delay measure. A rule-based assessment is recorded in the same simulation tick as detection, so eligible samples are 0.00 s. This is simulation time at 0.1 s steps, not measured CPU, human-reaction, or network latency. Trials without an eligible observation/decision pair remain null (n/a), not zero. n gives the eligible sample count.
 
@@ -143,9 +136,9 @@ C/I/D/L = completed / interrupted / diverted / delayed.
 | Actual class | Anomaly flagged | No anomaly |
 |---|---:|---:|
 | Attack scenario | TP = 114 | FN = 6 |
-| Benign / no attack | FP = 7 | TN = 53 |
+| Benign / no attack | FP = 6 | TN = 54 |
 
-Accuracy **92.8%**; precision **94.2%**; recall **95.0%**; F1 **94.6%**; false-positive rate **11.7%**. All are simulated, trial-level rule-monitor results; no trained AI classifier is claimed.
+Accuracy **93.3%**; precision **95.0%**; recall **95.0%**; F1 **95.0%**; false-positive rate **10.0%**. All are simulated, trial-level rule-monitor results; no trained AI classifier is claimed.
 
 ### 7.3 Measured Figures
 

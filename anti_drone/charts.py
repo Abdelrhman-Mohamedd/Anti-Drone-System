@@ -81,9 +81,10 @@ def render_trajectory_svg(
 
     # Inner protected zone
     p_half = site.protected_half_size
+    cx, cy, _ = site.target_waypoint
     pw = sx(p_half) - sx(-p_half)
     parts.append(
-        f'  <rect x="{sx(-p_half):.1f}" y="{sy(p_half):.1f}" width="{pw:.1f}" height="{pw:.1f}" '
+        f'  <rect x="{sx(cx-p_half):.1f}" y="{sy(cy+p_half):.1f}" width="{pw:.1f}" height="{pw:.1f}" '
         f'fill="rgba(239,68,68,0.12)" stroke="#ef4444" stroke-width="2"/>\n'
     )
 

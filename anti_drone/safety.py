@@ -8,7 +8,7 @@ from typing import Any, Deque, Dict, List, Optional
 
 from .config import BuildingBox, ScenarioConfig
 from .event_bus import TelemetryEventBus
-from .geography import distance_to_footprint, nearby_collision_buildings
+from .geography import distance_to_footprint, nearby_collision_buildings, terrain_height
 from .models import (
     TrialSummary,
     UAVState,
@@ -75,8 +75,8 @@ class SafetyAndEvaluationModule:
 
         # 1. Inner Protected Zone (Security Boundary)
         in_protected = (
-            abs(p.x) <= site.protected_half_size
-            and abs(p.y) <= site.protected_half_size
+            abs(p.x - site.target_waypoint[0]) <= site.protected_half_size
+            and abs(p.y - site.target_waypoint[1]) <= site.protected_half_size
             and p.z <= site.protected_max_alt
         )
         if in_protected and not self.protected_zone_intruded:
@@ -93,10 +93,7 @@ class SafetyAndEvaluationModule:
         step_reasons: List[str] = []
         if abs(p.x) > site.outer_half_size or abs(p.y) > site.outer_half_size:
             step_reasons.append("OUTER_PERIMETER_BREACH")
-        tx, ty, _ = site.target_waypoint
-        over_helipad = math.hypot(p.x - tx, p.y - ty) <= (site.target_radius + 2.5)
-        safe_pad_landing = intentional_landing and over_helipad and (-truth.velocity.z <= lim.max_descent_rate)
-        if p.z < lim.min_alt and not safe_pad_landing:
+        if p.z < terrain_height(p.x, p.y, site.world_id) + lim.min_alt:
             step_reasons.append("LOW_ALTITUDE")
         if p.z > lim.max_alt:
             step_reasons.append("HIGH_ALTITUDE")

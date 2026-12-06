@@ -6,7 +6,7 @@ effects and outcomes are offline simulations, not operational counter-UAV tools.
 ## Scenario and working system (PDF sections 1-4)
 
 New York I-95 is the only world. A fictional restricted mission zone, explicit
-approach/helipad landing mission, no-action baseline, security objective, outcome
+airborne imagery mission, no-action baseline, security objective, outcome
 criteria, and distinct physical safety envelope are defined in `config.py` and
 the technical report. Manual flight starts paused until the pilot explicitly
 chooses a valid location and starts; the guided benchmark is an explicit action.
@@ -26,15 +26,14 @@ replay, and unauthorized command. Each affects the closed-loop information path.
 Attack Lab uses choose -> configure -> arm -> apply -> stop. Friendly-target and
 physical safety checks gate intervention. No parameter edit silently launches.
 
-The guided mission approaches and lands on the green H; touchdown completes the
-mission. Batch conditions preserve a shared start/mission, include a no-action
+The guided mission enters the fictional industrial compound and completes a simulated aerial photograph. Batch conditions preserve a shared start/mission, include a no-action
 baseline, vary one effect at a time, and record assumptions, telemetry, control
 state, intervention timeline, mission outcome, and safety violations.
 
 ## Measures and evidence (PDF section 8)
 
 - Completion, total disruption, safe disruption, independent safety-breach rate.
-- Complete-route 3D path offset including descent, and position disagreement e(k).
+- Complete-route 3D path offset to the airborne objective, and position disagreement e(k).
 - Threat-to-effect, effect-to-detection, and observed-anomaly-to-decision intervals.
 - Eligible delay sample counts; missing timestamps remain null. Same-tick
   decisions are zero simulation seconds, not CPU/network measurements.

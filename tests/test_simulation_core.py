@@ -91,6 +91,7 @@ class TestSimulationCore(unittest.TestCase):
 
     def test_safety_envelope_catches_low_altitude_and_outer_perimeter(self) -> None:
         cfg = ScenarioConfig(seed=10, attack=AttackConfig(attack_type="none"))
+        cfg.site.default_start = (-125., -90., 22.)
         eng = SimulationEngine(cfg)
         eng.controller.set_mode("MANUAL")
         eng.controller.set_manual_input(0.0, 0.0, -3.5)
@@ -107,47 +108,44 @@ class TestSimulationCore(unittest.TestCase):
         eng2.step()
         self.assertTrue(eng2.safety.safety_breach)
 
-    def test_ny_i95_helipad_precision_alignment_and_ground_touchdown(self) -> None:
-        cfg = apply_world_profile(ScenarioConfig(seed=42, attack=AttackConfig(attack_type="none")), "ny_i95")
-        self.assertEqual(cfg.site.target_waypoint, (0.0, 0.0, 18.0))
+    def test_descent_stops_above_refinery_access_road(self):
+        from anti_drone.geography import terrain_height
+        cfg = ScenarioConfig()
+        x, y = -303., -629.
+        floor = terrain_height(x, y)
+        self.assertGreater(floor, 40)
+        cfg.site.default_start = (x, y, floor + 3)
         eng = SimulationEngine(cfg)
-        summary = eng.run_to_completion()
-        self.assertEqual(summary.outcome, "completed")
-        self.assertFalse(summary.safety_breach)
-        # Confirm it entered LANDING phase and descended smoothly past 18 m down to (0, 0, 0)
-        modes = {snap.flight_mode for snap in eng.bus.telemetry_history}
-        self.assertIn("LANDING", modes)
-        final_pos = eng.backend.get_ground_truth().position
-        self.assertLess(abs(final_pos.x), 0.35)
-        self.assertLess(abs(final_pos.y), 0.35)
-        self.assertLessEqual(final_pos.z, 0.08)
+        body = eng.backend
+        for _ in range(100):
+            sample = body.step(Vec3(0, 0, -2), 35, 0.04)
+            self.assertGreaterEqual(sample.position.z + 1e-6,
+                                    terrain_height(sample.position.x, sample.position.y) + body.body_radius_m)
+        self.assertAlmostEqual(sample.position.z, floor + body.body_radius_m, places=2)
 
-        # Also verify manual PILOT 'land()' near the helipad centers and lands cleanly on (0, 0, 0)
-        eng_pilot = SimulationEngine(cfg, auto_decision=False)
-        eng_pilot.reset(cfg, auto_decision=False, pilot_mode=True)
-        eng_pilot.backend.teleport(Vec3(4.5, -3.5, 16.0))
-        eng_pilot.controller.p_reported = Vec3(4.5, -3.5, 16.0)
-        eng_pilot.controller.land(current_pos=Vec3(4.5, -3.5, 16.0))
-        for _ in range(250):
-            eng_pilot.step()
-            if eng_pilot.controller.landed:
-                break
-        self.assertTrue(eng_pilot.controller.landed)
-        self.assertFalse(eng_pilot.safety.safety_breach)
-        p_land = eng_pilot.backend.get_ground_truth().position
-        self.assertLess(abs(p_land.x), 0.45)
-        self.assertLess(abs(p_land.y), 0.45)
-        self.assertLessEqual(p_land.z, 0.08)
+    def test_guided_and_pilot_photo_events(self):
+        cfg = ScenarioConfig()
+        guided = SimulationEngine(cfg)
+        guided.run_to_completion()
+        events = [e.event_type for e in guided.bus.events]
+        self.assertLess(events.index("PROTECTED_ZONE_INTRUSION"), events.index("MISSION_ACTION_COMPLETE"))
+        self.assertNotIn("LANDING", {s.flight_mode for s in guided.bus.telemetry_history})
+        self.assertGreater(guided.bus.latest().p_reference.z, 15)
+        pilot = SimulationEngine(cfg)
+        cfg.site.default_start = cfg.site.target_waypoint
+        pilot.reset(cfg, pilot_mode=True)
+        for _ in range(65):
+            pilot.step()
+        self.assertEqual(sum(e.event_type == "MISSION_ACTION_COMPLETE" for e in pilot.bus.events), 1)
+        self.assertEqual(pilot.controller.flight_mode, "PILOT")
 
-    def test_gnss_spoofing_disrupts_helipad_landing_even_with_moderate_bias(self) -> None:
-        # Moderate 6.5 m GPS spoof applied right as the UAV arrives over (0, 0, 18) must pull it off the H
-        # and prevent landing completion (landing controller must trust filtered GNSS, not omniscient truth).
+    def test_photo_completion_uses_physical_position_after_navigation_recovers(self) -> None:
         cfg = apply_world_profile(
             ScenarioConfig(
                 seed=42,
                 attack=AttackConfig(
                     attack_type="gnss_spoofing",
-                    start_time_s=28.0,
+                    start_time_s=15.0,
                     duration_s=90.0,
                     spoof_bias_xyz=(5.5, -3.5, 0.0),
                     spoof_mode="ramp",
@@ -158,43 +156,16 @@ class TestSimulationCore(unittest.TestCase):
         )
         eng = SimulationEngine(cfg)
         summary = eng.run_to_completion()
-        self.assertNotEqual(summary.outcome, "completed")
-        self.assertTrue(summary.success)
+        self.assertEqual(summary.outcome, "completed")
+        self.assertFalse(summary.success)
+        samples = list(eng.bus.telemetry_history)[-50:]
+        for sample in samples:
+            p = sample.p_reference
+            self.assertLessEqual(sum((v - t)**2 for v, t in zip((p.x, p.y, p.z), cfg.site.target_waypoint)), cfg.site.target_radius**2)
         self.assertFalse(summary.safety_breach)
         self.assertGreater(summary.max_ek_m, 5.5)
 
-        # In PILOT mode, GPS spoofing launched mid-auto-landing must cleanly cancel landing_active & pull UAV away
-        cfg_pilot = apply_world_profile(
-            ScenarioConfig(
-                seed=42,
-                attack=AttackConfig(
-                    attack_type="gnss_spoofing",
-                    start_time_s=0.0,
-                    duration_s=30.0,
-                    spoof_bias_xyz=(20.0, -15.0, 0.0),
-                    spoof_mode="step",
-                ),
-            ),
-            "ny_i95",
-        )
-        eng_p = SimulationEngine(cfg_pilot, auto_decision=False)
-        eng_p.reset(cfg_pilot, auto_decision=False, pilot_mode=True)
-        eng_p.backend.teleport(Vec3(0.5, -0.5, 12.0))
-        eng_p.controller.p_reported = Vec3(0.5, -0.5, 12.0)
-        eng_p.controller.land(current_pos=Vec3(0.5, -0.5, 12.0))
-        for _ in range(15):
-            eng_p.step()
-        self.assertTrue(eng_p.controller.landing_active)
-        eng_p.attack_sim.launch(eng_p.backend.get_ground_truth().time_s)
-        for _ in range(30):
-            eng_p.step()
-        self.assertFalse(eng_p.controller.landing_active)
-        self.assertFalse(eng_p.controller.pilot_auto_land)
-        self.assertEqual(eng_p.controller.flight_mode, "PILOT")
-        p_after = eng_p.backend.get_ground_truth().position
-        self.assertGreater(abs(p_after.x) + abs(p_after.y), 3.0)
-
-    def test_comms_dos_blackout_aborts_helipad_landing_into_hover_and_rth(self) -> None:
+    def test_comms_dos_blackout_interrupts_photo_into_hover_and_rth(self) -> None:
         cfg = apply_world_profile(
             ScenarioConfig(
                 seed=42,
@@ -209,23 +180,23 @@ class TestSimulationCore(unittest.TestCase):
         )
         eng = SimulationEngine(cfg, auto_decision=False)
         eng.reset(cfg, auto_decision=False, pilot_mode=True)
-        eng.backend.teleport(Vec3(0.4, -0.3, 14.0))
-        eng.controller.p_reported = Vec3(0.4, -0.3, 14.0)
-        eng.controller.land(current_pos=Vec3(0.4, -0.3, 14.0))
+        x, y, z = cfg.site.target_waypoint
+        eng.backend.teleport(Vec3(x + 0.4, y - 0.3, z))
+        eng.controller.p_reported = Vec3(x + 0.4, y - 0.3, z - 4)
+        eng.controller.hold()
         for _ in range(15):
             eng.step()
-        self.assertTrue(eng.controller.landing_active)
+        self.assertGreater(eng.controller.hover_timer_s, 0)
         eng.attack_sim.launch(eng.backend.get_ground_truth().time_s)
         for _ in range(30):  # 3.0 s -> CONTINGENCY_HOVER
             eng.step()
         self.assertEqual(eng.controller.flight_mode, "CONTINGENCY_HOVER")
-        self.assertFalse(eng.controller.landing_active)
-        self.assertFalse(eng.controller.pilot_auto_land)
+        self.assertIsNone(eng.controller.completion_time_s)
         for _ in range(35):  # > 5.0 s -> CONTINGENCY_RTH
             eng.step()
         self.assertEqual(eng.controller.flight_mode, "CONTINGENCY_RTH")
 
-    def test_replay_with_deep_window_aborts_active_helipad_landing(self) -> None:
+    def test_replay_interrupts_active_exposure(self) -> None:
         cfg = apply_world_profile(
             ScenarioConfig(
                 seed=42,
@@ -239,24 +210,21 @@ class TestSimulationCore(unittest.TestCase):
             "ny_i95",
         )
         eng = SimulationEngine(cfg, auto_decision=False)
-        # Let autonomous flight reach LANDING over (0, 0, 18) -> descending
         for _ in range(420):
             snap = eng.step()
-            if snap.flight_mode == "LANDING" and snap.p_reference.z < 14.0:
+            if eng.controller.hover_timer_s >= 1.0:
                 break
-        self.assertTrue(eng.controller.landing_active)
-        # Launch deep-history Replay -> replays earlier waypoint away from (0, 0, 18) and must abort landing!
+        self.assertGreater(eng.controller.hover_timer_s, 0)
         eng.attack_sim.launch(eng.backend.get_ground_truth().time_s)
         for _ in range(40):
             eng.step()
-        self.assertFalse(eng.controller.landing_active)
+        self.assertIsNone(eng.controller.completion_time_s)
         self.assertEqual(eng.controller.flight_mode, "SCRIPTED")
         alert_codes = {a.code for a in eng.bus.alerts}
         self.assertIn("STALE_MESSAGE", alert_codes)
         self.assertNotIn("LINK_DEGRADATION", alert_codes)
 
-    def test_unauthorized_divert_sets_unauth_mode_aborts_landing_and_auth_blocks(self) -> None:
-        # 1. Auth disabled + DIVERT launched mid-helipad-landing: must abort landing, enter UNAUTH_DIVERT, 0% packet loss
+    def test_unauthorized_divert_interrupts_exposure_and_auth_blocks(self) -> None:
         cfg_div = apply_world_profile(
             ScenarioConfig(
                 seed=42,
@@ -272,23 +240,23 @@ class TestSimulationCore(unittest.TestCase):
         )
         eng = SimulationEngine(cfg_div, auto_decision=False)
         eng.reset(cfg_div, auto_decision=False, pilot_mode=True)
-        eng.backend.teleport(Vec3(0.4, -0.4, 14.0))
-        eng.controller.p_reported = Vec3(0.4, -0.4, 14.0)
-        eng.controller.land(current_pos=Vec3(0.4, -0.4, 14.0))
+        x, y, z = cfg_div.site.target_waypoint
+        eng.backend.teleport(Vec3(x + 0.4, y - 0.4, z))
+        eng.controller.p_reported = Vec3(x + 0.4, y - 0.4, z - 4)
+        eng.controller.hold()
         for _ in range(15):
             eng.step()
-        self.assertTrue(eng.controller.landing_active)
+        self.assertGreater(eng.controller.hover_timer_s, 0)
         eng.attack_sim.launch(eng.backend.get_ground_truth().time_s)
         for _ in range(40):
             eng.step()
-        self.assertFalse(eng.controller.landing_active)
+        self.assertIsNone(eng.controller.completion_time_s)
         self.assertEqual(eng.controller.flight_mode, "UNAUTH_DIVERT")
         self.assertEqual(eng.bus.latest().packet_loss_rate, 0.0)
         alert_codes = {a.code for a in eng.bus.alerts}
         self.assertIn("UNAUTH_COMMAND", alert_codes)
         self.assertNotIn("LINK_DEGRADATION", alert_codes)
 
-        # 2. Auth enabled: forged DIVERT is rejected, landing continues cleanly to touchdown!
         cfg_auth = apply_world_profile(
             ScenarioConfig(
                 seed=42,
@@ -304,15 +272,16 @@ class TestSimulationCore(unittest.TestCase):
         )
         eng_auth = SimulationEngine(cfg_auth, auto_decision=False)
         eng_auth.reset(cfg_auth, auto_decision=False, pilot_mode=True)
-        eng_auth.backend.teleport(Vec3(0.4, -0.4, 14.0))
-        eng_auth.controller.p_reported = Vec3(0.4, -0.4, 14.0)
-        eng_auth.controller.land(current_pos=Vec3(0.4, -0.4, 14.0))
+        x, y, z = cfg_auth.site.target_waypoint
+        eng_auth.backend.teleport(Vec3(x + 0.4, y - 0.4, z))
+        eng_auth.controller.p_reported = Vec3(x + 0.4, y - 0.4, z - 4)
+        eng_auth.controller.hold()
         eng_auth.attack_sim.launch(eng_auth.backend.get_ground_truth().time_s)
         for _ in range(220):
             eng_auth.step()
-            if eng_auth.controller.landed:
+            if eng_auth.controller.completion_time_s is not None:
                 break
-        self.assertTrue(eng_auth.controller.landed)
+        self.assertIsNotNone(eng_auth.controller.completion_time_s)
         ev_codes = [e.event_type for e in eng_auth.bus.events]
         self.assertIn("UNAUTH_CMD_REJECTED", ev_codes)
         self.assertEqual(ev_codes.count("UNAUTH_CMD_REJECTED"), 1)
