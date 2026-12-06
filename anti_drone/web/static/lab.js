@@ -270,22 +270,25 @@
 
     if (latest) {
       const active = Boolean(latest.attack_active);
-      const def = definitions[latest.attack_type] || definitions[selected];
+      const def = definitions[latest.attack_type] || {
+        name: "Host command experiment", observation: "The host is testing simulated command validation."
+      };
       $("effect-status").dataset.active = String(active);
       $("effect-status-title").textContent = active ? `${def.name} is active` : "No effect active";
       $("effect-status-description").textContent = active
         ? def.observation
         : !sessionStarted
         ? "Host is waiting to start flight."
-        : "The host UAV is receiving its normal simulated data stream.";
+        : state.finished ? "The flight has finished." : "No synthetic disruption is currently being applied.";
       $("position-error").textContent = number(latest.e_k, 2, "m");
       $("link-health").textContent = Number.isFinite(latest.link_health) ? number(latest.link_health * 100, 0, "%") : "—";
       $("message-age").textContent = number(latest.message_age_s, 2, "s");
       $("flight-time").textContent = number(latest.time_s, 1, "s");
       $("actual-position").textContent = position(latest.p_reference);
       $("reported-position").textContent = position(latest.p_reported);
-      $("safety-state").textContent = latest.safety_breach ? "Limit exceeded — safety breach" : "Within simulated limits";
-      $("safety-state").dataset.breach = String(Boolean(latest.safety_breach));
+      const safety = flightSafety(latest, state.finished);
+      $("safety-state").textContent = safety.message;
+      $("safety-state").dataset.breach = String(safety.breach);
       $("last-update").textContent =
         "Live from host · " +
         new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }) +

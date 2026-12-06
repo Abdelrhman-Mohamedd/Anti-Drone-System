@@ -116,7 +116,7 @@
             layers: [{ id: 'ground', type: 'background', paint: { 'background-color': '#e4e8df' } }],
             light: { anchor: 'viewport', color: '#fff8e7', intensity: 0.48, position: [1.5, 195, 42] },
           },
-          center: this.origin,
+          center: this.world?.training_site?.center ? this.toGeographic(...this.world.training_site.center) : this.origin,
           zoom: 16.7,
           pitch: 0,
           bearing: 0,
@@ -306,6 +306,7 @@
       visibility('aeris-streets', this.streetMap);
       visibility('city-flat', this.viewMode === '2d' && !this.streetMap);
       visibility('city', this.viewMode === '3d');
+      visibility('facility-plan', this.viewMode === '2d');
       visibility('training', this.viewMode === '3d');
       visibility('aeris-drone', this.viewMode === '3d');
     }
@@ -325,6 +326,7 @@
       );
       const colorForBuilding = (b) => {
         if (b.height_source === 'training') return '#b2bfad';
+        if (b.kind === 'refinery') return '#9b7659';
         if (b.kind === 'bridge') return '#93a6b4';
         if (b.kind === 'tower') return '#8796a6';
         if (b.kind === 'apartments') return '#c7beb0';
@@ -336,21 +338,11 @@
           height: Number(b.height) || 6,
           base_z: Number(b.base_z) || 0,
           name: b.name || 'Building',
+          kind: b.kind || 'building',
           color: colorForBuilding(b),
         })
       );
-      // Green circular helipad + white H at (0, 0, 0) on the 3D tracking map
-      const padCircle = Array.from({ length: 33 }, (_, i) => {
-        const a = (i / 32) * Math.PI * 2;
-        return [Math.cos(a) * 6.8, Math.sin(a) * 6.8];
-      });
-      const helipad = [
-        this.polygon(padCircle, { kind: 'pad', color: '#168a44' }),
-        this.polygon([[-2.5, -3.3], [-1.45, -3.3], [-1.45, 3.3], [-2.5, 3.3], [-2.5, -3.3]], { kind: 'h', color: '#ffffff' }),
-        this.polygon([[1.45, -3.3], [2.5, -3.3], [2.5, 3.3], [1.45, 3.3], [1.45, -3.3]], { kind: 'h', color: '#ffffff' }),
-        this.polygon([[-1.55, -0.58], [1.55, -0.58], [1.55, 0.58], [-1.55, 0.58], [-1.55, -0.58]], { kind: 'h', color: '#ffffff' }),
-      ];
-      return { parks, water, roads, city, helipad };
+      return { parks, water, roads, city };
     }
 
     async setWorld(worldId) {
@@ -371,15 +363,16 @@
           this.origin = [Number(w.origin[0]), Number(w.origin[1])];
         }
         const feats = this._buildWorldFeatures(w);
+        const boundary = w.training_site?.parcel_outline;
+        this.map.getSource('refinery-parcel')?.setData(collection(boundary ? [this.polygon(boundary)] : []));
         this.map.getSource('parks')?.setData(collection(feats.parks));
         this.map.getSource('water')?.setData(collection(feats.water));
         this.map.getSource('roads')?.setData(collection(feats.roads));
         this.map.getSource('city')?.setData(collection(feats.city));
-        this.map.getSource('helipad')?.setData(collection(feats.helipad));
         this.map.getSource('training')?.setData(collection([]));
         this.map.getSource('aeris-start-pin')?.setData(collection([]));
         this.map.jumpTo({
-          center: this.origin,
+          center: this.world?.training_site?.center ? this.toGeographic(...this.world.training_site.center) : this.origin,
           zoom: worldId === 'ny_i95' ? 15.6 : 16.2,
           pitch: 54,
           bearing: worldId === 'ny_i95' ? 62 : -24,
@@ -414,14 +407,6 @@
         paint: { 'line-color': '#f7f6ec', 'line-width': ['interpolate', ['linear'], ['zoom'], 14, 0.5, 18, 12] },
       });
 
-      this.addSource('helipad', feats.helipad);
-      map.addLayer({
-        id: 'helipad',
-        type: 'fill',
-        source: 'helipad',
-        paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.96 },
-      });
-
       this.addSource('city', feats.city);
       map.addLayer({ id: 'city-flat', type: 'fill', source: 'city',
         paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.75, 'fill-outline-color': '#8fa099' } });
@@ -438,7 +423,14 @@
         },
       });
 
+      const boundary = this.world?.training_site?.parcel_outline;
+      this.addSource('refinery-parcel', boundary ? [this.polygon(boundary)] : []);
+      map.addLayer({id: 'refinery-edge', type: 'line', source: 'refinery-parcel',
+        paint: {'line-color': '#9c6018', 'line-width': 2}});
       this.addSource('training', []);
+      map.addLayer({ id: 'facility-plan', source: 'city', type: 'fill',
+        filter: ['==', ['get', 'kind'], 'refinery'],
+        paint: { 'fill-color': '#b68758', 'fill-outline-color': '#663f26' } });
       map.addLayer({
         id: 'training',
         type: 'fill-extrusion',
@@ -637,14 +629,15 @@
       if (siteSrc) {
         if (this.overlays.geofence && s) {
           const half = s.protected_half_size;
+          const [cx, cy] = s.target_waypoint || [0, 0];
           siteSrc.setData(
             collection([
               this.polygon([
-                [-half, -half],
-                [half, -half],
-                [half, half],
-                [-half, half],
-                [-half, -half],
+                [cx-half, cy-half],
+                [cx+half, cy-half],
+                [cx+half, cy+half],
+                [cx-half, cy+half],
+                [cx-half, cy-half],
               ]),
             ])
           );

@@ -55,6 +55,34 @@ def load_world(world_id: str = 'ny_i95') -> dict:
     return world
 
 
+@lru_cache(maxsize=4)
+def _terrain_grid(world_id):
+    grid = {}
+    for a, b, c in load_world(world_id).get('terrain_triangles', []):
+        dx, dy, dz = (b[i] - a[i] for i in range(3))
+        ex, ey, ez = (c[i] - a[i] for i in range(3))
+        det = dx * ey - dy * ex
+        if abs(det) < 1e-7:
+            continue
+        face = (*a, ey / det, -ex / det, -dy / det, dx / det, dz, ez)
+        for ix in range(math.floor(min(a[0], b[0], c[0])/32), math.floor(max(a[0], b[0], c[0])/32)+1):
+            for iy in range(math.floor(min(a[1], b[1], c[1])/32), math.floor(max(a[1], b[1], c[1])/32)+1):
+                grid.setdefault((ix, iy), []).append(face)
+    return grid
+
+
+def terrain_height(x, y, world_id='ny_i95'):
+    """Highest solid ground under this point in the local vertical datum."""
+    height = 0.0
+    faces = _terrain_grid(world_id).get((math.floor(x/32), math.floor(y/32)), ())
+    for ax, ay, az, ux, uy, vx, vy, dz, ez in faces:
+        u = (x-ax)*ux + (y-ay)*uy
+        v = (x-ax)*vx + (y-ay)*vy
+        if u >= -1e-7 and v >= -1e-7 and u+v <= 1.0000001:
+            height = max(height, az+u*dz+v*ez)
+    return height
+
+
 def geography_metadata(world_id: str = 'ny_i95') -> dict:
     spec = _spec(world_id)
     world = load_world(world_id)
@@ -75,18 +103,44 @@ def geography_metadata(world_id: str = 'ny_i95') -> dict:
     }
 
 
-def distance_to_footprint(x: float, y: float, polygon: list) -> float:
-    """Horizontal distance to a closed footprint, zero inside (including edges)."""
+def _nearest_footprint_edge(x: float, y: float, polygon: list):
+    """Return signed distance, vector from boundary to point, and nearest edge."""
     inside = False
     best = math.inf
-    points = polygon[:-1] if polygon and polygon[0] == polygon[-1] else polygon
-    for a, b in zip(points, points[1:] + points[:1]):
+    offset = edge = (0.0, 0.0)
+    for i, a in enumerate(polygon):
+        b = polygon[(i + 1) % len(polygon)]
         dx, dy = b[0] - a[0], b[1] - a[1]
-        t = max(0, min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy or 1)))
-        best = min(best, math.hypot(x - a[0] - t * dx, y - a[1] - t * dy))
-        if (a[1] > y) != (b[1] > y) and x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]:
+        length_sq = dx * dx + dy * dy
+        if not length_sq:
+            continue
+        t = max(0, min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / length_sq))
+        ox, oy = x - a[0] - t * dx, y - a[1] - t * dy
+        squared = ox * ox + oy * oy
+        if squared < best:
+            best, offset, edge = squared, (ox, oy), (dx, dy)
+        if (a[1] > y) != (b[1] > y) and x < dx * (y - a[1]) / dy + a[0]:
             inside = not inside
-    return 0.0 if inside else best
+    distance = math.sqrt(best)
+    return (-distance if inside else distance), offset, edge
+
+
+def distance_to_footprint(x: float, y: float, polygon: list) -> float:
+    """Horizontal distance to a closed footprint, zero inside (including edges)."""
+    distance, _, _ = _nearest_footprint_edge(x, y, polygon)
+    return max(0.0, distance)
+
+
+def footprint_wall_normal(x: float, y: float, polygon: list):
+    """Signed clearance and outward unit normal, including at an edge or vertex."""
+    distance, (ox, oy), (dx, dy) = _nearest_footprint_edge(x, y, polygon)
+    if abs(distance) > 1e-10:
+        return distance, ox / distance, oy / distance
+    # Exactly on an edge, its outward side depends on the ring winding.
+    area2 = sum(a[0] * b[1] - a[1] * b[0] for a, b in zip(polygon, polygon[1:] + polygon[:1]))
+    length = math.hypot(dx, dy)
+    direction = 1 if area2 >= 0 else -1
+    return distance, direction * dy / length, -direction * dx / length
 
 
 @lru_cache(maxsize=16)

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import random
+from uuid import uuid4
 from typing import Any, Dict, List, Optional
 
 from .attacks import CyberattackEffectSimulator
@@ -58,6 +59,7 @@ class SimulationEngine:
             "baseline" if self.cfg.attack.attack_type == "none" else self.cfg.attack.attack_type
         )
         self.rng = random.Random(self.cfg.seed)
+        self.photo_capture = None
         self.bus.reset()
         if isinstance(self.backend, DeterministicUAVBackend):
             self.backend.wind_std = self.cfg.wind_std
@@ -132,8 +134,8 @@ class SimulationEngine:
         new_truth = self.backend.step(vel_cmd, yaw_cmd, dt)
 
         # 3. Safety & evaluation step
-        intentional_landing = self.controller.is_intentional_helipad_landing(new_truth.position)
-        safety_res = self.safety.evaluate_step(new_truth, intentional_landing=intentional_landing)
+        safety_res = self.safety.evaluate_step(new_truth)
+        self._evaluate_imagery(new_truth, safety_res, dt)
 
         # 4. Monitoring observation step
         mon_res = self.monitoring.observe(
@@ -144,7 +146,7 @@ class SimulationEngine:
             packet_dropped=pkt_dropped,
             seq_anomaly=seq_anomaly,
             last_rx_time_s=self.controller.last_c2_rx_time_s,
-            safety_breach=safety_res["safety_breach"],
+            safety_breach=safety_res["active_safety_breach"],
             dt=dt,
         )
 
@@ -163,18 +165,19 @@ class SimulationEngine:
         )
 
         n_wp = max(1, len(self.controller.waypoints))
-        target_z = max(1.0, float(self.cfg.site.target_waypoint[2]))
-        if self.controller.flight_mode == "MISSION_COMPLETE" or self.controller.completion_time_s is not None:
+        exposure = min(1.0, self.controller.hover_timer_s / self.cfg.site.mission_hover_duration)
+        if self.controller.completion_time_s is not None:
             progress = 1.0
-        elif self.controller.landing_active or self.controller.flight_mode == "LANDING":
-            descent_frac = max(0.0, min(1.0, 1.0 - new_truth.position.z / target_z))
-            progress = min(0.99, 0.78 + 0.21 * descent_frac)
         elif self.controller.pilot_session:
-            progress = min(0.99, self.controller.hover_timer_s / max(1.0, self.cfg.site.mission_hover_duration))
+            progress = min(0.99, exposure)
         else:
-            wp_frac = (self.controller.waypoint_index + min(0.8, self.controller._align_timer_s)) / n_wp
-            progress = min(0.78, wp_frac * 0.78)
+            progress = min(0.99, 0.75 * self.controller.waypoint_index / n_wp + 0.25 * exposure)
 
+        effect_active = self.attack_sim.is_effect_window(new_truth.time_s)
+        if not effect_active and self.decision.gate_state == "ACTIVE" and self.attack_sim.actual_stop_s is not None:
+            self.decision.gate_state = "EXPIRED"
+            self.attack_sim.armed = False
+            self.decision.authorized = False
         snap = TelemetrySnapshot(
             time_s=new_truth.time_s,
             p_reference=new_truth.position,
@@ -194,7 +197,7 @@ class SimulationEngine:
             waypoint_index=self.controller.waypoint_index,
             total_waypoints=n_wp,
             security_status=mon_res["security_status"],
-            attack_active=self.attack_sim.is_effect_window(new_truth.time_s),
+            attack_active=effect_active,
             attack_type=self.cfg.attack.attack_type,
             protected_zone_intrusion=safety_res["protected_zone_intrusion"],
             safety_breach=safety_res["safety_breach"],
@@ -220,10 +223,42 @@ class SimulationEngine:
                 self._finalize(new_truth.time_s)
         return snap
 
+    def _evaluate_imagery(self, truth, safety, dt: float) -> None:
+        """Score a symbolic photograph using simulated physical position."""
+        controller = self.controller
+        if controller.completion_time_s is not None:
+            return
+        site = self.cfg.site
+        p = truth.position
+        target = site.target_waypoint
+        distance_sq = (p.x - target[0])**2 + (p.y - target[1])**2 + (p.z - target[2])**2
+        eligible = (safety["protected_zone_intrusion"] and not safety["active_safety_breach"]
+                    and distance_sq <= site.target_radius**2
+                    and truth.time_s <= self.cfg.safety.mission_deadline_s
+                    and controller.flight_mode in ("PILOT", "SCRIPTED", "WAYPOINT", "MANUAL"))
+        if not eligible:
+            controller.hover_timer_s = 0.0
+            return
+        controller.hover_timer_s += dt
+        if controller.hover_timer_s + 1e-9 >= site.mission_hover_duration:
+            controller.completion_time_s = truth.time_s
+            self.photo_capture = dict(id=uuid4().hex, time_s=round(truth.time_s, 2),
+                                      position=p.to_dict(), scenario=self.scenario_label)
+            if not controller.pilot_session:
+                controller.flight_mode = "MISSION_COMPLETE"
+            self.bus.record_event(truth.time_s, "FLIGHT", "SimulationEngine",
+                                  "MISSION_ACTION_COMPLETE", "Simulated aerial photograph collected over the fictional industrial compound.")
+
     def _finalize(self, end_time_s: float) -> None:
         if self.finished:
             return
         self.finished = True
+        if self.attack_sim.active:
+            self.attack_sim.stop(end_time_s)
+        self.attack_sim.armed = False
+        self.decision.authorized = False
+        if self.decision.gate_state in ("AUTHORIZED", "ACTIVE"):
+            self.decision.gate_state = "FINISHED"
         self.outcome, self.success = self.decision.classify_outcome(
             flight_mode=self.controller.flight_mode,
             completion_time_s=self.controller.completion_time_s,
@@ -297,17 +332,26 @@ class SimulationEngine:
         latest_dict: Optional[Dict[str, Any]] = None
         if latest is not None:
             latest_dict = latest.to_dict()
+            # Live controls may change between samples. The history keeps the
+            # values that were actually recorded at each simulation tick.
+            latest_dict["attack_active"] = self.attack_sim.active and not self.finished
+            latest_dict["attack_type"] = self.cfg.attack.attack_type
+            latest_dict["command_response"] = self.controller.last_command_response
             wid = self.cfg.site.world_id
             ref_lon, ref_lat = to_geographic(latest.p_reference.x, latest.p_reference.y, world_id=wid)
             rep_lon, rep_lat = to_geographic(latest.p_reported.x, latest.p_reported.y, world_id=wid)
             latest_dict["p_reference_geo"] = {"lat": round(ref_lat, 8), "lon": round(ref_lon, 8)}
             latest_dict["p_reported_geo"] = {"lat": round(rep_lat, 8), "lon": round(rep_lon, 8)}
+            latest_dict["photo_exposure_s"] = round(self.controller.hover_timer_s, 2)
+            latest_dict["contact_surface"] = self.backend.contact_surface
+            latest_dict["contact_building"] = self.backend.last_collision
             latest_dict["active_safety_breach"] = self.safety.active_safety_breach
             latest_dict["active_safety_reasons"] = list(self.safety.active_safety_reasons)
         return {
             "simulated": True,
             "backend": self.backend.name,
             "scenario_label": self.scenario_label,
+            "photo_capture": self.photo_capture,
             "finished": self.finished,
             "outcome": self.outcome,
             "success": self.success,

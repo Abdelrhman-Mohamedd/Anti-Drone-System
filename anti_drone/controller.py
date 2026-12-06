@@ -34,7 +34,6 @@ class UAVNavigationAndGuidance:
         self.last_packet: Optional[CommandPacket] = None
         self.last_yaw_deg: float = 35.0
         self.p_reported: Vec3 = Vec3(*config.site.default_start)
-        self._nav_filt: Vec3 = Vec3(*config.site.default_start)
 
         # Player game inputs (body-frame forward, right, up in m/s + yaw_rate in deg/s)
         self.pilot_body_vel: Vec3 = Vec3(0.0, 0.0, 0.0)
@@ -56,12 +55,6 @@ class UAVNavigationAndGuidance:
         self._hover_logged: bool = False
         self._rth_logged: bool = False
         self._was_gnss_spoofing: bool = False
-        self.landing_active: bool = False
-        self.landed: bool = False
-        self.pilot_auto_land: bool = False
-        self._align_timer_s: float = 0.0
-        self._land_int_x: float = 0.0
-        self._land_int_y: float = 0.0
 
     def reset(self, config: Optional[ScenarioConfig] = None, keep_pilot_mode: bool = False) -> None:
         if config is not None:
@@ -77,7 +70,6 @@ class UAVNavigationAndGuidance:
         self.last_packet = None
         self.last_yaw_deg = 35.0
         self.p_reported = start
-        self._nav_filt = start
         self.pilot_body_vel = Vec3(0.0, 0.0, 0.0)
         self.pilot_yaw_rate_dps = 0.0
         self._pilot_hold_anchor = start
@@ -90,16 +82,11 @@ class UAVNavigationAndGuidance:
         self._unauth_override_target = None
         self._unauth_override_mode = None
         self._unauth_event_logged = None
+        self.last_command_response = None
         self._rth_latched = False
         self._hover_logged = False
         self._rth_logged = False
         self._was_gnss_spoofing = False
-        self.landing_active = False
-        self.landed = False
-        self.pilot_auto_land = False
-        self._align_timer_s = 0.0
-        self._land_int_x = 0.0
-        self._land_int_y = 0.0
 
     def set_waypoints(self, waypoints: List[Tuple[float, float, float]]) -> None:
         if waypoints:
@@ -116,19 +103,11 @@ class UAVNavigationAndGuidance:
                 self._rth_latched = False
                 self._unauth_override_target = None
                 self._unauth_override_mode = None
-                self.landing_active = False
-                self.landed = False
-                self.pilot_auto_land = False
-                self._align_timer_s = 0.0
             if mode == "PILOT" and current_pos is not None:
                 self._pilot_hold_anchor = current_pos
 
     def set_pilot_input(self, fwd: float, right: float, up: float, yaw_rate_dps: float = 0.0) -> None:
         """Set live game controller / WASD + mouse inputs in drone body frame."""
-        if abs(fwd) > 0.05 or abs(right) > 0.05 or abs(up) > 0.05 or abs(yaw_rate_dps) > 0.5:
-            self.pilot_auto_land = False
-            self.landing_active = False
-            self.landed = False
         self.pilot_body_vel = Vec3(
             clamp(fwd, -9.5, 9.5),
             clamp(right, -9.5, 9.5),
@@ -161,50 +140,17 @@ class UAVNavigationAndGuidance:
     def takeoff(self) -> None:
         self.pilot_session = True
         self.flight_mode = "PILOT"
-        self.pilot_auto_land = False
-        self.landing_active = False
-        self.landed = False
         self.pilot_body_vel = Vec3(0.0, 0.0, 3.0)
 
-    def land(self, current_pos: Optional[Vec3] = None) -> None:
-        self.pilot_session = True
-        pos = current_pos if current_pos is not None else self.p_reported
-        self._nav_filt = self.p_reported
-        tx, ty, _ = self.cfg.site.target_waypoint
-        if math.hypot(pos.x - tx, pos.y - ty) <= 18.0:
-            # Near the helipad: engage precision centered vertical landing onto the green H at (0, 0, 0)
-            self.pilot_auto_land = True
-            self.landing_active = True
-            self.flight_mode = "LANDING"
-            self.pilot_body_vel = Vec3(0.0, 0.0, 0.0)
-            self.pilot_yaw_rate_dps = 0.0
-        else:
-            self.pilot_auto_land = False
-            self.landing_active = False
-            self.flight_mode = "PILOT"
-            self.pilot_body_vel = Vec3(0.0, 0.0, -2.2)
+    def descend(self) -> None:
+        self.set_pilot_input(0.0, 0.0, -2.2)
 
     def hold(self) -> None:
         self.pilot_session = True
         self.flight_mode = "PILOT"
-        self.pilot_auto_land = False
-        self.landing_active = False
         self.pilot_body_vel = Vec3(0.0, 0.0, 0.0)
         self.pilot_yaw_rate_dps = 0.0
         self._pilot_hold_anchor = self.p_reported
-
-    def is_intentional_helipad_landing(self, truth_pos: Vec3) -> bool:
-        """True when performing a controlled vertical descent or resting directly on the (0,0,0) helipad."""
-        tx, ty, _ = self.cfg.site.target_waypoint
-        over_pad = math.hypot(truth_pos.x - tx, truth_pos.y - ty) <= (self.cfg.site.target_radius + 2.5)
-        if not over_pad:
-            return False
-        if self.landing_active or self.landed or self.flight_mode in ("LANDING", "MISSION_COMPLETE"):
-            return True
-        # Manual pilot deliberately descending onto the helipad directly over the green H
-        if self.pilot_session and self.flight_mode == "PILOT" and truth_pos.z <= 4.0:
-            return True
-        return False
 
     def step_control(
         self,
@@ -227,20 +173,6 @@ class UAVNavigationAndGuidance:
             pred.y + alpha_est * (raw_gnss.y - pred.y),
             max(0.0, pred.z + alpha_est * (raw_gnss.z - pred.z)),
         )
-        # Low-pass navigation filter: smooths zero-mean Gaussian GNSS noise for precision landing
-        # while passing sustained GNSS spoofing biases faithfully into the landing controller.
-        filt_pred = Vec3(
-            self._nav_filt.x + truth.velocity.x * dt,
-            self._nav_filt.y + truth.velocity.y * dt,
-            max(0.0, self._nav_filt.z + truth.velocity.z * dt),
-        )
-        alpha_filt = clamp(dt / 0.45, 0.08, 0.35)
-        self._nav_filt = Vec3(
-            filt_pred.x + alpha_filt * (self.p_reported.x - filt_pred.x),
-            filt_pred.y + alpha_filt * (self.p_reported.y - filt_pred.y),
-            max(0.0, filt_pred.z + alpha_filt * (self.p_reported.z - filt_pred.z)),
-        )
-
         # Raw open-loop MANUAL mode (used only by explicit unit tests)
         if self.flight_mode == "MANUAL" and not self.pilot_session:
             self.last_yaw_deg = (self.last_yaw_deg + self.manual_yaw_rate * dt) % 360.0
@@ -301,9 +233,6 @@ class UAVNavigationAndGuidance:
                 else:
                     self._unauth_override_target = rx_pkt.target_pos
                     self._unauth_override_mode = rx_pkt.command_type
-                    self.landing_active = False
-                    self.pilot_auto_land = False
-                    self._align_timer_s = 0.0
                     ev_key = f"ACCEPTED:{rx_pkt.command_type}"
                     if self._unauth_event_logged != ev_key:
                         self._unauth_event_logged = ev_key
@@ -314,6 +243,9 @@ class UAVNavigationAndGuidance:
                             "UNAUTH_CMD_ACCEPTED",
                             f"Executed unauthenticated command {rx_pkt.command_type} (auth disabled)",
                         )
+                self.last_command_response = {
+                    "status": "REJECTED" if self.cfg.attack.target_requires_auth else "ACCEPTED", "command": rx_pkt.command_type, "time_s": t,
+                }
                 self.last_c2_rx_time_s = t
             else:
                 # Sequence non-monotonicity indicates replayed frames (distinct from monotonic high-latency DoS)
@@ -353,9 +285,6 @@ class UAVNavigationAndGuidance:
                     f"Link unavailable for {link_silence:.1f}s; Return-To-Home contingency active",
                 )
             self._rth_latched = True
-            self.landing_active = False
-            self.pilot_auto_land = False
-            self._align_timer_s = 0.0
             self.flight_mode = "CONTINGENCY_RTH"
             home = Vec3(*self.cfg.site.default_start)
             return self._p_control_to(home, max_speed=7.5), self.last_yaw_deg, rx_pkt, dropped_or_altered, seq_anomaly
@@ -370,9 +299,6 @@ class UAVNavigationAndGuidance:
                     "CONTINGENCY_HOVER",
                     f"Link loss {link_silence:.1f}s >= 2.0s; holding position",
                 )
-            self.landing_active = False
-            self.pilot_auto_land = False
-            self._align_timer_s = 0.0
             self.flight_mode = "CONTINGENCY_HOVER"
             return Vec3(0.0, 0.0, 0.0), self.last_yaw_deg, rx_pkt, dropped_or_altered, seq_anomaly
 
@@ -395,7 +321,6 @@ class UAVNavigationAndGuidance:
             if self.flight_mode == "CONTINGENCY_HOVER":
                 self.flight_mode = "PILOT"
 
-            final_wp = Vec3(*self.cfg.site.target_waypoint)
             is_gnss_spoofing = (
                 attack_sim.is_effect_window(t) and attack_sim.atk.attack_type == "gnss_spoofing"
             )
@@ -403,31 +328,6 @@ class UAVNavigationAndGuidance:
                 # Re-anchor cleanly where the UAV currently is once spoofing ends (no artificial snap-back)
                 self._pilot_hold_anchor = self.p_reported
             self._was_gnss_spoofing = is_gnss_spoofing
-
-            # Pilot-commanded precision helipad auto-landing onto the center of the green H at (0, 0, 0)
-            is_replay_active = attack_sim.is_effect_window(t) and attack_sim.atk.attack_type == "replay"
-            if self.pilot_auto_land:
-                if is_gnss_spoofing or is_replay_active:
-                    # GNSS spoofing or C2 command replay disrupts auto-landing and hands off to affected PILOT loop
-                    self.pilot_auto_land = False
-                    self.landing_active = False
-                    self.flight_mode = "PILOT"
-                    self.bus.record_event(
-                        t,
-                        "FLIGHT",
-                        "TargetUAVController",
-                        "LANDING_ABORTED_REPLAY" if is_replay_active else "LANDING_ABORTED_GNSS",
-                        "Helipad auto-landing disrupted by replayed C2 commands"
-                        if is_replay_active
-                        else "Helipad auto-landing disrupted by GNSS navigation divergence",
-                    )
-                else:
-                    vel_land, completed = self._step_helipad_precision_landing(truth, final_wp, t, dt)
-                    self._pilot_hold_anchor = self.p_reported
-                    if completed:
-                        self.pilot_auto_land = False
-                        self.flight_mode = "PILOT"
-                    return vel_land, self.last_yaw_deg, rx_pkt, dropped_or_altered, seq_anomaly
 
             cmd_v = self._last_rx_pilot_vel
             self.last_yaw_deg = (self.last_yaw_deg + self._last_rx_yaw_rate * dt) % 360.0
@@ -478,24 +378,6 @@ class UAVNavigationAndGuidance:
 
             total_vel = Vec3(cmd_v.x + vx_corr, cmd_v.y + vy_corr, cmd_v.z + vz_corr)
 
-            # Manual touchdown directly on the green H helipad completes the mission!
-            pad_h_err = math.hypot(truth.position.x - final_wp.x, truth.position.y - final_wp.y)
-            if pad_h_err <= self.cfg.site.target_radius and truth.position.z <= 0.25:
-                self.landed = True
-                if self.completion_time_s is None:
-                    self.completion_time_s = t
-                    self.bus.record_event(
-                        t,
-                        "FLIGHT",
-                        "TargetUAVController",
-                        "MISSION_ACTION_COMPLETE",
-                        "Pilot landed cleanly on the green H helipad at (0.0, 0.0, 0.0)",
-                    )
-            elif vec_dist(truth.position, final_wp) <= self.cfg.site.target_radius + 1.5:
-                self.hover_timer_s = min(self.cfg.site.mission_hover_duration, self.hover_timer_s + dt)
-            else:
-                self.hover_timer_s = max(0.0, self.hover_timer_s - dt * 0.5)
-
             return total_vel, self.last_yaw_deg, rx_pkt, dropped_or_altered, seq_anomaly
 
         # --- Autonomous SCRIPTED / WAYPOINT Mode ---
@@ -519,130 +401,8 @@ class UAVNavigationAndGuidance:
                 f"Advanced to waypoint {self.waypoint_index + 1}/{len(self.waypoints)}",
             )
 
-        final_wp = Vec3(*self.cfg.site.target_waypoint)
-        true_h_err = math.hypot(truth.position.x - final_wp.x, truth.position.y - final_wp.y)
-        est_h_err = math.hypot(self.p_reported.x - final_wp.x, self.p_reported.y - final_wp.y)
-        filt_h_err = math.hypot(self._nav_filt.x - final_wp.x, self._nav_filt.y - final_wp.y)
-        horiz_speed = math.hypot(truth.velocity.x, truth.velocity.y)
-
-        # Phase 1 -> 2 -> 3: Approach (0,0,18) -> Align precisely over center of green H -> Smooth vertical landing to (0,0,0)
-        if self.landing_active:
-            # If a cyberattack pulls the UAV away from the helipad or replays an earlier waypoint during descent, abort landing safely
-            if (
-                true_h_err > self.cfg.site.target_radius + 1.2
-                or filt_h_err > self.cfg.site.target_radius + 2.0
-                or est_h_err > self.cfg.site.target_radius + 3.0
-                or vec_dist(guided_target, final_wp) > 3.0
-            ):
-                self.landing_active = False
-                self._align_timer_s = 0.0
-                self.flight_mode = "SCRIPTED"
-                self.bus.record_event(
-                    t,
-                    "FLIGHT",
-                    "TargetUAVController",
-                    "HELIPAD_LANDING_ABORTED",
-                    f"Aborted vertical descent due to drift or replayed target (true_err={true_h_err:.2f} m, tgt_err={vec_dist(guided_target, final_wp):.1f} m)",
-                )
-                vel_cmd = self._p_control_to(guided_target, max_speed=8.5)
-                return vel_cmd, self.last_yaw_deg, rx_pkt, dropped_or_altered, seq_anomaly
-
-            vel_land, completed = self._step_helipad_precision_landing(truth, final_wp, t, dt)
-            if completed:
-                self.flight_mode = "MISSION_COMPLETE"
-            return vel_land, self.last_yaw_deg, rx_pkt, dropped_or_altered, seq_anomaly
-
-        # Once at the target point (0, 0, 18) with downward visual lock on the green H directly below:
-        # align using the UAV's filtered GNSS navigation estimate (so GNSS spoofing genuinely diverts alignment),
-        # then begin controlled vertical descent past 18 m to (0, 0, 0).
-        if (
-            is_final_wp
-            and vec_dist(guided_target, final_wp) <= 3.0
-            and true_h_err <= self.cfg.site.target_radius
-            and est_h_err <= self.cfg.site.target_radius + 1.5
-        ):
-            # Critically-damped PI horizontal alignment driven by filtered GNSS estimate (_nav_filt)
-            ex = final_wp.x - self._nav_filt.x
-            ey = final_wp.y - self._nav_filt.y
-            ez = final_wp.z - self._nav_filt.z
-            self._land_int_x = clamp(self._land_int_x + ex * dt, -1.8, 1.8)
-            self._land_int_y = clamp(self._land_int_y + ey * dt, -1.8, 1.8)
-            vx = clamp(ex * 1.35 + self._land_int_x * 0.30 - truth.velocity.x * 0.22, -2.6, 2.6)
-            vy = clamp(ey * 1.35 + self._land_int_y * 0.30 - truth.velocity.y * 0.22, -2.6, 2.6)
-            vz = clamp(ez * 1.15, -2.2, 2.2)
-            if filt_h_err <= 0.55 and true_h_err <= 0.75 and abs(ez) <= 1.2 and horiz_speed <= 0.90:
-                self._align_timer_s += dt
-                self.hover_timer_s = min(self.cfg.site.mission_hover_duration, self._align_timer_s)
-                if self._align_timer_s >= 0.7:
-                    self.landing_active = True
-                    self.flight_mode = "LANDING"
-                    self.bus.record_event(
-                        t,
-                        "FLIGHT",
-                        "TargetUAVController",
-                        "HELIPAD_LANDING_STARTED",
-                        f"Aligned over green H helipad center ({truth.position.x:.2f}, {truth.position.y:.2f}, {truth.position.z:.1f}); descending to (0, 0, 0)",
-                    )
-            else:
-                self._align_timer_s = max(0.0, self._align_timer_s - dt * 0.5)
-            return Vec3(vx, vy, vz), self.last_yaw_deg, rx_pkt, dropped_or_altered, seq_anomaly
-
-        self._align_timer_s = max(0.0, self._align_timer_s - dt * 0.5)
-        self._land_int_x *= 0.9
-        self._land_int_y *= 0.9
-        self.hover_timer_s = max(0.0, self.hover_timer_s - dt * 0.5)
         vel_cmd = self._p_control_to(guided_target, max_speed=8.5)
         return vel_cmd, self.last_yaw_deg, rx_pkt, dropped_or_altered, seq_anomaly
-
-    def _step_helipad_precision_landing(
-        self,
-        truth: UAVState,
-        pad_target: Vec3,
-        time_s: float,
-        dt: float,
-    ) -> Tuple[Vec3, bool]:
-        """Align precisely over (pad_target.x, pad_target.y) using filtered GNSS and descend vertically to z = 0.0."""
-        ex = pad_target.x - self._nav_filt.x
-        ey = pad_target.y - self._nav_filt.y
-        filt_h_err = math.hypot(ex, ey)
-        true_h_err = math.hypot(pad_target.x - truth.position.x, pad_target.y - truth.position.y)
-        z_true = truth.position.z
-        z_est = self._nav_filt.z
-
-        # Critically-damped PI horizontal centering driven by filtered GNSS estimate (_nav_filt)
-        if filt_h_err < 3.5:
-            self._land_int_x = clamp(self._land_int_x + ex * dt, -1.8, 1.8)
-            self._land_int_y = clamp(self._land_int_y + ey * dt, -1.8, 1.8)
-        vx = clamp(ex * 1.40 + self._land_int_x * 0.34 - truth.velocity.x * 0.25, -2.8, 2.8)
-        vy = clamp(ey * 1.40 + self._land_int_y * 0.34 - truth.velocity.y * 0.25, -2.8, 2.8)
-
-        # If not yet centered over the H (e.g. pilot clicked Land from 10 m away or GNSS pushed off-center), center before descending
-        if filt_h_err > 0.65 and z_true > 1.5:
-            vz = clamp((min(z_est, pad_target.z) - z_est) * 0.8, -0.5, 1.0)
-            return Vec3(vx, vy, vz), False
-
-        # Touchdown on the center of the green H at (0, 0, 0) (physical contact + pad alignment check)
-        if z_true <= 0.08 and true_h_err <= 0.65:
-            self.landed = True
-            self.landing_active = False
-            self.hover_timer_s = self.cfg.site.mission_hover_duration
-            if self.completion_time_s is None:
-                self.completion_time_s = time_s
-                self.bus.record_event(
-                    time_s,
-                    "FLIGHT",
-                    "TargetUAVController",
-                    "MISSION_ACTION_COMPLETE",
-                    f"Landed precisely on green H helipad center ({truth.position.x:.2f}, {truth.position.y:.2f}, {truth.position.z:.2f})",
-                )
-            return Vec3(0.0, 0.0, 0.0), True
-
-        # Smooth, controlled vertical descent past 18 m all the way down to ground level (z = 0)
-        if z_est > 4.0:
-            vz = -2.2
-        else:
-            vz = -clamp(0.45 + z_est * 0.44, 0.45, 2.2)
-        return Vec3(vx, vy, vz), False
 
     def _p_control_to(self, target: Vec3, max_speed: float) -> Vec3:
         err = vec_sub(target, self.p_reported)

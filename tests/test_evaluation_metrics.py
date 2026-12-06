@@ -14,20 +14,19 @@ from anti_drone.simulation import SimulationEngine
 
 
 class TestEvaluationMetrics(unittest.TestCase):
-    def test_reference_includes_descent_without_hiding_horizontal_error(self):
+    def test_reference_ends_in_air_and_counts_descent_as_error(self):
         cfg = ScenarioConfig()
         route = [Vec3(*point) for point in cfg.site.reference_route()]
-        for altitude in (18, 12, 2, 0):
-            self.assertEqual(point_to_polyline_dist_3d(Vec3(0, 0, altitude), route), 0)
-        self.assertAlmostEqual(point_to_polyline_dist_3d(Vec3(5, 0, 2), route), 5)
-        self.assertEqual(cfg.site.to_dict()['reference_route'][-1], [0, 0, 0])
+        self.assertEqual(cfg.site.reference_route()[-1], cfg.site.target_waypoint)
+        x, y, z = cfg.site.target_waypoint
+        self.assertEqual(point_to_polyline_dist_3d(Vec3(x, y, z - 5), route), 5)
 
     def test_custom_route_away_from_helipad_does_not_gain_a_landing_segment(self):
         cfg = ScenarioConfig()
         cfg.site.default_waypoints = [(50, -60, 20)]
         self.assertEqual(cfg.site.reference_route(), [cfg.site.default_start, (50, -60, 20)])
 
-    def test_both_world_baselines_land_without_false_18_m_deviation(self):
+    def test_world_baseline_finishes_airborne(self):
         for world in ('ny_i95',):
             with self.subTest(world=world):
                 cfg = apply_world_profile(ScenarioConfig(attack=AttackConfig(attack_type='none')), world)
@@ -41,7 +40,7 @@ class TestEvaluationMetrics(unittest.TestCase):
                 self.assertLess(engine.bus.latest().path_deviation, 1)
                 self.assertIsNone(trial.detection_decision_delay_s)
                 self.assertIsNone(trial.first_anomaly_s)
-                self.assertLess(engine.bus.latest().p_reference.z, 0.08)
+                self.assertGreater(engine.bus.latest().p_reference.z, 15)
 
     def test_effect_detection_and_decision_delay_are_different_intervals(self):
         cfg = ScenarioConfig(attack=AttackConfig(attack_type='gnss_spoofing'))
@@ -93,7 +92,7 @@ class TestEvaluationMetrics(unittest.TestCase):
             self.assertEqual(experiment['safety_profile']['max_alt'], 220)
             self.assertEqual(experiment['origin_lon_lat'], [-73.9385, 40.8472])
             self.assertEqual(len(experiment['world_data_sha256']), 64)
-            self.assertEqual(experiment['reference_route'][-1], [0, 0, 0])
+            self.assertEqual(experiment['reference_route'][-1], list(ScenarioConfig().site.target_waypoint))
             self.assertIn('same simulation tick', experiment['decision_timing_note'])
             with (Path(temp) / 'trials.csv').open(newline='') as stream:
                 rows = list(csv.DictReader(stream))

@@ -14,7 +14,7 @@ python -B scripts/sync_evidence.py --check --reproduce
 node --test tests/test_minimap.cjs
 ```
 
-The regression tests cover full-route landing reference without masking real
+The regression tests cover airborne route reference without masking real
 horizontal deviation; distinct effect-detection and detection-decision intervals;
 missing versus zero timestamps; JSON/CSV sample counts; shared New York provenance;
 manual standby and start selection; attack arm/apply/stop gates and recovery;
@@ -42,7 +42,7 @@ verification dependency only; it is not required for normal simulator operation.
 
 ## Scientific interpretation
 
-- The route reference includes the vertical landing segment; approach tracking
+- The route reference ends at the imagery objective; approach tracking
   errors remain measurable and are not forced to zero.
 - Decision delay is observed anomaly -> recorded decision in simulation time.
   Same-tick rule decisions are zero; absent timestamps are null. Sample counts

@@ -17,8 +17,8 @@
       maxAlt: 220,
       latPlaceholder: "40.84639",
       lonPlaceholder: "-73.93999",
-      attribution: "NY I-95 3D Scene (Sketchfab CC BY 4.0) · ENU Twin",
-      notes: "Full 112,024-triangle PBR New York Interstate 95 environment (47 materials, multi-level overpass bridges with real underpass clearance, Washington Heights blocks, and Hudson/Harlem River).",
+      attribution: "New York city mesh (CC BY 4.0) · Simutrans refinery (Artistic License)",
+      notes: "The offline New York scene includes the refinery and its surrounding streets, workshops and apartment blocks.",
       spots: [
         ["-125,-90,22", "I-95 West Approach"],
         ["155,-10,16", "Overpass Underpass"],
@@ -155,7 +155,6 @@
       PILOT: "Manual Pilot",
       SCRIPTED: "Guided Route",
       WAYPOINT: "Custom Waypoints",
-      LANDING: "Helipad Landing",
       CONTINGENCY_HOVER: "Failsafe Hover",
       CONTINGENCY_RTH: "Failsafe Return-to-Launch",
       ABORTED: "Aborted",
@@ -493,13 +492,13 @@
     mapPickActive = shouldPick;
     $("map-pick-hint").hidden = !shouldPick;
     if (typeof geographicView.setStartPickMode === "function") {
-      geographicView.setStartPickMode(shouldPick, (picked) => {
-        if (!picked) return;
-        const z = numOr($("start-z"), 20);
-        fillStartInputs(picked.x, picked.y, z);
-        submitStartLocation({ x: Number(picked.x.toFixed(2)), y: Number(picked.y.toFixed(2)), z });
-      });
+      geographicView.setStartPickMode(shouldPick, selectMapStart);
     }
+  }
+
+  function selectMapStart(picked) {
+    const z = Math.max(numOr($("start-z"), 20), Math.ceil((picked.z || 0) + 3));
+    submitStartLocation({x: picked.x, y: picked.y, z, surface_pick: true});
   }
 
   function setupLaunchDock() {
@@ -588,7 +587,7 @@
     },
     unauthorized_cmd: {
       title: "Unauthorized Command",
-      desc: "Injects a forged unauthenticated command (RTH, DIVERT, or HOVER) to demonstrate hijack risk vs. cryptographic command authentication.",
+      desc: "Injects a forged unauthenticated command (RTH, DIVERT, or HOVER) to demonstrate the effect of the simulated command-authentication check.",
       watch: "With Auth OFF, a crimson hijack diamond redirects the drone. With Auth ON, an emerald Auth Shield rejects the forged command cleanly.",
     },
   };
@@ -600,12 +599,12 @@
       const bz = numOr($("gps-bz"), 0);
       const mag = Math.hypot(bx, by, bz);
       const dirParts = [];
-      if (Math.abs(bx) >= 2) dirParts.push(bx > 0 ? "West" : "East");
-      if (Math.abs(by) >= 2) dirParts.push(by > 0 ? "South" : "North");
-      if (Math.abs(bz) >= 2) dirParts.push(bz > 0 ? "Down" : "Up");
+      if (Math.abs(bx) >= 2) dirParts.push(bx > 0 ? "East" : "West");
+      if (Math.abs(by) >= 2) dirParts.push(by > 0 ? "North" : "South");
+      if (Math.abs(bz) >= 2) dirParts.push(bz > 0 ? "Up" : "Down");
       const dirText = dirParts.length ? dirParts.join("-") : "hold offset";
       const modeText = $("gps-mode").value === "step" ? "immediately" : `over ${numOr($("gps-ramp"), 3).toFixed(1)} s`;
-      return `Offsets GPS by ${mag.toFixed(0)} m (${modeText}), physically pulling the drone ${dirText} for ${numOr($("gps-dur"), 45).toFixed(0)} s.`;
+      return `Offsets the reported GPS fix by ${mag.toFixed(0)} m (${dirText}, ${modeText}) for ${numOr($("gps-dur"), 45).toFixed(0)} s.`;
     }
     if (type === "comms_dos") {
       const dur = numOr($("dos-dur"), 45).toFixed(0);
@@ -622,9 +621,9 @@
     const cmd = $("unauth-cmd").value || "RTH";
     const reqAuth = $("unauth-req-auth").checked;
     if (reqAuth) {
-      return `Sends a forged ${cmd} frame while Drone Auth is ON → UAV rejects it (UNAUTH_CMD_REJECTED) and continues flying safely.`;
+      return `The receiver checks simulated authorization for ${cmd}. Watch the event log for its decision.`;
     }
-    return `Sends a forged ${cmd} frame while Drone Auth is OFF → UAV obeys the attacker's ${cmd} override and aborts its route.`;
+    return `The receiver has the simulated authorization check disabled for ${cmd}. The event log records its decision.`;
   }
 
   function _syncSelectedAttackDom(type) {
@@ -953,7 +952,8 @@
     // Impact strip + Quick-Start helper button
     const strip = $("impact-strip");
     strip.dataset.active = String(attackActive);
-    strip.dataset.breach = String(Boolean(l && l.safety_breach));
+    const safety = flightSafety(l, state.finished);
+    strip.dataset.breach = String(safety.breach);
     $("btn-go-studio").hidden = sessionStarted && !state.finished;
     const quickFlyBtn = $("btn-lab-quick-fly");
     if (!sessionStarted || state.finished) {
@@ -988,14 +988,8 @@
     $("imp-ek").textContent = l ? `${l.e_k.toFixed(2)} m` : "0.00 m";
     $("imp-link").textContent = l ? `${Math.round(l.link_health * 100)}%` : "100%";
     $("imp-age").textContent = l ? `${l.message_age_s.toFixed(2)} s` : "0.00 s";
-    const liveBreach = Boolean(
-      l && (state.pilot_session && l.active_safety_breach !== undefined ? l.active_safety_breach : l.safety_breach)
-    );
-    const liveReasons = l && (state.pilot_session && l.active_safety_reasons ? l.active_safety_reasons : l.safety_reasons);
-    $("imp-safety").textContent = liveBreach
-      ? (liveReasons && liveReasons.length ? `Breach (${liveReasons[0]})` : "Breach")
-      : "Within limits";
-    $("imp-safety").style.color = liveBreach ? "var(--danger)" : "var(--ok)";
+    $("imp-safety").textContent = safety.message;
+    $("imp-safety").style.color = safety.breach ? "var(--danger)" : "var(--ok)";
 
     // Update Replay history readiness tip
     const histLen = (state.history && state.history.telemetry) ? state.history.telemetry.length : 0;
@@ -1329,7 +1323,7 @@
     if (!latestState) return;
     const cur = (latestState.waypoints || []).map((w) => [w.x, w.y, w.z]);
     cur.push(wp);
-    await api("/api/control", "POST", { action: "set_waypoints", waypoints: cur });
+    await api("/api/control", "POST", { action: "set_waypoints", waypoints: cur, surface_pick_last: true });
     await pollState();
   }
 
@@ -1424,11 +1418,12 @@
     ctx.strokeRect(ox, oy, size, size);
 
     const ph = state.config.site.protected_half_size;
+    const [cx, cy] = state.config.site.target_waypoint;
     ctx.fillStyle = "rgba(190, 18, 60, 0.10)";
     ctx.strokeStyle = "#be123c";
     ctx.lineWidth = 1.4;
-    ctx.fillRect(sx(-ph), sy(ph), sx(ph) - sx(-ph), sy(-ph) - sy(ph));
-    ctx.strokeRect(sx(-ph), sy(ph), sx(ph) - sx(-ph), sy(-ph) - sy(ph));
+    ctx.fillRect(sx(cx-ph), sy(cy+ph), sx(ph) - sx(-ph), sy(-ph) - sy(ph));
+    ctx.strokeRect(sx(cx-ph), sy(cy+ph), sx(ph) - sx(-ph), sy(-ph) - sy(ph));
 
     const hist = (state.history && state.history.telemetry) || [];
     if (hist.length > 1) {
@@ -1523,7 +1518,7 @@
       banner.hidden = false;
       banner.dataset.tone = "danger";
       if (l.attack_type === "gnss_spoofing") {
-        banner.textContent = `GPS Spoofing active · e(k) = ${l.e_k.toFixed(1)} m · Red ghost shows false GPS fix`;
+        banner.textContent = `GPS Spoofing active · e(k) = ${l.e_k.toFixed(1)} m · Compare reported and actual positions`;
       } else if (l.attack_type === "comms_dos") {
         const linkPct = Math.round(l.link_health * 100);
         const lossPct = Math.round(l.packet_loss_rate * 100);
@@ -1532,14 +1527,17 @@
         } else if (l.flight_mode === "CONTINGENCY_HOVER") {
           banner.textContent = `Communication Loss active · FAILSAFE HOVER (RTH at 5.0 s silence) · Link ${linkPct}%`;
         } else {
-          banner.textContent = `Communication Loss active · Link ${linkPct}% · Loss ${lossPct}% · Delay ${l.message_age_s.toFixed(1)} s`;
+          banner.textContent = `Communication Loss active · Link ${linkPct}% · Loss ${lossPct}% · Message age ${l.message_age_s.toFixed(1)} s`;
         }
       } else if (l.attack_type === "replay") {
-        banner.textContent = `Replay Attack active · Stale commands (${l.message_age_s.toFixed(1)} s old) overriding controls · Link: ${l.link_status}`;
+        banner.textContent = `Replay Attack active · Measured message age ${l.message_age_s.toFixed(1)} s · Link: ${l.link_status}`;
       } else if (l.attack_type === "unauthorized_cmd") {
         const atkCfg = state.config && state.config.attack ? state.config.attack : {};
         const cmd = atkCfg.unauth_command || "RTH";
-        if (atkCfg.target_requires_auth) {
+        if (!l.command_response) {
+          banner.dataset.tone = "warn";
+          banner.textContent = `Unauthorized Command (${cmd}) · Waiting for the simulated receiver`;
+        } else if (l.command_response.status === "REJECTED") {
           banner.dataset.tone = "warn";
           banner.textContent = `Unauthorized Command (${cmd}) · REJECTED by target command authentication`;
         } else {
@@ -1563,28 +1561,19 @@
 
     updateCrosshairVisibility();
 
-    // Mission progress box: NEVER shown during free manual flight unless approaching target zone!
+    // Show the active mission and its simulated exposure timer.
     const missionBox = $("hud-mission-box");
     if (!l || !sessionStarted) {
       missionBox.hidden = true;
     } else {
-      const tgt = state.config.site.target_waypoint;
-      const dTarget = Math.hypot(l.p_reference.x - tgt[0], l.p_reference.y - tgt[1], l.p_reference.z - tgt[2]);
-      const dPad = Math.hypot(l.p_reference.x - tgt[0], l.p_reference.y - tgt[1]);
-      const isLanding = l.flight_mode === "LANDING";
-      const showMission = !state.pilot_session || isLanding || dTarget < 35 || dPad < 16 || l.mission_progress > 0;
-      missionBox.hidden = !showMission;
-      if (showMission) {
-        const pct = Math.min(100, Math.round(l.mission_progress * 100));
-        $("hud-mission-fill").style.width = `${pct}%`;
-        if (pct >= 100 || l.flight_mode === "MISSION_COMPLETE") {
-          $("hud-mission-label").textContent = "Landed on green H helipad center (0, 0, 0)";
-        } else if (isLanding) {
-          $("hud-mission-label").textContent = `Descending vertically to H helipad · Alt ${l.p_reference.z.toFixed(1)} m`;
-        } else {
-          $("hud-mission-label").textContent = `Approach to H target (0, 0, 18) · ${dTarget.toFixed(1)} m away`;
-        }
-      }
+      missionBox.hidden = false;
+      const pct = Math.min(100, Math.round(l.mission_progress * 100));
+      $("hud-mission-fill").style.width = `${pct}%`;
+      const exposure = l.photo_exposure_s || 0;
+      $("hud-mission-label").textContent = l.mission_progress >= 1
+        ? "Simulated compound photograph collected"
+        : exposure > 0 ? `Simulated photo exposure · ${exposure.toFixed(1)} / ${state.config.site.mission_hover_duration} s`
+        : "Restricted industrial facility · airborne imagery objective";
     }
   }
 
@@ -1615,6 +1604,48 @@
         fillStartInputs(state.start_location.x, state.start_location.y, state.start_location.z);
       }
     }
+  }
+
+  let savingPhoto = false, retryPhotoAfter = 0;
+  const savedPhotos = new Set();
+
+  function displayPhoto(name) {
+    if (savedPhotos.has(name)) return;
+    savedPhotos.add(name);
+    const url = "/api/photos/" + encodeURIComponent(name);
+    const figure = document.createElement("figure"), link = document.createElement("a");
+    link.href = url; link.target = "_blank"; link.rel = "noopener";
+    const img = document.createElement("img");
+    img.alt = "Aerial photograph of the fictional refinery"; img.src = url; img.loading = "lazy";
+    link.append(img);
+    const caption = document.createElement("figcaption"), download = document.createElement("a");
+    const [,scenario,time] = name.split("-");
+    caption.append(readable(scenario) + " · " + time + " · ");
+    download.href = url; download.download = name; download.textContent = "Save PNG";
+    caption.append(download); figure.append(link, caption);
+    $("photo-gallery").prepend(figure);
+  }
+
+  async function updateMissionPhoto(state) {
+    const status = $("photo-status"), current = state.photo_capture;
+    const message = current
+      ? (savedPhotos.has(current.filename) ? "Photograph saved to the gallery." : "Exposure complete. Preparing PNG…")
+       : state.finished ? `${readable(state.scenario_label)} · ${readable(state.outcome)}. No photograph collected in this flight. ${state.latest?.safety_breach ? "A safety limit was exceeded." : "Flight stayed within safety limits."}`
+      : "A photograph is saved after five continuous seconds at the airborne objective.";
+    if (!savingPhoto && Date.now() >= retryPhotoAfter && status.textContent !== message) status.textContent = message;
+    const ticket = state.pending_photo;
+    if (!ticket || savingPhoto || Date.now() < retryPhotoAfter || !viewport?.nyScene) return;
+    savingPhoto = true;
+    try {
+      const blob = await viewport.missionPhoto(ticket);
+      const response = await fetch("/api/photos/" + encodeURIComponent(ticket.filename),
+        {method: "POST", headers: {"Content-Type": "image/png"}, body: blob});
+      if (!response.ok) throw new Error("Could not save the photograph");
+      displayPhoto(ticket.filename);
+    } catch (error) {
+      status.textContent = error.message + ". Retrying…";
+      retryPhotoAfter = Date.now() + 4000;
+    } finally { savingPhoto = false; }
   }
 
   function renderState(state) {
@@ -1649,6 +1680,7 @@
 
     renderLaunchDockState(state);
     updateHud(state, l);
+    updateMissionPhoto(state);
     renderAttackLab(state);
 
     if (l) {
@@ -1666,20 +1698,12 @@
       $("flight-error").textContent = awaitingStart ? "—" : `${l.e_k.toFixed(2)} m`;
 
       const safetyEl = $("flight-safety");
-      const activeBreachNow = state.pilot_session && l.active_safety_breach !== undefined
-        ? l.active_safety_breach
-        : l.safety_breach;
-      if (!sessionStarted) {
-        safetyEl.textContent = "Standby · Safe";
-        safetyEl.style.color = "var(--ink)";
-      } else if (activeBreachNow) {
-        const rList = (state.pilot_session && l.active_safety_reasons) ? l.active_safety_reasons : l.safety_reasons;
-        safetyEl.textContent = rList && rList.length ? `Breach · ${rList[0]}` : "Safety Breach";
-        safetyEl.style.color = "var(--danger)";
-      } else {
-        safetyEl.textContent = `${state.pilot_session ? "Manual" : "Guided"} · Safe`;
-        safetyEl.style.color = "var(--ok)";
-      }
+      const safety = flightSafety(l, state.finished);
+      safetyEl.textContent = sessionStarted ? safety.title : "Standby";
+      $("flight-safety-hint").textContent = sessionStarted
+        ? (safety.hint || readable(l.flight_mode)) : "Waiting for flight";
+      safetyEl.style.color = sessionStarted ? (safety.breach ? "var(--danger)" : "var(--ok)") : "var(--ink)";
+      safetyEl.title = l.contact_building || "";
 
       // Expandable Scientific Telemetry
       const avgRpm = l.motor_rpms
@@ -1707,10 +1731,10 @@
 
       $("d2-prot").textContent = l.protected_zone_intrusion ? "INTRUSION" : "CLEAR";
       $("d2-prot").dataset.tone = l.protected_zone_intrusion ? "warn" : "ok";
-      $("d2-safe").textContent = l.safety_breach ? "BREACH" : "NOMINAL";
-      $("d2-safe").dataset.tone = l.safety_breach ? "danger" : "ok";
+      $("d2-safe").textContent = safety.message;
+      $("d2-safe").dataset.tone = safety.breach ? "danger" : "ok";
       $("d2-safe-reasons").textContent = l.safety_reasons.length
-        ? `Safety breaches: ${l.safety_reasons.join(", ")}`
+        ? `Recorded this flight: ${l.safety_reasons.join(", ")}`
         : "";
     }
 
@@ -1928,6 +1952,9 @@
     canvas.addEventListener("pointerdown", () => canvas.focus({ preventScroll: true }));
 
     viewport = new window.Viewport3D(canvas, appendWaypoint, highlightCamButton);
+    fetch("/api/photos").then(r => r.ok ? r.json() : []).then(files => files.reverse().forEach(displayPhoto))
+      .catch(() => { $("photo-status").textContent = "Saved photographs could not be loaded."; });
+    viewport.onPickStart = selectMapStart;
     if (!viewport.gl) {
       showFeedback("WebGL 2 is unavailable in this browser. The 3D tracking map and experiment controls remain available.", "danger");
     }
@@ -2012,7 +2039,7 @@
 
     $("btn-takeoff").addEventListener("click", () => api("/api/control", "POST", { action: "takeoff" }).then(renderState).catch(() => {}));
     $("btn-hold").addEventListener("click", () => api("/api/control", "POST", { action: "hold" }).then(renderState).catch(() => {}));
-    $("btn-land").addEventListener("click", () => api("/api/control", "POST", { action: "land" }).then(renderState).catch(() => {}));
+    $("btn-descend").addEventListener("click", () => api("/api/control", "POST", { action: "descend" }).then(renderState).catch(() => {}));
     $("btn-abort").addEventListener("click", () => api("/api/control", "POST", { action: "abort_mission" }).then(renderState).catch(() => {}));
 
     $("t1-mode").addEventListener("change", (e) => {
@@ -2125,8 +2152,7 @@
     $("btn-wp-clear").addEventListener("click", async () => {
       try {
         await api("/api/control", "POST", {
-          action: "set_waypoints",
-          waypoints: [[-80, -60, 22], [-40, -25, 20], [-10, -10, 18], [0, 0, 18]],
+          action: "reset_waypoints",
         });
         await pollState();
         showFeedback("Waypoints reset to the documented CCY4301 course route.", "ok");

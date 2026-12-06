@@ -58,7 +58,8 @@ class CounterUAVDecisionModule:
         attack_sim: CyberattackEffectSimulator,
     ) -> None:
         # Phase 1: Threat identification (distance to protected site center)
-        radial = math.hypot(p_reference.x, p_reference.y)
+        cx, cy, _ = self.cfg.site.target_waypoint
+        radial = math.hypot(p_reference.x - cx, p_reference.y - cy)
         if not self.threat_detected and not self.cfg.authorized_uav and radial <= self.cfg.site.threat_detection_radius:
             self.threat_detected = True
             self.timeline.threat_identified_s = time_s
@@ -73,7 +74,8 @@ class CounterUAVDecisionModule:
         # Automated pre-check and activation at configured start time
         atk_type = self.cfg.attack.attack_type
         if self.auto_mode and atk_type not in ("none", "benign_noisy"):
-            if not self.authorized and self.threat_detected and time_s >= self.cfg.attack.start_time_s - 0.5:
+            if (not self.authorized and self.threat_detected and self.timeline.attack_start_s is None
+                    and not attack_sim.manually_stopped and time_s >= self.cfg.attack.start_time_s - 0.5):
                 ok, reason = self.check_authorization_and_safety(p_reference, safety_breach)
                 self.timeline.auth_checked_s = time_s
                 if ok:

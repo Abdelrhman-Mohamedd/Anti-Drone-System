@@ -21,6 +21,7 @@ class BuildingBox:
     y_min: float
     y_max: float
     height: float
+    kind: str = "hall"
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
@@ -32,38 +33,26 @@ class SiteGeometry:
 
     outer_half_size: float = 1200.0  # New York I-95 safety envelope, 2400 m square
     protected_half_size: float = 50.0  # 100 m x 100 m inner protected geofence
-    protected_max_alt: float = 55.0
+    protected_max_alt: float = 100.0
     threat_detection_radius: float = 1150.0
-    target_waypoint: Tuple[float, float, float] = (0.0, 0.0, 18.0)
+    target_waypoint: Tuple[float, float, float] = (-245.0, -625.0, 92.0)
     target_radius: float = 3.0
     mission_hover_duration: float = 5.0
-    default_start: Tuple[float, float, float] = (-125.0, -90.0, 22.0)
+    default_start: Tuple[float, float, float] = (-370.0, -715.0, 96.0)
     default_waypoints: List[Tuple[float, float, float]] = field(
         default_factory=lambda: [
-            (-80.0, -60.0, 22.0),
-            (-40.0, -25.0, 20.0),
-            (-10.0, -10.0, 18.0),
-            (0.0, 0.0, 18.0),
+            (-325.0, -685.0, 96.0),
+            (-285.0, -650.0, 94.0),
+            (-255.0, -635.0, 92.0),
+            (-245.0, -625.0, 92.0),
         ]
     )
     buildings: List[BuildingBox] = field(default_factory=list)
     world_id: str = "ny_i95"
 
     def reference_route(self) -> List[Tuple[float, float, float]]:
-        """Full nominal mission path, including the intentional helipad descent.
-
-        A custom route ending away from the target does not imply a landing.
-        The 3 m arrival tolerance matches the controller's helipad approach.
-        """
-        route = [self.default_start, *self.default_waypoints]
-        target = self.target_waypoint
-        if sum((a - b) ** 2 for a, b in zip(route[-1], target)) <= 3.0 ** 2:
-            if route[-1] != target:
-                route.append(target)
-            ground = (target[0], target[1], 0.0)
-            if route[-1] != ground:
-                route.append(ground)
-        return route
+        """Airborne route used for mission scoring."""
+        return [self.default_start, *self.default_waypoints]
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -180,7 +169,6 @@ def apply_world_profile(cfg: ScenarioConfig, world_id: str) -> ScenarioConfig:
     if world_id != "ny_i95":
         raise ValueError(f"Unknown world_id: {world_id}")
     cfg.site.world_id = world_id
-    cfg.site.buildings = []
     cfg.site.outer_half_size = 1200.0
     cfg.site.threat_detection_radius = 1150.0
     cfg.safety.max_alt = 220.0

@@ -13,7 +13,7 @@ from abc import ABC, abstractmethod
 from typing import Tuple
 
 from .models import Attitude, UAVState, Vec3, clamp
-from .geography import distance_to_footprint, load_world, nearby_collision_buildings
+from .geography import distance_to_footprint, footprint_wall_normal, load_world, nearby_collision_buildings, terrain_height
 
 
 def _wrap_deg(angle_deg: float) -> float:
@@ -24,6 +24,8 @@ class SimulationBackend(ABC):
     """Adapter interface decoupling CPS guidance/security logic from physics."""
 
     name: str = "abstract"
+    last_collision: str | None = None
+    contact_surface: str | None = None
 
     @abstractmethod
     def reset(self, start_pos: Vec3, seed: int) -> UAVState:
@@ -87,7 +89,6 @@ class RigidBody6DoFUAVBackend(SimulationBackend):
         # Approximate physical body envelope; the UI may enlarge the model solely
         # for visibility. World footprints/heights remain the exact shared data.
         self.body_radius_m = 0.40
-        self.last_collision: str | None = None
         self.set_collision_geometry(())
 
     def set_collision_geometry(
@@ -99,6 +100,7 @@ class RigidBody6DoFUAVBackend(SimulationBackend):
         """Cache broad-phase bounds for the visible city and configurable campus."""
         # Index the whole bundled city, because interactive pilots may deliberately
         # leave the containment envelope. Only nearby grid cells enter the hot path.
+        self.world_id = world_id
         world_extent = max(abs(bound) for bound in load_world(world_id)["bounds"])
         obstacles = list(nearby_collision_buildings(max(outer_half_size + 20, world_extent + 1), world_id=world_id))
         for building in training_buildings:
@@ -127,6 +129,7 @@ class RigidBody6DoFUAVBackend(SimulationBackend):
         """Inelastic contact against vertical footprint prisms and elevated bridge decks."""
         radius = self.body_radius_m
         cell = (math.floor(position.x / self._collision_cell_m), math.floor(position.y / self._collision_cell_m))
+        walls = []
         for building, xmin, xmax, ymin, ymax in self._collision_grid.get(cell, ()):
             roof = float(building["height"])
             base = float(building.get("base_z", 0.0))
@@ -138,14 +141,34 @@ class RigidBody6DoFUAVBackend(SimulationBackend):
                 continue
             self.last_collision = building.get("name") or f"OSM-{building['id']}"
             if previous.z >= roof + radius - 1e-8:
+                self.contact_surface = "Roof"
                 position = Vec3(position.x, position.y, roof + radius)
                 velocity = Vec3(velocity.x, velocity.y, max(0.0, velocity.z))
             elif base > 0.0 and previous.z <= base - radius + 1e-8:
+                self.contact_surface = "Underside"
                 position = Vec3(position.x, position.y, base - radius)
                 velocity = Vec3(velocity.x, velocity.y, min(0.0, velocity.z))
             else:
+                self.contact_surface = "Wall"
+                polygon = building["polygon"]
+                clearance, nx, ny = footprint_wall_normal(previous.x, previous.y, polygon)
+                # Spend the remaining gap, then slide along the wall. An overlapping
+                # start can move outward immediately without a jump in position.
+                dx, dy = position.x - previous.x, position.y - previous.y
+                inward = min(0.0, dx * nx + dy * ny + max(0.0, clearance - radius))
+                position = Vec3(position.x - inward * nx, position.y - inward * ny, position.z)
+                vn = min(0.0, velocity.x * nx + velocity.y * ny)
+                velocity = Vec3(velocity.x - vn * nx, velocity.y - vn * ny, velocity.z)
+                walls.append((polygon, min(radius, clearance)))
+
+        # At re-entrant corners a second face may constrain the proposed slide.
+        # Keep the last feasible XY if the combined corrections overlap that face.
+        for polygon, limit in walls:
+            gap, _, _ = footprint_wall_normal(position.x, position.y, polygon)
+            if gap < limit - 1e-8:
                 position = Vec3(previous.x, previous.y, position.z)
                 velocity = Vec3(0.0, 0.0, velocity.z)
+                break
         return position, velocity
 
     def reset(self, start_pos: Vec3, seed: int) -> UAVState:
@@ -159,6 +182,7 @@ class RigidBody6DoFUAVBackend(SimulationBackend):
         self._rates = Vec3(0.0, 0.0, 0.0)
         self._rpms = [self.hover_rpm] * 4
         self.last_collision = None
+        self.contact_surface = None
         self._state = UAVState(
             time_s=0.0,
             position=start_pos,
@@ -172,6 +196,7 @@ class RigidBody6DoFUAVBackend(SimulationBackend):
 
     def step(self, vel_cmd: Vec3, yaw_cmd_deg: float, dt: float) -> UAVState:
         self.last_collision = None
+        self.contact_surface = None
         # Clamp outer velocity setpoint
         h_mag = math.hypot(vel_cmd.x, vel_cmd.y)
         if h_mag > self.max_horiz_speed and h_mag > 1e-9:
@@ -322,8 +347,16 @@ class RigidBody6DoFUAVBackend(SimulationBackend):
         new_vz = self._v.z + (fz / self.mass) * dt
 
         new_z = self._p.z + 0.5 * (self._v.z + new_vz) * dt
-        if new_z <= 0.0:
-            new_z = 0.0
+        next_x = self._p.x + 0.5 * (self._v.x + new_vx) * dt
+        next_y = self._p.y + 0.5 * (self._v.y + new_vy) * dt
+        floor = terrain_height(next_x, next_y, self.world_id) + self.body_radius_m
+        if floor > max(self._p.z, new_z) + 0.25:
+            # Stop at a raised ledge instead of lifting through it on lateral contact.
+            next_x, next_y = self._p.x, self._p.y
+            new_vx = new_vy = 0.0
+            floor = terrain_height(next_x, next_y, self.world_id) + self.body_radius_m
+        if new_z <= floor:
+            new_z = floor
             if new_vz < 0.0:
                 new_vz = 0.0
             self._roll *= 0.65
@@ -335,11 +368,7 @@ class RigidBody6DoFUAVBackend(SimulationBackend):
                 for i in range(4):
                     self._rpms[i] = max(self.min_rpm, self._rpms[i] * 0.92)
 
-        candidate = Vec3(
-            self._p.x + 0.5 * (self._v.x + new_vx) * dt,
-            self._p.y + 0.5 * (self._v.y + new_vy) * dt,
-            new_z,
-        )
+        candidate = Vec3(next_x, next_y, new_z)
         self._p, self._v = self._resolve_building_contacts(
             self._p, candidate, Vec3(new_vx, new_vy, new_vz)
         )

@@ -206,7 +206,7 @@ def sample_realistic_scenario(
             atk.duration_s = round(prng.uniform(60.0, 110.0), 1)
             hazard_choice = prng.choice(["diagonal_bias", "altitude_drop", "large_horizontal_bias"])
             if hazard_choice == "diagonal_bias":
-                # Cross-track error toward the northeast of the helipad.
+                # Cross-track error toward the northeast of the compound.
                 atk.spoof_bias_xyz = (round(prng.uniform(-34.0, -18.0), 2), round(prng.uniform(-32.0, -16.0), 2), 0.0)
             elif hazard_choice == "altitude_drop":
                 # Spoofs altitude high (+20..24m) -> UAV descends below min_alt=2m
@@ -381,9 +381,9 @@ def run_monte_carlo_suite(
         },
         "safety_profile": ScenarioConfig().safety.to_dict(),
         "reference_route": [list(point) for point in benchmark_site.reference_route()],
-        "mission": "Approach, align over the helipad, and land at z=0 before the 120 s deadline",
+        "mission": "Enter the fictional compound and complete a simulated airborne photograph before the 120 s deadline",
         "metric_definitions": {
-            "path_deviation": "Shortest 3D distance to the complete planned route, including helipad descent (m)",
+            "path_deviation": "Shortest 3D distance to the complete planned route, ending at the airborne imagery objective (m)",
             "pre_intervention_delay_s": "Threat identification to effect launch (s)",
             "post_intervention_delay_s": "Effect launch to first verified monitoring inconsistency (s)",
             "detection_decision_delay_s": "First observed monitoring anomaly to recorded defensive decision (s)",

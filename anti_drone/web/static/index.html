@@ -117,7 +117,7 @@
                 <div class="hud-attack-banner" id="hud-attack-banner" hidden></div>
                 <div class="hud-crosshair" id="hud-crosshair" hidden aria-hidden="true">+</div>
                 <div class="hud-mission-box" id="hud-mission-box" hidden>
-                  <div id="hud-mission-label">Target hold progress</div>
+                  <div id="hud-mission-label">Industrial facility · simulated imagery</div>
                   <div class="hud-bar-bg"><div class="hud-bar-fill" id="hud-mission-fill" style="width:0%"></div></div>
                 </div>
               </div>
@@ -144,6 +144,12 @@
               </div>
             </div>
 
+            <section class="card mission-gallery" aria-labelledby="photos-title">
+              <div class="card-head"><h2 id="photos-title">Mission photographs</h2></div>
+              <p id="photo-status" aria-live="polite">Waiting for an airborne exposure.</p>
+              <div id="photo-gallery"></div>
+            </section>
+
             <div class="card glance-card">
               <div class="card-head">
                 <h2>Flight at a Glance</h2>
@@ -168,7 +174,7 @@
                 <div class="metric-tile">
                   <span class="metric-label">Control / Safety</span>
                   <strong id="flight-safety">Standby</strong>
-                  <small>Authority &amp; envelope state</small>
+                  <small id="flight-safety-hint">Waiting for flight</small>
                 </div>
               </div>
 
@@ -275,7 +281,7 @@
 
                 <div class="launch-actions">
                   <button type="button" id="btn-start-manual" class="primary btn-block" disabled>Start Manual Flight</button>
-                  <button type="button" id="btn-guided-flight" class="btn-link-subtle">Run guided baseline route →</button>
+                  <button type="button" id="btn-guided-flight" class="btn-link-subtle">Run guided imagery mission →</button>
                 </div>
               </div>
 
@@ -289,7 +295,7 @@
                 <span id="map-attribution-text">NY I-95 3D Scene (CC BY 4.0) · Shared ENU Twin</span>
                 <details class="world-notes">
                   <summary>World notes</summary>
-                  <p id="world-notes-text">Full 112,024-triangle PBR New York Interstate 95 environment (47 materials, multi-level overpass bridges with real underpass clearance, Washington Heights blocks, and Hudson/Harlem River). Flight, tracking map, collision checks, and evaluation use the same New York ENU frame.</p>
+                  <p id="world-notes-text">The offline New York scene includes the refinery and its surrounding streets, workshops and apartment blocks. Flight, tracking map, collision checks, and evaluation use the same New York ENU frame.</p>
                 </details>
               </div>
             </div>
@@ -386,7 +392,7 @@
                 <div class="btn-row">
                   <button type="button" id="btn-takeoff">Climb</button>
                   <button type="button" id="btn-hold">Hold</button>
-                  <button type="button" id="btn-land">Descend</button>
+                  <button type="button" id="btn-descend">Descend</button>
                   <button type="button" id="btn-abort" class="danger">Abort</button>
                 </div>
               </div>
@@ -877,7 +883,7 @@
               <tbody></tbody>
             </table>
           </div>
-          <p class="card-sub">Route offset is the shortest 3D distance to the planned approach and helipad descent. Detection → Decision measures simulation time from the first observed anomaly to a recorded decision; n is the number of eligible trials. Same-tick rule decisions are 0.00 s, not measured CPU/network latency. Missing observation/decision pairs are shown as —.</p>
+          <p class="card-sub">Route offset is the shortest 3D distance to the planned airborne approach to the industrial compound. Detection → Decision measures simulation time from the first observed anomaly to a recorded decision; n is the number of eligible trials. Same-tick rule decisions are 0.00 s, not measured CPU/network latency. Missing observation/decision pairs are shown as —.</p>
         </div>
 
         <div class="grid-2col-equal">
@@ -1005,15 +1011,15 @@
           <div class="limits-grid">
             <div class="limit-item">
               <h3>New York I-95 Scene Attribution (CC BY 4.0)</h3>
-              <p>Bundled offline scene at <strong>40.8472° N, 73.9385° W</strong>: <a href="https://sketchfab.com/3d-models/fixed-new-york-highway-interstate-95-f668f36f01d44a6cae4b6bfa2f9b3021" target="_blank" rel="noopener">New York I-95 3D scene</a>. No runtime tile servers or Internet requests are used during flight.</p>
+              <p>Bundled offline scene at <strong>40.8472° N, 73.9385° W</strong>: <a href="https://sketchfab.com/3d-models/fixed-new-york-highway-interstate-95-f668f36f01d44a6cae4b6bfa2f9b3021" target="_blank" rel="noopener">New York I-95 3D scene</a>. The refinery artwork comes from the <a href="https://github.com/jamespetts/Pak128.Britain-blends/blob/master/industries/oil-refinery.blend" target="_blank" rel="noopener">Simutrans pak128.Britain model collection</a> under the Artistic License. Both assets are bundled for offline flight.</p>
             </div>
             <div class="limit-item">
               <h3>Shared 3D Geometry</h3>
-              <p>Includes <strong>584</strong> building/infrastructure footprints and <strong>3,657</strong> road features derived from the bundled scene. Elevated spans retain their deck and underpass heights. The scene is a teaching model, not a surveyed aviation map.</p>
+              <p>Includes <strong>622</strong> city and district footprints, <strong>180</strong> refinery collision prisms and <strong>3,666</strong> road features derived from the bundled scene. Elevated spans retain their deck and underpass heights. The scene is a teaching model, not a surveyed aviation map.</p>
             </div>
             <div class="limit-item">
               <h3>Fictional Mission Zone</h3>
-              <p>The <strong>100 × 100 m</strong> protected zone, approach route, and helipad mission are fictional teaching constructs in the New York scene. The <strong>2,400 × 2,400 m</strong> outer safety envelope is separate from the protected zone.</p>
+              <p>The <strong>100 × 100 m</strong> protected zone, approach route, and aerial imagery objective are fictional teaching constructs in the New York scene. The <strong>2,400 × 2,400 m</strong> outer safety envelope is separate from the protected zone.</p>
             </div>
             <div class="limit-item">
               <h3>Physical &amp; Scope Boundaries</h3>
@@ -1034,6 +1040,7 @@
 
   <script src="/map3d.js"></script>
   <script src="/viewport3d.js"></script>
+  <script src="/flight-safety.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

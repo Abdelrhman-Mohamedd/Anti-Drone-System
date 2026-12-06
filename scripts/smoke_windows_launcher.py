@@ -154,7 +154,7 @@ def launch_and_check(project: Path, *, paired: bool = False, installed: bool = F
             assert state['latest']['flight_mode'] == 'PILOT'
             assert state['config']['site']['world_id'] == 'ny_i95'
             assert state['config']['site']['outer_half_size'] == 1200
-            for asset in ('/', '/app.js', '/studio.css', '/map3d.js', '/viewport3d.js',
+            for asset in ('/', '/app.js', '/flight-safety.js', '/lab.js', '/studio.css', '/map3d.js', '/viewport3d.js',
                           '/vendor/maplibre-gl.mjs', '/vendor/maplibre-gl-worker.mjs',
                           '/assets/ny-i95-world.json', '/assets/ny_i95_scene.bin',
                           '/assets/drone_pbr.bin', '/help.html', '/lab.html'):

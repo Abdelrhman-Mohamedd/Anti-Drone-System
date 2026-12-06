@@ -42,7 +42,51 @@
     };
   }
 
-  function terrainHeight() { return 0; }
+  let indexedTerrain, terrainCells;
+  function terrainHeight(x, y) {
+    const faces = WORLD_DATA?.terrain_triangles;
+    if (!faces) return 0;
+    if (faces !== indexedTerrain) {
+      indexedTerrain = faces;
+      terrainCells = new Map();
+      for (const [a,b,c] of faces) {
+        const dx = b[0]-a[0], dy = b[1]-a[1], ex = c[0]-a[0], ey = c[1]-a[1];
+        const det = dx*ey-dy*ex;
+        if (Math.abs(det)<1e-7) continue;
+        const face = [a,ey/det,-ex/det,-dy/det,dx/det,b[2]-a[2],c[2]-a[2]];
+        for (let i=Math.floor(Math.min(a[0],b[0],c[0])/32); i<=Math.floor(Math.max(a[0],b[0],c[0])/32); i++) {
+          for (let j=Math.floor(Math.min(a[1],b[1],c[1])/32); j<=Math.floor(Math.max(a[1],b[1],c[1])/32); j++) {
+            const key = i+','+j;
+            if (!terrainCells.has(key)) terrainCells.set(key, []);
+            terrainCells.get(key).push(face);
+          }
+        }
+      }
+    }
+    let height = 0;
+    const nearby = terrainCells.get(Math.floor(x/32)+','+Math.floor(y/32));
+    if (nearby) for (const [a,ux,uy,vx,vy,dz,ez] of nearby) {
+      const u = (x-a[0])*ux+(y-a[1])*uy, v = (x-a[0])*vx+(y-a[1])*vy;
+      if (u>=-1e-7 && v>=-1e-7 && u+v<=1.0000001) height = Math.max(height,a[2]+u*dz+v*ez);
+    }
+    return height;
+  }
+
+  function frustumPlanes(matrix) {
+    const planes = [];
+    for (let axis=0; axis<3; axis++) {
+      for (const sign of [-1,1]) {
+        planes.push([0,4,8,12].map(i => matrix[i+3] + sign*matrix[i+axis]));
+      }
+    }
+    return planes;
+  }
+
+  function outsideFrustum(bounds, planes) {
+    return bounds && planes.some(([x,y,z,d]) =>
+      x*bounds[x<0?0:3] + y*bounds[y<0?1:4] + z*bounds[z<0?2:5] + d < 0);
+  }
+
   function roadDistance(x, y) {
     let best = Infinity;
     for (const road of WORLD_DATA?.roads || []) {
@@ -699,6 +743,7 @@
   uniform int uRenderPass; // 0=opaque, 1=cutout, 2=decal, 3=water
 
   uniform vec4 uBaseColorFactor;
+  uniform bool uRefineryFinish;
   uniform vec2 uMetallicRoughness;
   uniform float uAlphaCutoff;
   uniform vec2 uNmScale;
@@ -784,6 +829,15 @@
     }
 
     vec3 baseLin = pow(max(bcSample.rgb, vec3(0.0)), vec3(2.2)) * pow(max(uBaseColorFactor.rgb, vec3(0.0)), vec3(2.2));
+    if (uRefineryFinish) {
+      // Weathering in world metres keeps streaks continuous across pipe joints.
+      vec2 surface = vec2(vWorldPos.x + 0.61*vWorldPos.y, vWorldPos.z);
+      float streak = noise2(surface*vec2(2.6,0.26));
+      float mottling = noise2((vWorldPos.xy+vWorldPos.z*0.33)*1.4);
+      float patina = smoothstep(0.50,0.87,streak)*0.23*(1.0-abs(Ng.z));
+      baseLin = mix(baseLin, baseLin*vec3(0.67,0.49,0.35), patina);
+      baseLin *= 0.72 + 0.27*mottling + 0.10*smoothstep(45.0,52.0,vWorldPos.z);
+    }
     vec4 mrSample = uHasMRTex == 1 ? texture(uTexMR, vUV) : vec4(1.0);
     float metallic = clamp((uHasMRTex == 1 ? mrSample.b : 1.0) * uMetallicRoughness.x, 0.0, 1.0);
     float roughness = clamp((uHasMRTex == 1 ? mrSample.g : 1.0) * uMetallicRoughness.y, 0.065, 0.98);
@@ -1004,10 +1058,10 @@
       this.worldId = "ny_i95";
       this.yaw = -2.72;
       this.pitch = 0.30;
-      this.dist = 195.0;
+      this.dist = 118;
       this.chaseDist = 1.95; // Close studio framing for the 83,712-triangle PBR quadrotor
       this.inspectDist = 1.08; // Ultra-close hero framing centered on the PBR quadrotor
-      this.target = { x: 45, y: 0, z: 22 };
+      this.target = { x: -245, y: -625, z: 53 };
       this.freeEye = { x: -145, y: -108, z: 34 };
       this.freeYaw = 0.62;
       this.freePitch = -0.18;
@@ -1052,6 +1106,9 @@
       this._builtSiteKey = "";
       this._propAngles = [0, 0.8, 1.6, 2.4];
       this._lastFrameMs = performance.now();
+      this._renderScale = 1;
+      this._frameTimeSum = 0;
+      this._frameTimeCount = 0;
       this.pbrDrone = null;
       this.nyScene = null;
       this._nyLoading = false;
@@ -1066,7 +1123,7 @@
 
     _defaultOverviewTarget(worldId) {
       if (worldId === "ny_i95") {
-        return { target: { x: 45, y: 0, z: 22 }, dist: 195.0, pitch: 0.30, yaw: -2.72 };
+        return { target: { x: -256, y: -627, z: 53 }, dist: 153, pitch: 0.62, yaw: -1.06 };
       }
       return { target: { x: 0, y: 0, z: 12 }, dist: 240.0, pitch: 0.52, yaw: -2.2 };
     }
@@ -1174,6 +1231,7 @@
         uHasMRTex: gl.getUniformLocation(this.scenePbrProg, "uHasMRTex"),
         uHasNormalTex: gl.getUniformLocation(this.scenePbrProg, "uHasNormalTex"),
         uRenderPass: gl.getUniformLocation(this.scenePbrProg, "uRenderPass"),
+        uRefineryFinish: gl.getUniformLocation(this.scenePbrProg, "uRefineryFinish"),
         uBaseColorFactor: gl.getUniformLocation(this.scenePbrProg, "uBaseColorFactor"),
         uMetallicRoughness: gl.getUniformLocation(this.scenePbrProg, "uMetallicRoughness"),
         uAlphaCutoff: gl.getUniformLocation(this.scenePbrProg, "uAlphaCutoff"),
@@ -1223,7 +1281,6 @@
 
       this._buildTerrainAndWater();
       this._buildStreetLandscape();
-      this._buildHelipadMesh();
       this._buildFallbackDroneAndBlurDiscs();
       this._loadNyI95Scene();
       this._loadStudioDronePBR();
@@ -1455,13 +1512,22 @@
         );
 
         const batches = manifest.batches;
+        const shadowBatches = [];
+        for (const batch of batches.filter(b => b.castShadow)) {
+          const prev = shadowBatches.at(-1);
+          if (prev && prev.pass === 0 && batch.pass === 0 && prev.firstIndex+prev.count === batch.firstIndex && prev.bounds && batch.bounds) {
+            prev.count += batch.count;
+            prev.bounds = prev.bounds.map((value,i) => (i<3?Math.min:Math.max)(value,batch.bounds[i]));
+          } else shadowBatches.push({...batch});
+        }
         this.nyScene = {
+          vertices: vertArray, indices: idxArray,
           vao,
           vbo,
           ebo,
           textures,
           batches,
-          shadowBatches: batches.filter((b) => b.castShadow),
+          shadowBatches,
           opaqueBatches: batches.filter((b) => b.pass === 0),
           cutoutBatches: batches.filter((b) => b.pass === 1),
           decalBatches: batches.filter((b) => b.pass === 2),
@@ -1619,28 +1685,6 @@
       this.treeMesh = this._uploadMesh(trees);
     }
 
-    _buildHelipadMesh() {
-      // Dedicated clearly visible green circular helipad with large white 'H' at ground level (0, 0, 0).
-      // Always rendered in New York I-95 directly beneath target (0, 0, 18).
-      const hp = new MeshBuilder();
-      // Subtle dark asphalt/concrete outer collar flush with road level (z = 0.02..0.055)
-      hp.addCylinder(0, 0, 0.02, 0.055, 7.5, 7.35, 48, [0.16, 0.19, 0.21, 1.0], 0.0, true);
-      // Vivid aviation green circular helipad deck (radius 6.6 m, z = 0.05..0.095)
-      hp.addCylinder(0, 0, 0.05, 0.095, 6.65, 6.60, 48, [0.09, 0.54, 0.26, 1.0], 0.0, true);
-      // Crisp white circular boundary ring inside the green deck
-      hp.addRingDuct(0, 0, 0.092, 0.118, 5.55, 6.10, 48,
-        [0.95, 0.97, 0.96, 1.0], [0.95, 0.97, 0.96, 1.0], [0.97, 0.98, 0.97, 1.0]);
-      // Inner slightly darker emerald contrast circle behind the H
-      hp.addCylinder(0, 0, 0.092, 0.104, 5.52, 5.52, 48, [0.07, 0.46, 0.22, 1.0], 0.0, true);
-      // Large, high-contrast white 'H' centered exactly at (0, 0, 0.104..0.132)
-      const white = [0.98, 0.99, 0.99, 1.0];
-      hp.addBox(-2.55, -1.45, -3.35, 3.35, 0.102, 0.132, white, 0.0); // Left vertical bar
-      hp.addBox(1.45, 2.55, -3.35, 3.35, 0.102, 0.132, white, 0.0);   // Right vertical bar
-      hp.addBox(-1.55, 1.55, -0.58, 0.58, 0.102, 0.132, white, 0.0);  // Center crossbar
-      this._disposeMesh(this.helipadMesh);
-      this.helipadMesh = this._uploadMesh(hp);
-    }
-
     _buildFallbackDroneAndBlurDiscs() {
       // Lightweight procedural fallback used only during the ~100ms before drone_pbr.bin finishes loading,
       // plus translucent high-RPM rotor motion-blur discs & soft ground contact shadow mesh!
@@ -1685,8 +1729,9 @@
     }
 
     _ensureSiteMeshes(site, safety) {
-      const bSig = (site.buildings || []).map((b) => [b.name, b.x_min, b.x_max, b.y_min, b.y_max, b.height]);
+      const bSig = (site.buildings || []).map((b) => [b.name, b.x_min, b.x_max, b.y_min, b.y_max, b.height, b.kind]);
       const key = JSON.stringify([
+        site.target_waypoint,
         site.protected_half_size,
         site.protected_max_alt,
         site.outer_half_size,
@@ -1701,6 +1746,25 @@
       this._radarPos = null;
       for (const b of site.buildings) {
         const cx = (b.x_min + b.x_max) / 2, cy = (b.y_min + b.y_max) / 2;
+        const radius = (b.x_max - b.x_min) / 2;
+        if (b.kind === "tower" || b.kind === "tank") {
+          const shell = b.kind === "tower" ? [0.66, 0.63, 0.58, 1] : [0.69, 0.73, 0.75, 1];
+          const profile = b.kind === "tower"
+            ? [[0, 1], [0.12, 0.91], [0.38, 0.69], [0.7, 0.59], [1, 0.69]]
+            : [[0, 1], [0.9, 1], [1, 0.8]];
+          for (let i = 1; i < profile.length; i++) {
+            const [low, r0] = profile[i - 1], [high, r1] = profile[i];
+            bMesh.addCylinder(cx, cy, low * b.height, high * b.height, r0 * radius, r1 * radius, 40, shell, 0, true);
+          }
+          if (b.kind === "tower") {
+            bMesh.addCylinder(cx, cy, b.height, b.height + 0.02, radius * 0.59, radius * 0.59, 40, [0.17, 0.19, 0.19, 1], 0, true);
+          } else {
+            for (const level of [0.14, 0.48, 0.84]) {
+              bMesh.addCylinder(cx, cy, level*b.height, level*b.height+0.14, radius+0.03, radius+0.03, 40, [0.36,0.41,0.42,1], 0, false);
+            }
+          }
+          continue;
+        }
         bMesh.addBox(b.x_min, b.x_max, b.y_min, b.y_max, 0, b.height, [0.68, 0.72, 0.74, 1], 5);
         bMesh.addBox(b.x_min - 0.18, b.x_max + 0.18, b.y_min - 0.18, b.y_max + 0.18, b.height - 0.22, b.height, [0.34, 0.40, 0.44, 1]);
         for (let x = b.x_min + 2; x < b.x_max - 3; x += 4.6) {
@@ -1723,14 +1787,16 @@
       const gMesh = new MeshBuilder();
       const ph = site.protected_half_size;
       const pz = site.protected_max_alt;
+      const [cx, cy] = site.target_waypoint;
+      const base = this.nyWorldData?.training_site?.ground_z || 45;
       const wallCol = [0.86, 0.36, 0.28, 0.055];
-      gMesh.addQuad([-ph, -ph, 0], [ph, -ph, 0], [ph, -ph, pz], [-ph, -ph, pz], wallCol, 3.0);
-      gMesh.addQuad([ph, ph, 0], [-ph, ph, 0], [-ph, ph, pz], [ph, ph, pz], wallCol, 3.0);
-      gMesh.addQuad([ph, -ph, 0], [ph, ph, 0], [ph, ph, pz], [ph, -ph, pz], wallCol, 3.0);
-      gMesh.addQuad([-ph, ph, 0], [-ph, -ph, 0], [-ph, -ph, pz], [-ph, ph, pz], wallCol, 3.0);
+      gMesh.addQuad([cx-ph, cy-ph, base], [cx+ph, cy-ph, base], [cx+ph, cy-ph, pz], [cx-ph, cy-ph, pz], wallCol, 3.0);
+      gMesh.addQuad([cx+ph, cy+ph, base], [cx-ph, cy+ph, base], [cx-ph, cy+ph, pz], [cx+ph, cy+ph, pz], wallCol, 3.0);
+      gMesh.addQuad([cx+ph, cy-ph, base], [cx+ph, cy+ph, base], [cx+ph, cy+ph, pz], [cx+ph, cy-ph, pz], wallCol, 3.0);
+      gMesh.addQuad([cx-ph, cy+ph, base], [cx-ph, cy-ph, base], [cx-ph, cy-ph, pz], [cx-ph, cy+ph, pz], wallCol, 3.0);
       const edgeCol = [0.88, 0.42, 0.30, 0.36];
-      for (const [cx, cy] of [[-ph, -ph], [ph, -ph], [ph, ph], [-ph, ph]]) {
-        gMesh.addBox(cx - 0.10, cx + 0.10, cy - 0.10, cy + 0.10, 0, pz, edgeCol, 4.0);
+      for (const [dx, dy] of [[-ph, -ph], [ph, -ph], [ph, ph], [-ph, ph]]) {
+        gMesh.addBox(cx + dx - 0.10, cx + dx + 0.10, cy + dy - 0.10, cy + dy + 0.10, base, pz, edgeCol, 4.0);
       }
       const oh = site.outer_half_size;
       const cya = [0.28, 0.62, 0.74, 0.45];
@@ -1754,7 +1820,7 @@
 
       if (pos) {
         const { x, y, z } = pos;
-        const gz = 0.08;
+        const gz = terrainHeight(x, y) + 0.08;
         opaque.addRingDuct(x, y, gz, gz + 0.09, 2.35, 2.75, 32, [0.18, 0.24, 0.28, 1.0], [0.18, 0.24, 0.28, 1.0], [0.24, 0.30, 0.34, 1.0]);
         opaque.addRingDuct(x, y, gz + 0.03, gz + 0.13, 1.65, 2.05, 32, [0.11, 0.58, 0.43, 1.0], [0.11, 0.58, 0.43, 1.0], [0.14, 0.68, 0.50, 1.0]);
         opaque.addCylinder(x, y, gz + 0.02, gz + 0.14, 0.45, 0.45, 20, [0.95, 0.97, 0.98, 1.0], 0.0, true);
@@ -1826,9 +1892,9 @@
       this._startPreview = { x, y, z };
       this._preStartUserMoved = false;
       this._preStartTarget = {
-        target: { x, y, z: Math.max(4.0, z * 0.82) },
-        dist: clamp(12.0 + z * 0.85, 16.0, 58.0),
-        pitch: 0.40,
+        target: { x, y, z },
+        dist: 7.5,
+        pitch: 0.98,
         yaw: -2.15,
       };
       this._updateStartPinMesh(this._startPreview);
@@ -1925,7 +1991,7 @@
           sm.addQuad([r.x - nx, r.y - ny, r.z], [r.x + nx, r.y + ny, r.z], [p.x + nx, p.y + ny, p.z], [p.x - nx, p.y - ny, p.z], [0.96, 0.34, 0.28, 0.78], 4.0);
 
           // Ground-projection ring & vertical drop line beneath the false GPS fix
-          const gz = this.worldId === "ny_i95" ? 0.16 : Math.max(WATER_LEVEL, terrainHeight(p.x, p.y)) + 0.12;
+          const gz = Math.max(WATER_LEVEL, terrainHeight(p.x, p.y)) + 0.16;
           if (p.z > gz + 0.4) {
             const dropCol = [0.94, 0.30, 0.28, 0.45];
             sm.addQuad([p.x - 0.06, p.y, gz], [p.x + 0.06, p.y, gz], [p.x + 0.06, p.y, p.z], [p.x - 0.06, p.y, p.z], dropCol, 4.0);
@@ -2083,7 +2149,7 @@
       const atkCfg = state.config && state.config.attack ? state.config.attack : {};
       const isUnauthActive = Boolean(
         state.latest &&
-        ((state.latest.attack_active && state.latest.attack_type === "unauthorized_cmd") ||
+        ((state.latest.attack_active && state.latest.attack_type === "unauthorized_cmd" && state.latest.command_response) ||
           state.latest.flight_mode === "UNAUTH_DIVERT")
       );
       const unauthKey = isUnauthActive
@@ -2094,7 +2160,7 @@
         const um = new MeshBuilder();
         if (isUnauthActive) {
           const p = state.latest.p_reference;
-          const authProtected = Boolean(atkCfg.target_requires_auth) && state.latest.flight_mode !== "UNAUTH_DIVERT";
+          const authProtected = state.latest.command_response?.status === "REJECTED" && state.latest.flight_mode !== "UNAUTH_DIVERT";
           if (authProtected) {
             // Emerald octagonal cryptographic shield ring showing forged frame was rejected
             const segs = 8, rIn = 1.05, rOut = 1.24;
@@ -2189,13 +2255,16 @@
     _bindEvents() {
       this.canvas.addEventListener("mousedown", (e) => {
         if (this.wpPlaceMode && e.button === 0 && !e.shiftKey) {
-          this._handleWaypointClick(e);
+          const hit = this._pickScene(e);
+          if (hit) this.onAddWaypoint([hit.x, hit.y, Math.ceil(hit.z + 6)]);
           return;
         }
         if (this.mouseSteerEnabled && document.pointerLockElement !== this.canvas && e.button === 0) {
           this.canvas.requestPointerLock();
           return;
         }
+        this.startClick = e.button === 0 && !e.shiftKey && this.state?.session_started === false
+          ? [e.clientX, e.clientY] : null;
         this.dragging = true;
         this.panning = e.shiftKey || e.button === 2;
         this.lastX = e.clientX;
@@ -2208,7 +2277,14 @@
           this.canvas.requestPointerLock?.();
         }
       });
-      window.addEventListener("mouseup", () => { this.dragging = false; });
+      window.addEventListener("mouseup", e => {
+        if (this.startClick && e.target === this.canvas && e.button === 0) {
+          const hit = this._pickScene(e);
+          if (hit) this.onPickStart?.(hit);
+        }
+        this.startClick = null;
+        this.dragging = false;
+      });
       window.addEventListener("mousemove", (e) => {
         if (document.pointerLockElement === this.canvas) {
           // Direct 60 FPS third-person mouse-aim rotation around the drone
@@ -2222,6 +2298,9 @@
           return;
         }
         if (!this.dragging) return;
+        if (this.startClick && Math.hypot(e.clientX-this.startClick[0], e.clientY-this.startClick[1]) > 3) {
+          this.startClick = null;
+        }
         const dx = e.clientX - this.lastX;
         const dy = e.clientY - this.lastY;
         this.lastX = e.clientX;
@@ -2289,27 +2368,38 @@
       });
     }
 
-    _handleWaypointClick(e) {
-      if (!this._lastVP) return;
+    _pickScene(e) {
+      if (!this._lastVP || !this.nyScene) return null;
       const rect = this.canvas.getBoundingClientRect();
-      const nx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-      const ny = 1 - ((e.clientY - rect.top) / rect.height) * 2;
-      let best = null, bestErr = 1e9;
-      for (let x = -140; x <= 140; x += 4) {
-        for (let y = -140; y <= 140; y += 4) {
-          const z = Math.max(18, terrainHeight(x, y) + 12);
-          const m = this._lastVP;
-          const w = m[3] * x + m[7] * y + m[11] * z + m[15];
-          if (w <= 0.1) continue;
-          const sx = (m[0] * x + m[4] * y + m[8] * z + m[12]) / w;
-          const sy = (m[1] * x + m[5] * y + m[9] * z + m[13]) / w;
-          const err = Math.hypot(sx - nx, sy - ny);
-          if (err < bestErr) { bestErr = err; best = [x, y, Math.round(z)]; }
-        }
+      const nx = 2*(e.clientX-rect.left)/rect.width-1, ny = 1-2*(e.clientY-rect.top)/rect.height;
+      const inverse = new DOMMatrix(Array.from(this._lastVP)).inverse();
+      const unproject = z => {
+        const p = inverse.transformPoint({ x: nx, y: ny, z, w: 1 });
+        return [p.x/p.w, p.y/p.w, p.z/p.w];
+      };
+      const [ox,oy,oz] = unproject(-1), far = unproject(1);
+      const dx = far[0]-ox, dy = far[1]-oy, dz = far[2]-oz;
+      const {vertices: v, indices} = this.nyScene;
+      let closest = Infinity;
+      // Intersect the camera ray with the rendered mesh, keeping the first
+      // visible surface. This runs only on a click, never in the frame loop.
+      for (let i = 0; i < indices.length; i += 3) {
+        const a = indices[i]*12, b = indices[i+1]*12, c = indices[i+2]*12;
+        const bx = v[b]-v[a], by = v[b+1]-v[a+1], bz = v[b+2]-v[a+2];
+        const cx = v[c]-v[a], cy = v[c+1]-v[a+1], cz = v[c+2]-v[a+2];
+        const px = dy*cz-dz*cy, py = dz*cx-dx*cz, pz = dx*cy-dy*cx;
+        const det = bx*px+by*py+bz*pz;
+        if (Math.abs(det) < 1e-8) continue;
+        const tx = ox-v[a], ty = oy-v[a+1], tz = oz-v[a+2];
+        const u = (tx*px+ty*py+tz*pz)/det;
+        if (u < 0 || u > 1) continue;
+        const qx = ty*bz-tz*by, qy = tz*bx-tx*bz, qz = tx*by-ty*bx;
+        const w = (dx*qx+dy*qy+dz*qz)/det;
+        if (w < 0 || u+w > 1) continue;
+        const t = (cx*qx+cy*qy+cz*qz)/det;
+        if (t >= 0 && t < closest) closest = t;
       }
-      if (best && bestErr < 0.12 && this.onAddWaypoint) {
-        this.onAddWaypoint(best);
-      }
+      return closest <= 1 ? {x: ox+closest*dx, y: oy+closest*dy, z: oz+closest*dz} : null;
     }
 
     _wrapRad(a) {
@@ -2389,19 +2479,19 @@
           this.yaw = ov.yaw;
           this._preStartUserMoved = false;
         } else if (awaitingStart && previewPos) {
-          this.target = { x: previewPos.x, y: previewPos.y, z: Math.max(4.0, previewPos.z * 0.82) };
-          this.dist = clamp(12.0 + previewPos.z * 0.85, 16.0, 58.0);
-          this.pitch = 0.40;
+          this.target = { ...previewPos };
+          this.dist = 7.5;
+          this.pitch = 0.98;
           this.yaw = -2.15;
           this._preStartUserMoved = false;
         } else {
-          this.target = { x: -25, y: -18, z: 12 };
+          this.target = { x: -245, y: -625, z: 53 };
           this.dist = 155.0;
           this.pitch = 0.46;
           this.yaw = -2.35;
         }
       } else if (mode === "top") {
-        this.target = previewPos ? { x: previewPos.x, y: previewPos.y, z: 0 } : { x: 0, y: 0, z: 0 };
+        this.target = previewPos ? { ...previewPos } : { ...this._defaultOverviewTarget(this.worldId).target };
         this.dist = 285.0;
       }
     }
@@ -2604,7 +2694,7 @@
         // forward/backward inside the camera frame between network polls!
         const ex = p.x - Math.cos(camYaw) * horizDist;
         const ey = p.y - Math.sin(camYaw) * horizDist;
-        const minCamZ = this.worldId === "ny_i95" ? -105.0 : Math.max(terrainHeight(ex, ey) + 0.5, WATER_LEVEL + 1.0);
+        const minCamZ = Math.max(terrainHeight(ex, ey) + 0.5, WATER_LEVEL + 1.0);
         const eyePos = {
           x: ex,
           y: ey,
@@ -2743,10 +2833,7 @@
       const yawR = (att.yaw_deg * Math.PI) / 180;
       const pitchR = (att.pitch_deg * Math.PI) / 180;
       const rollR = (att.roll_deg * Math.PI) / 180;
-      // Keep landing skids (body min_z = -0.0916m) resting cleanly atop the green H helipad (z=0.132m) on touchdown
-      const onHelipad = Math.hypot(pos.x, pos.y) <= 7.5;
-      const padTop = onHelipad ? 0.132 : 0.025;
-      const drawZ = Math.max(pos.z, padTop + 0.092 * scale);
+      const drawZ = Math.max(pos.z, 0.025 + 0.092 * scale);
       let baseM = mat4Multiply(mat4Translate(pos.x, pos.y, drawZ), mat4RotateZ(yawR));
       baseM = mat4Multiply(baseM, mat4RotateY(pitchR));
       baseM = mat4Multiply(baseM, mat4RotateX(rollR));
@@ -2847,7 +2934,7 @@
       if (hAboveGround > -0.2 && hAboveGround < 8.5) {
         const fade = clamp(1.0 - hAboveGround / 8.5, 0.0, 1.0);
         const rad = (0.34 + hAboveGround * 0.05) * scale;
-        const shadowZ = Math.hypot(pos.x, pos.y) <= 7.5 ? 0.138 : 0.065;
+        const shadowZ = terrainHeight(pos.x, pos.y) + 0.065;
         const cm = mat4Multiply(mat4Translate(pos.x, pos.y, shadowZ), mat4Scale(rad, rad, 1.0));
         this._drawWorldMesh(this.contactShadowMesh, cm, fade);
       }
@@ -2887,6 +2974,7 @@
       gl.bindVertexArray(ny.vao);
       for (let i = 0; i < batches.length; i++) {
         const b = batches[i];
+        if (outsideFrustum(b.bounds, this._viewPlanes)) continue;
         gl.activeTexture(gl.TEXTURE1);
         gl.bindTexture(gl.TEXTURE_2D, b.bcTex >= 0 ? ny.textures[b.bcTex] : this._whiteTex);
         gl.activeTexture(gl.TEXTURE2);
@@ -2898,6 +2986,7 @@
         gl.uniform1i(L.uHasMRTex, b.mrTex >= 0 ? 1 : 0);
         gl.uniform1i(L.uHasNormalTex, b.nmTex >= 0 ? 1 : 0);
         gl.uniform1i(L.uRenderPass, b.pass);
+        gl.uniform1i(L.uRefineryFinish, b.name.startsWith("Refinery/") ? 1 : 0);
         gl.uniform4fv(L.uBaseColorFactor, b.baseColorFactor);
         gl.uniform2f(L.uMetallicRoughness, b.metallic, b.roughness);
         gl.uniform1f(L.uAlphaCutoff, b.alphaCutoff);
@@ -2910,26 +2999,54 @@
       gl.bindVertexArray(null);
     }
 
-    _renderFrame(timeSec, dt) {
-      const gl = this.gl;
-      if (!gl || this.canvas.clientWidth === 0 || this.canvas.clientHeight === 0) return;
+    async missionPhoto(capture) {
+      if (!this.nyScene || this.gl.isContextLost()) throw new Error("Waiting for the 3D scene");
+      const photo = document.createElement("canvas");
+      photo.width = 1280;
+      photo.height = 800;
+      // Copy synchronously before WebGL presents or clears the drawing buffer.
+      this._renderFrame(capture.time_s, 0, capture.position);
+      photo.getContext("2d").drawImage(this.canvas, 0, 0);
+      return new Promise((resolve, reject) => photo.toBlob(
+        blob => blob ? resolve(blob) : reject(new Error("PNG encoding failed")), "image/png"));
+    }
 
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const cw = Math.max(300, Math.floor(this.canvas.clientWidth * dpr));
-      const ch = Math.max(200, Math.floor(this.canvas.clientHeight * dpr));
+    _renderFrame(timeSec, dt, photoEye = null) {
+      const gl = this.gl;
+      if (!gl || (!photoEye && (!this.canvas.clientWidth || !this.canvas.clientHeight))) return;
+
+      // Keep a full-HD drawing budget on high-density monitors. CSS and the HUD
+      // retain native display resolution; only the WebGL framebuffer is bounded.
+      const pixelRatioBudget = Math.sqrt(2073600 / (this.canvas.clientWidth * this.canvas.clientHeight));
+      // Adjust only after a sustained trend, and ignore background-tab throttling.
+      if (document.visibilityState === "visible" && dt > 0) {
+        this._frameTimeSum += dt;
+        if (++this._frameTimeCount >= 36) {
+          const mean = this._frameTimeSum / this._frameTimeCount;
+          if (mean > 0.036) this._renderScale = Math.max(0.75, this._renderScale - 0.125);
+          else if (mean < 0.021) this._renderScale = Math.min(1, this._renderScale + 0.125);
+          this._frameTimeSum = this._frameTimeCount = 0;
+        }
+      }
+      const dpr = Math.min(window.devicePixelRatio || 1, 2, pixelRatioBudget) * this._renderScale;
+      const cw = photoEye ? 1280 : Math.max(300, Math.floor(this.canvas.clientWidth * dpr));
+      const ch = photoEye ? 800 : Math.max(200, Math.floor(this.canvas.clientHeight * dpr));
       if (this.canvas.width !== cw || this.canvas.height !== ch) {
         this.canvas.width = cw;
         this.canvas.height = ch;
       }
 
-      this._stepSmoothPose(dt);
-      const { eye, look, up } = this.getCameraPose(dt);
+      if (!photoEye) this._stepSmoothPose(dt);
+      const { eye, look, up } = photoEye
+        ? {eye: photoEye, look: {...photoEye, z: photoEye.z - 1}, up: {x: 0, y: 1, z: 0}}
+        : this.getCameraPose(dt);
       this.currentCam = { eye, look };
       const aspect = cw / ch;
-      const proj = mat4Perspective(0.92, aspect, 0.22, 5200.0);
+      const proj = mat4Perspective(photoEye ? 1.28 : 0.92, aspect, 0.22, 5200.0);
       const view = mat4LookAt(eye, look, up);
       const vp = mat4Multiply(proj, view);
       this._lastVP = vp;
+      this._viewPlanes = frustumPlanes(vp);
 
       const sunLen = Math.hypot(0.52, -0.44, 0.73);
       const sunDir = [0.52 / sunLen, -0.44 / sunLen, 0.73 / sunLen];
@@ -2945,9 +3062,9 @@
         this._propAngles[i] = (this._propAngles[i] + spinDirs[i] * (rpms[i] * 0.0045) * dt * 60) % (Math.PI * 2);
       }
 
-      const showOwnDrone = awaitingStart
+      const showOwnDrone = !photoEye && (awaitingStart
         ? (Boolean(previewPos) && this.cameraMode !== "fpv")
-        : (Boolean(l) && this.cameraMode !== "fpv");
+        : (Boolean(l) && this.cameraMode !== "fpv"));
       const ownPos = awaitingStart
         ? previewPos
         : (this._smoothRef || (l && l.p_reference));
@@ -2967,7 +3084,7 @@
       const closeFocus = (this.cameraMode === "chase" || this.cameraMode === "inspect" || this.cameraMode === "fpv") && ownPos;
       const focusPt = closeFocus
         ? { x: ownPos.x, y: ownPos.y, z: ownPos.z }
-        : { x: clamp(look.x, -450, 850), y: clamp(look.y, -450, 450), z: useNyScene ? 18.0 : 0.0 };
+        : { x: look.x, y: look.y, z: Math.max(terrainHeight(look.x, look.y), look.z) };
       const shadowHalf = closeFocus ? (useNyScene ? 95.0 : 75.0) : (useNyScene ? 310.0 : 230.0);
       const shadowRadius = closeFocus ? (1.35 / this.shadowSize) : (1.85 / this.shadowSize);
       const texelWorld = (shadowHalf * 2.0) / this.shadowSize;
@@ -2984,50 +3101,58 @@
       const lightVP = mat4Multiply(lightProj, lightView);
 
       const ident = mat4Identity();
-      gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFbo);
-      gl.viewport(0, 0, this.shadowSize, this.shadowSize);
-      gl.enable(gl.DEPTH_TEST);
-      gl.depthMask(true);
-      gl.disable(gl.BLEND);
-      gl.clear(gl.DEPTH_BUFFER_BIT);
-      gl.useProgram(this.shadowProg);
-      gl.uniformMatrix4fv(this.shadowLocs.uLightVP, false, lightVP);
-      gl.uniform1i(this.shadowLocs.uTexBase, 1);
-      gl.activeTexture(gl.TEXTURE1);
-      gl.bindTexture(gl.TEXTURE_2D, this._whiteTex);
-      gl.uniform1i(this.shadowLocs.uUseAlphaCut, 0);
-
-      if (useNyScene) {
-        const ny = this.nyScene;
-        gl.uniformMatrix4fv(this.shadowLocs.uModel, false, ident);
-        gl.bindVertexArray(ny.vao);
-        for (let i = 0; i < ny.shadowBatches.length; i++) {
-          const b = ny.shadowBatches[i];
-          if (b.pass === 1 && b.bcTex >= 0) {
-            gl.uniform1i(this.shadowLocs.uUseAlphaCut, 1);
-            gl.activeTexture(gl.TEXTURE1);
-            gl.bindTexture(gl.TEXTURE_2D, ny.textures[b.bcTex]);
-          } else {
-            gl.uniform1i(this.shadowLocs.uUseAlphaCut, 0);
-          }
-          gl.drawElements(gl.TRIANGLES, b.count, gl.UNSIGNED_INT, b.firstIndex * 4);
-        }
+      const staticShadowKey = useNyScene && !showOwnDrone
+        ? [snapX,snapY,snapZ,shadowHalf,this._builtSiteKey].join("|") : null;
+      if (!staticShadowKey || staticShadowKey !== this._staticShadowKey || this._shadowScene !== this.nyScene) {
+        this._staticShadowKey = staticShadowKey;
+        this._shadowScene = this.nyScene;
+        const lightPlanes = frustumPlanes(lightVP);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFbo);
+        gl.viewport(0, 0, this.shadowSize, this.shadowSize);
+        gl.enable(gl.DEPTH_TEST);
+        gl.depthMask(true);
+        gl.disable(gl.BLEND);
+        gl.clear(gl.DEPTH_BUFFER_BIT);
+        gl.useProgram(this.shadowProg);
+        gl.uniformMatrix4fv(this.shadowLocs.uLightVP, false, lightVP);
+        gl.uniform1i(this.shadowLocs.uTexBase, 1);
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, this._whiteTex);
         gl.uniform1i(this.shadowLocs.uUseAlphaCut, 0);
-        gl.bindVertexArray(null);
-      } else {
-        if (this.cityMesh) this._drawShadowWorldMesh(this.cityMesh, ident);
-        if (this.cityDetailMesh) this._drawShadowWorldMesh(this.cityDetailMesh, ident);
-        if (this.treeMesh) this._drawShadowWorldMesh(this.treeMesh, ident);
-        if (this.buildingsMesh) this._drawShadowWorldMesh(this.buildingsMesh, ident);
-        if (this.radarMesh && this._radarPos) {
-          const rm = mat4Multiply(mat4Translate(this._radarPos.x, this._radarPos.y, this._radarPos.z + 2.8), mat4RotateZ(timeSec * 1.4));
-          this._drawShadowWorldMesh(this.radarMesh, rm);
+
+        if (useNyScene) {
+          const ny = this.nyScene;
+          gl.uniformMatrix4fv(this.shadowLocs.uModel, false, ident);
+          gl.bindVertexArray(ny.vao);
+          for (let i = 0; i < ny.shadowBatches.length; i++) {
+            const b = ny.shadowBatches[i];
+            if (outsideFrustum(b.bounds, lightPlanes)) continue;
+            if (b.pass === 1 && b.bcTex >= 0) {
+              gl.uniform1i(this.shadowLocs.uUseAlphaCut, 1);
+              gl.activeTexture(gl.TEXTURE1);
+              gl.bindTexture(gl.TEXTURE_2D, ny.textures[b.bcTex]);
+            } else {
+              gl.uniform1i(this.shadowLocs.uUseAlphaCut, 0);
+            }
+            gl.drawElements(gl.TRIANGLES, b.count, gl.UNSIGNED_INT, b.firstIndex * 4);
+          }
+          gl.uniform1i(this.shadowLocs.uUseAlphaCut, 0);
+          gl.bindVertexArray(null);
+        } else {
+          if (this.cityMesh) this._drawShadowWorldMesh(this.cityMesh, ident);
+          if (this.cityDetailMesh) this._drawShadowWorldMesh(this.cityDetailMesh, ident);
+          if (this.treeMesh) this._drawShadowWorldMesh(this.treeMesh, ident);
+          if (this.radarMesh && this._radarPos) {
+            const rm = mat4Multiply(mat4Translate(this._radarPos.x, this._radarPos.y, this._radarPos.z + 2.8), mat4RotateZ(timeSec * 1.4));
+            this._drawShadowWorldMesh(this.radarMesh, rm);
+          }
         }
+        if (this.buildingsMesh) this._drawShadowWorldMesh(this.buildingsMesh, ident);
+        if (showOwnDrone && ownPos && ownAtt) {
+          this._drawDroneShadow(ownPos, ownAtt, droneScale);
+        }
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       }
-      if (showOwnDrone && ownPos && ownAtt) {
-        this._drawDroneShadow(ownPos, ownAtt, droneScale);
-      }
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 
       // 1. Sky Dome Fullscreen Pass
       gl.viewport(0, 0, cw, ch);
@@ -3067,7 +3192,12 @@
         if (ny.waterBatches.length > 0) {
           this._drawNySceneBatches(ny.waterBatches, vp, lightVP, eye, sunDir, timeSec, shadowRadius);
         }
-        // Always render the clearly visible green circular H helipad at (0, 0, 0) in NY I-95!
+        if (photoEye) {
+          // The camera records only the simulated world, without pilot markers.
+          this._staticShadowKey = null;
+          return;
+        }
+        // Composite the local compound over the bundled city.
         gl.useProgram(this.worldProg);
         gl.uniformMatrix4fv(this.worldLocs.uViewProj, false, vp);
         gl.uniformMatrix4fv(this.worldLocs.uLightVP, false, lightVP);
@@ -3078,7 +3208,7 @@
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, this.shadowTex);
         gl.uniform1i(this.worldLocs.uShadowMap, 0);
-        if (this.helipadMesh) this._drawWorldMesh(this.helipadMesh, ident);
+        if (this.buildingsMesh) this._drawWorldMesh(this.buildingsMesh, ident);
         if (awaitingStart && previewPos && this.dynStartPinOpaque && this.dynStartPinOpaque.count > 0) {
           this._drawWorldMesh(this.dynStartPinOpaque, ident);
         }
@@ -3099,7 +3229,6 @@
         if (this.cityMesh) this._drawWorldMesh(this.cityMesh, ident);
         if (this.cityDetailMesh) this._drawWorldMesh(this.cityDetailMesh, ident);
         if (this.treeMesh) this._drawWorldMesh(this.treeMesh, ident);
-        if (this.helipadMesh) this._drawWorldMesh(this.helipadMesh, ident);
         if (this.buildingsMesh) this._drawWorldMesh(this.buildingsMesh, ident);
         if (this.radarMesh && this._radarPos) {
           const rm = mat4Multiply(

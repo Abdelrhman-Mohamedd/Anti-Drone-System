@@ -122,15 +122,14 @@ class TestManualStartupAndStartLocation(unittest.TestCase):
         self.assertFalse(cleared["start_location_selected"])
         self.assertIsNone(cleared["start_location"])
 
-        # SCRIPTED session without custom start restores documented benchmark start (-125, -90, 22)
+        # SCRIPTED session without custom start restores documented benchmark start
         status, scripted = self._post("/api/control", {"action": "start_session", "mode": "SCRIPTED"})
         self.assertEqual(status, 200)
         self.assertTrue(scripted["session_started"])
         self.assertTrue(scripted["running"])
         self.assertFalse(scripted["pilot_session"])
-        self.assertEqual(scripted["start_location"]["x"], -125.0)
-        self.assertEqual(scripted["start_location"]["y"], -90.0)
-        self.assertEqual(scripted["start_location"]["z"], 22.0)
+        self.assertEqual(tuple(scripted["start_location"][k] for k in ("x", "y", "z")),
+                         ScenarioConfig().site.default_start)
 
         # Switching from benign_noisy (authorized_uav=True) via clear_start / start_session resets authorized_uav
         # so Attack Lab arming is not locked out
