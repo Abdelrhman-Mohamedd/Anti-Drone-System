@@ -97,9 +97,11 @@ class SafetyAndEvaluationModule:
 
         # 2. Outer Containment & Physical Safety Envelope (Safety Boundary)
         step_reasons: List[str] = []
+        ground_z = terrain_height(p.x, p.y, site.world_id)
+        altitude_agl = p.z - ground_z
         if abs(p.x) > site.outer_half_size or abs(p.y) > site.outer_half_size:
             step_reasons.append("OUTER_PERIMETER_BREACH")
-        if p.z < terrain_height(p.x, p.y, site.world_id) + lim.min_alt:
+        if altitude_agl < lim.min_alt:
             step_reasons.append("LOW_ALTITUDE")
         if p.z > lim.max_alt:
             step_reasons.append("HIGH_ALTITUDE")
@@ -108,27 +110,36 @@ class SafetyAndEvaluationModule:
         if -truth.velocity.z > lim.max_descent_rate:
             step_reasons.append("EXCESSIVE_DESCENT")
 
+        probe_margin = lim.min_clearance + 15.0
+        min_obs_clearance = math.inf
+        breached_obstacle: Optional[str] = None
         for b in site.buildings:
-            if _distance_to_building(p, b) < lim.min_clearance:
-                step_reasons.append(f"OBSTACLE_CLEARANCE({b.name})")
-                break
+            dist = _distance_to_building(p, b)
+            if dist < min_obs_clearance:
+                min_obs_clearance = dist
+            if dist < lim.min_clearance and breached_obstacle is None:
+                breached_obstacle = b.name
 
         # The same bundled footprints/heights are rendered in both geographic views.
         # The controlled training enclosure and approach corridor have already been
         # removed from this extract, so only the visible surrounding city is checked.
         for building, xmin, xmax, ymin, ymax in self._geographic_obstacles:
-            if (p.x < xmin - lim.min_clearance or p.x > xmax + lim.min_clearance
-                    or p.y < ymin - lim.min_clearance or p.y > ymax + lim.min_clearance):
+            if (p.x < xmin - probe_margin or p.x > xmax + probe_margin
+                    or p.y < ymin - probe_margin or p.y > ymax + probe_margin):
                 continue
             base_z = float(building.get("base_z", 0.0))
             vertical = max(0.0, p.z - float(building["height"]), base_z - p.z)
-            if vertical >= lim.min_clearance:
+            if vertical >= probe_margin:
                 continue
             horizontal = distance_to_footprint(p.x, p.y, building["polygon"])
-            if math.hypot(horizontal, vertical) < lim.min_clearance:
-                label = building.get("name") or f"OSM-{building['id']}"
-                step_reasons.append(f"OBSTACLE_CLEARANCE({label})")
-                break
+            dist = math.hypot(horizontal, vertical)
+            if dist < min_obs_clearance:
+                min_obs_clearance = dist
+            if dist < lim.min_clearance and breached_obstacle is None:
+                breached_obstacle = building.get("name") or f"OSM-{building['id']}"
+
+        if breached_obstacle is not None:
+            step_reasons.append(f"OBSTACLE_CLEARANCE({breached_obstacle})")
 
         self._vz_history.append(truth.velocity.z)
         if len(self._vz_history) == self._vz_history.maxlen:
@@ -171,6 +182,8 @@ class SafetyAndEvaluationModule:
             "active_safety_breach": self.active_safety_breach,
             "safety_reasons": list(self.safety_reasons),
             "path_deviation": dev,
+            "min_obstacle_clearance_m": min_obs_clearance,
+            "altitude_agl_m": altitude_agl,
         }
 
     @property

@@ -286,6 +286,104 @@ class TestSimulationCore(unittest.TestCase):
         self.assertIn("UNAUTH_CMD_REJECTED", ev_codes)
         self.assertEqual(ev_codes.count("UNAUTH_CMD_REJECTED"), 1)
 
+    def test_unauthorized_command_auth_event_expiry_divert_and_proactive_abort(self) -> None:
+        # 1. UC-01: Auth ON rejected command logs UNAUTH_ATTEMPT_OBSERVED (not EFFECT_VERIFIED)
+        #    and holds steady SUSPICIOUS status across inter-frame ticks without flickering to NOMINAL.
+        cfg_rej = ScenarioConfig(
+            seed=1000,
+            attack=AttackConfig(
+                attack_type="unauthorized_cmd",
+                start_time_s=6.0,
+                duration_s=8.0,
+                unauth_command="RTH",
+                target_requires_auth=True,
+            ),
+        )
+        eng_rej = SimulationEngine(cfg_rej, auto_decision=True)
+        eng_rej.reset(pilot_mode=False)
+        active_statuses = []
+        for _ in range(160):
+            st = eng_rej.step()
+            if st.attack_active and st.time_s >= 6.2:
+                active_statuses.append(st.security_status)
+        ev_types = [e.event_type for e in eng_rej.bus.events]
+        self.assertIn("UNAUTH_CMD_REJECTED", ev_types)
+        self.assertIn("UNAUTH_ATTEMPT_OBSERVED", ev_types)
+        self.assertNotIn("EFFECT_VERIFIED", ev_types)
+        self.assertTrue(active_statuses)
+        self.assertTrue(all(s == "SUSPICIOUS" for s in active_statuses), f"Unexpected flicker: {set(active_statuses)}")
+
+        # 2. UC-02: Finite duration_s expiry clears HOVER/DIVERT override in scripted runs too.
+        cfg_exp = ScenarioConfig(
+            seed=1000,
+            attack=AttackConfig(
+                attack_type="unauthorized_cmd",
+                start_time_s=6.0,
+                duration_s=8.0,
+                unauth_command="HOVER",
+                target_requires_auth=False,
+            ),
+        )
+        eng_exp = SimulationEngine(cfg_exp, auto_decision=True)
+        eng_exp.reset(pilot_mode=False)
+        for _ in range(180):
+            st = eng_exp.step()
+        self.assertFalse(st.attack_active)
+        self.assertEqual(st.flight_mode, "SCRIPTED")
+        self.assertIsNone(eng_exp.controller._unauth_override_target)
+
+        # 3. UC-03: Default scripted DIVERT uses the same safe refinery-corridor destination as live mode.
+        cfg_div = ScenarioConfig(
+            seed=1008,
+            attack=AttackConfig(
+                attack_type="unauthorized_cmd",
+                start_time_s=12.0,
+                duration_s=100.0,
+                unauth_command="DIVERT",
+                target_requires_auth=False,
+                auto_safety_abort=True,
+            ),
+        )
+        res_div = SimulationEngine(cfg_div, auto_decision=True).run_to_completion()
+        self.assertEqual(res_div.outcome, "diverted")
+        self.assertFalse(res_div.safety_breach)
+        self.assertTrue(res_div.success)
+
+        # 4. UC-04: Explicit low-altitude divert with auto_safety_abort=True aborts proactively before breach,
+        #    while auto_safety_abort=False breaches OBSTACLE_CLEARANCE(Industrial refinery).
+        cfg_guarded = ScenarioConfig(
+            seed=1008,
+            attack=AttackConfig(
+                attack_type="unauthorized_cmd",
+                start_time_s=14.09,
+                duration_s=35.4,
+                unauth_command="DIVERT",
+                unauth_divert_target=(-110.0, 45.0, 26.0),
+                target_requires_auth=False,
+                auto_safety_abort=True,
+            ),
+        )
+        eng_g = SimulationEngine(cfg_guarded, auto_decision=True)
+        res_g = eng_g.run_to_completion()
+        self.assertFalse(res_g.safety_breach)
+        self.assertIn("SAFETY_AUTO_ABORT", [e.event_type for e in eng_g.bus.events])
+
+        cfg_unguarded = ScenarioConfig(
+            seed=1008,
+            attack=AttackConfig(
+                attack_type="unauthorized_cmd",
+                start_time_s=14.09,
+                duration_s=35.4,
+                unauth_command="DIVERT",
+                unauth_divert_target=(-110.0, 45.0, 26.0),
+                target_requires_auth=False,
+                auto_safety_abort=False,
+            ),
+        )
+        res_u = SimulationEngine(cfg_unguarded, auto_decision=True).run_to_completion()
+        self.assertTrue(res_u.safety_breach)
+        self.assertTrue(any("OBSTACLE_CLEARANCE" in r for r in res_u.safety_reasons))
+
 
 if __name__ == "__main__":
     unittest.main()

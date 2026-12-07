@@ -153,6 +153,7 @@ class SimulationEngine:
                 self.controller.last_command_response is not None
                 and self.controller.last_command_response.get("status") == "REJECTED"
             ),
+            attack_active=self.attack_sim.is_effect_window(new_truth.time_s),
         )
 
         # 5. Counter-UAV decision step
@@ -167,6 +168,10 @@ class SimulationEngine:
             safety_breach=decision_breach,
             monitoring_anomaly=mon_res["step_anomaly"],
             attack_sim=self.attack_sim,
+            unauth_rejected=mon_res["unauth_only_rejected"],
+            min_obstacle_clearance_m=safety_res["min_obstacle_clearance_m"],
+            altitude_agl_m=safety_res["altitude_agl_m"],
+            vel_z=new_truth.velocity.z,
         )
 
         n_wp = max(1, len(self.controller.waypoints))

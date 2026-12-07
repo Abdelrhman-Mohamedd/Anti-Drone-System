@@ -6,7 +6,7 @@ All numeric values here are configurable simulated scenario assumptions (CCY4301
 from __future__ import annotations
 
 from dataclasses import dataclass, field, asdict
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from .geography import geography_metadata
 
@@ -105,6 +105,7 @@ class AttackConfig:
     dos_blackout: bool = True
     replay_window_s: float = 10.0
     unauth_command: str = "RTH"  # RTH | HOVER | DIVERT
+    unauth_divert_target: Optional[Tuple[float, float, float]] = None
     target_requires_auth: bool = False
     auto_safety_abort: bool = True
 
@@ -121,6 +122,7 @@ class AttackConfig:
             "dos_blackout": self.dos_blackout,
             "replay_window_s": self.replay_window_s,
             "unauth_command": self.unauth_command,
+            "unauth_divert_target": list(self.unauth_divert_target) if self.unauth_divert_target is not None else None,
             "target_requires_auth": self.target_requires_auth,
             "auto_safety_abort": self.auto_safety_abort,
         }

@@ -120,10 +120,10 @@ Generated from `results/summary.json`: **180 simulated New York I-95 trials**, `
 |---|---:|---:|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|
 | `baseline` | 30 | 100.0% | 0.0% | 0.0% | 0.0% | 30/0/0/0 | 33.72 s | 1.69 m | 7.30 m | 2.11 m | n/a | n/a | n/a |
 | `benign_noisy` | 30 | 100.0% | 0.0% | 0.0% | 0.0% | 30/0/0/0 | 33.34 s | 4.04 m | 7.09 m | 2.18 m | n/a | n/a | n/a |
-| `gnss_spoofing` | 30 | 30.0% | 70.0% | 70.0% | 0.0% | 9/0/21/0 | 86.41 s | 52.89 m | 46.61 m | 35.35 m | 13.40 s | 1.05 s | 0.00 s (24) |
-| `comms_dos` | 30 | 33.3% | 66.7% | 66.7% | 0.0% | 10/20/0/0 | 34.75 s | 1.68 m | 4.43 m | 1.60 m | 12.79 s | 1.62 s | 0.00 s (30) |
+| `gnss_spoofing` | 30 | 40.0% | 60.0% | 60.0% | 0.0% | 12/0/18/0 | 75.06 s | 50.33 m | 42.62 m | 31.00 m | 13.40 s | 1.05 s | 0.00 s (24) |
+| `comms_dos` | 30 | 33.3% | 66.7% | 66.7% | 0.0% | 10/20/0/0 | 33.75 s | 1.69 m | 4.38 m | 1.59 m | 12.79 s | 1.62 s | 0.00 s (30) |
 | `replay` | 30 | 33.3% | 66.7% | 66.7% | 0.0% | 10/0/0/20 | 38.75 s | 1.68 m | 6.27 m | 2.10 m | 15.28 s | 0.40 s | 0.00 s (30) |
-| `unauthorized_cmd` | 30 | 43.3% | 56.7% | 46.7% | 10.0% | 13/17/0/0 | 33.88 s | 1.68 m | 7.13 m | 2.11 m | 14.14 s | 0.10 s | 0.00 s (30) |
+| `unauthorized_cmd` | 30 | 36.7% | 63.3% | 53.3% | 10.0% | 11/15/4/0 | 33.80 s | 1.67 m | 42.94 m | 30.69 m | 13.48 s | 0.10 s | 0.00 s (30) |
 
 C/I/D/L = completed / interrupted / diverted / delayed.
 
@@ -162,7 +162,7 @@ Accuracy **93.3%**; precision **95.0%**; recall **95.0%**; F1 **95.0%**; false-p
 
 ### 7.5 Interpretation and Limits
 
-- Counter-UAV interventions can prevent completion while creating physical hazards: in this benchmark, unauthorized command injection recorded 56.7% total disruption vs. 46.7% safe disruption (10.0% safety breaches), whereas GNSS spoofing recorded 70.0% safe disruption (0.0% breaches). Total disruption and safe disruption must be reported separately.
+- Counter-UAV interventions can prevent completion while creating physical hazards: in this benchmark, unauthorized command injection recorded 63.3% total disruption vs. 53.3% safe disruption (10.0% safety breaches), whereas GNSS spoofing recorded 60.0% safe disruption (0.0% breaches). Total disruption and safe disruption must be reported separately.
 - A low geometric route offset does not imply mission success: DoS or replay can stop progress while keeping the aircraft near the route.
 - Noisy benign controls can trigger the same inconsistency thresholds as modeled attacks. An alert is not proof of attack type.
 - Command authentication is an abstract Boolean acceptance/rejection model (`authenticated` and `target_requires_auth`). No cryptographic signatures, key exchange, or operational takeover resistance are implemented or validated.

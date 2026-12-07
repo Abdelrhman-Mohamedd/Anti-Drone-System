@@ -251,15 +251,14 @@ class CyberattackEffectSimulator:
                 if self.atk.unauth_command == "RTH":
                     tgt = Vec3(start_pos[0], start_pos[1], start_pos[2])
                 elif self.atk.unauth_command == "DIVERT":
-                    if self.cfg.site.world_id == "ny_i95":
-                        if safe_divert:
-                            ref_pos = current_pos if current_pos is not None else Vec3(*start_pos)
-                            if ref_pos.y < -350.0:
-                                tgt = Vec3(-520.0, -520.0, max(96.0, ref_pos.z))
-                            else:
-                                tgt = Vec3(-110.0, 45.0, max(26.0, ref_pos.z))
+                    if self.atk.unauth_divert_target is not None:
+                        tgt = Vec3(*self.atk.unauth_divert_target)
+                    elif self.cfg.site.world_id == "ny_i95":
+                        ref_pos = current_pos if current_pos is not None else Vec3(*start_pos)
+                        if ref_pos.y < -350.0:
+                            tgt = Vec3(-520.0, -520.0, max(96.0, ref_pos.z))
                         else:
-                            tgt = Vec3(-110.0, 45.0, 26.0)
+                            tgt = Vec3(-110.0, 45.0, max(26.0, ref_pos.z))
                     else:
                         tgt = Vec3(-110.0, 95.0, 25.0)
                 else:

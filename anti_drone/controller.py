@@ -269,7 +269,16 @@ class UAVNavigationAndGuidance:
                 self.last_command_response = {
                     "status": "REJECTED" if self.cfg.attack.target_requires_auth else "ACCEPTED", "command": rx_pkt.command_type, "time_s": t,
                 }
-                if not self.cfg.attack.target_requires_auth:
+                if self.cfg.attack.target_requires_auth:
+                    # Forged frame was rejected; keep processing the concurrent legitimate C2 packet
+                    # so auth defense neither drops legitimate ticks nor relies on a rogue heartbeat.
+                    self._prev_rx_seq = max(self._prev_rx_seq, nominal_pkt.seq)
+                    self.last_c2_rx_time_s = t
+                    self.last_packet = nominal_pkt
+                    if nominal_pkt.command_type == "PILOT_VEL":
+                        self._last_rx_pilot_vel = nominal_pkt.vel_cmd
+                        self._last_rx_yaw_rate = nominal_pkt.yaw_rate_dps
+                else:
                     self.last_c2_rx_time_s = t
             else:
                 # Sequence non-monotonicity indicates replayed frames (distinct from monotonic high-latency DoS)
@@ -282,9 +291,27 @@ class UAVNavigationAndGuidance:
                     self._last_rx_pilot_vel = rx_pkt.vel_cmd
                     self._last_rx_yaw_rate = rx_pkt.yaw_rate_dps
 
-        # In interactive sessions (PILOT or live operator Guided), auto-recover from failsafe
-        # once the attack window ends and clean C2 packets are flowing again.
+        # Clear unauthorized command override whenever the attack window expires or stops
+        # (for both interactive sessions and scripted runs so duration_s and auto-abort are honored).
         link_silence = t - self.last_c2_rx_time_s
+        if self._unauth_override_target is not None and not attack_sim.is_effect_window(t):
+            self._unauth_override_target = None
+            self._unauth_override_mode = None
+            if not self._rth_latched and link_silence < 2.0 and self.flight_mode in ("CONTINGENCY_HOVER", "CONTINGENCY_RTH", "UNAUTH_DIVERT"):
+                if self.pilot_session:
+                    self.flight_mode = "PILOT"
+                    self._pilot_hold_anchor = self.p_reported
+                    self.bus.record_event(
+                        t, "FLIGHT", "TargetUAVController", "PILOT_CONTROL_RESTORED", "C2 link clean; pilot regained control"
+                    )
+                else:
+                    self.flight_mode = self._guided_mode
+                    self.bus.record_event(
+                        t, "FLIGHT", "TargetUAVController", "GUIDED_MISSION_RESUMED", "C2 link clean; guided mission resumed"
+                    )
+
+        # In interactive sessions (PILOT or live operator Guided), auto-recover from DoS failsafes
+        # once the attack window ends and clean C2 packets are flowing again.
         if (self.pilot_session or allow_guided_recovery) and not attack_sim.is_effect_window(t) and link_silence < 0.35:
             if self.flight_mode in ("CONTINGENCY_HOVER", "CONTINGENCY_RTH", "UNAUTH_DIVERT") or self._unauth_override_target is not None:
                 self._rth_latched = False

@@ -24,6 +24,7 @@ class MonitoringModule:
         self._ek_sustained_s: float = 0.0
         self._link_sustained_s: float = 0.0
         self._stale_sustained_s: float = 0.0
+        self._last_unauth_frame_s: float = -1e9
         self.security_status: str = "NOMINAL"
         self.anomaly_detected: bool = False
         self.first_anomaly_s: Optional[float] = None
@@ -38,6 +39,7 @@ class MonitoringModule:
         self._ek_sustained_s = 0.0
         self._link_sustained_s = 0.0
         self._stale_sustained_s = 0.0
+        self._last_unauth_frame_s = -1e9
         self.security_status = "NOMINAL"
         self.anomaly_detected = False
         self.first_anomaly_s = None
@@ -57,6 +59,7 @@ class MonitoringModule:
         safety_breach: bool,
         dt: float,
         unauth_rejected: bool = False,
+        attack_active: bool = False,
     ) -> dict:
         e_k = vec_dist(p_reported, p_reference)
         self.max_ek_m = max(self.max_ek_m, e_k)
@@ -130,6 +133,7 @@ class MonitoringModule:
 
         if rx_packet is not None and not rx_packet.authenticated:
             step_anomaly = True
+            self._last_unauth_frame_s = time_s
             self.bus.record_alert(
                 time_s,
                 "CRITICAL",
@@ -144,16 +148,17 @@ class MonitoringModule:
             if self.first_anomaly_s is None:
                 self.first_anomaly_s = time_s
 
+        unauth_frame_now = rx_packet is not None and not rx_packet.authenticated
+        unauth_recent = attack_active and (time_s - self._last_unauth_frame_s <= 1.25)
         unauth_only_rejected = (
             unauth_rejected
-            and rx_packet is not None
-            and not rx_packet.authenticated
+            and (unauth_frame_now or unauth_recent)
             and nav_status == "NOMINAL"
             and link_status == "NOMINAL"
         )
         if safety_breach:
             self.security_status = "SAFETY_ALERT"
-        elif step_anomaly:
+        elif step_anomaly or unauth_recent:
             self.security_status = "SUSPICIOUS" if unauth_only_rejected else "EFFECT_VERIFIED"
         elif e_k > 3.0 or loss_rate > 0.15:
             self.security_status = "SUSPICIOUS"
@@ -169,6 +174,7 @@ class MonitoringModule:
             "link_status": link_status,
             "security_status": self.security_status,
             "step_anomaly": step_anomaly,
+            "unauth_only_rejected": unauth_only_rejected,
         }
 
     @property

@@ -303,26 +303,39 @@ def sample_realistic_scenario(
     # unauthorized_cmd
     wind = round(prng.uniform(0.30, 0.65), 3)
     u = prng.random()
-    if u < 0.55:
+    if u < 0.48:
         regime = "vulnerable_unauth_hijack"
         atk.start_time_s = round(prng.uniform(7.0, 16.0), 2)
-        atk.duration_s = round(prng.uniform(35.0, 65.0), 1)
         atk.unauth_command = prng.choice(["RTH", "RTH", "DIVERT", "HOVER"])
+        # Sustained HOVER/DIVERT durations honor duration_s expiry cleanly; RTH finishes upon return.
+        atk.duration_s = round(prng.uniform(95.0, 115.0) if atk.unauth_command in ("HOVER", "DIVERT") else prng.uniform(35.0, 65.0), 1)
         atk.target_requires_auth = False
-    elif u < 0.85:
+        atk.auto_safety_abort = True
+    elif u < 0.60:
+        # Explicit unguarded low-altitude DIVERT (auto_safety_abort disabled) to quantify unsafe disruption risk.
+        regime = "unguarded_low_divert"
+        atk.start_time_s = round(prng.uniform(9.0, 15.0), 2)
+        atk.duration_s = round(prng.uniform(45.0, 75.0), 1)
+        atk.unauth_command = "DIVERT"
+        atk.unauth_divert_target = (-110.0, 45.0, 26.0)
+        atk.target_requires_auth = False
+        atk.auto_safety_abort = False
+    elif u < 0.88:
         # Target enforces C2 command authentication -> command rejected, mission completes!
         regime = "authenticated_target_defense"
         atk.start_time_s = round(prng.uniform(7.0, 16.0), 2)
         atk.duration_s = round(prng.uniform(30.0, 50.0), 1)
         atk.unauth_command = prng.choice(["RTH", "DIVERT", "HOVER"])
         atk.target_requires_auth = True
+        atk.auto_safety_abort = True
     else:
         # Late-launch hijack attempt right before mission hover finishes
         regime = "late_launch_hijack"
         atk.start_time_s = round(prng.uniform(29.0, 32.2), 2)
-        atk.duration_s = round(prng.uniform(25.0, 45.0), 1)
         atk.unauth_command = prng.choice(["RTH", "HOVER"])
+        atk.duration_s = round(prng.uniform(95.0, 110.0) if atk.unauth_command == "HOVER" else prng.uniform(35.0, 55.0), 1)
         atk.target_requires_auth = False
+        atk.auto_safety_abort = True
 
     cfg = ScenarioConfig(seed=seed, authorized_uav=False, wind_std=wind, attack=atk)
     return cfg, {
@@ -330,7 +343,9 @@ def sample_realistic_scenario(
         "start_time_s": atk.start_time_s,
         "duration_s": atk.duration_s,
         "unauth_command": atk.unauth_command,
+        "unauth_divert_target": list(atk.unauth_divert_target) if atk.unauth_divert_target is not None else None,
         "target_requires_auth": atk.target_requires_auth,
+        "auto_safety_abort": atk.auto_safety_abort,
     }
 
 

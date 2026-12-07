@@ -22,6 +22,7 @@ class CounterUAVDecisionModule:
         self.authorized: bool = False
         self.threat_detected: bool = False
         self.auto_mode: bool = True
+        self._prev_obs_clearance_m: float = math.inf
 
     def reset(self, config: Optional[ScenarioConfig] = None, auto_mode: bool = True) -> None:
         if config is not None:
@@ -31,6 +32,7 @@ class CounterUAVDecisionModule:
         self.authorized = False
         self.threat_detected = False
         self.auto_mode = auto_mode
+        self._prev_obs_clearance_m = math.inf
 
     def check_authorization_and_safety(
         self,
@@ -56,6 +58,10 @@ class CounterUAVDecisionModule:
         safety_breach: bool,
         monitoring_anomaly: bool,
         attack_sim: CyberattackEffectSimulator,
+        unauth_rejected: bool = False,
+        min_obstacle_clearance_m: float = math.inf,
+        altitude_agl_m: Optional[float] = None,
+        vel_z: float = 0.0,
     ) -> None:
         # Phase 1: Threat identification (distance to protected site center)
         cx, cy, _ = self.cfg.site.target_waypoint
@@ -130,25 +136,63 @@ class CounterUAVDecisionModule:
         ):
             self.timeline.effect_observed_s = time_s
             self.timeline.decision_s = time_s
-            self.bus.record_event(
-                time_s,
-                "POST_INTERVENTION",
-                "CounterUAVDecisionModule",
-                "EFFECT_VERIFIED",
-                f"Observed post-intervention anomaly {time_s - self.timeline.attack_start_s:.2f} s after launch",
-            )
-            self.bus.record_event(
-                time_s,
-                "POST_INTERVENTION",
-                "CounterUAVDecisionModule",
-                "DEFENSIVE_DECISION",
-                f"Monitoring inconsistency recorded; continue response assessment (effect auto-stop={self.cfg.attack.auto_safety_abort})",
-            )
+            if unauth_rejected:
+                self.bus.record_event(
+                    time_s,
+                    "POST_INTERVENTION",
+                    "CounterUAVDecisionModule",
+                    "UNAUTH_ATTEMPT_OBSERVED",
+                    f"Observed rejected unauthenticated command {time_s - self.timeline.attack_start_s:.2f} s after launch (target auth blocked execution)",
+                )
+                self.bus.record_event(
+                    time_s,
+                    "POST_INTERVENTION",
+                    "CounterUAVDecisionModule",
+                    "DEFENSIVE_DECISION",
+                    "Unauthenticated command blocked by target auth; no flight disruption observed",
+                )
+            else:
+                self.bus.record_event(
+                    time_s,
+                    "POST_INTERVENTION",
+                    "CounterUAVDecisionModule",
+                    "EFFECT_VERIFIED",
+                    f"Observed post-intervention anomaly {time_s - self.timeline.attack_start_s:.2f} s after launch",
+                )
+                self.bus.record_event(
+                    time_s,
+                    "POST_INTERVENTION",
+                    "CounterUAVDecisionModule",
+                    "DEFENSIVE_DECISION",
+                    f"Monitoring inconsistency recorded; continue response assessment (effect auto-stop={self.cfg.attack.auto_safety_abort})",
+                )
 
         if attack_sim.active and self.cfg.attack.auto_safety_abort:
             margin = self.cfg.safety.safety_abort_margin_m
             lim = self.cfg.site.outer_half_size - margin
-            if abs(p_reference.x) >= lim or abs(p_reference.y) >= lim or safety_breach:
+            min_clr = self.cfg.safety.min_clearance
+            closing_rate = (
+                (self._prev_obs_clearance_m - min_obstacle_clearance_m) / max(0.01, self.cfg.dt)
+                if math.isfinite(self._prev_obs_clearance_m) and math.isfinite(min_obstacle_clearance_m)
+                else 0.0
+            )
+            obs_ttc_s = (
+                (min_obstacle_clearance_m - min_clr) / closing_rate
+                if closing_rate > 1.5 and min_obstacle_clearance_m > min_clr
+                else math.inf
+            )
+            abort_reason: Optional[str] = None
+            if abs(p_reference.x) >= lim or abs(p_reference.y) >= lim:
+                abort_reason = "outer horizontal safety envelope limit"
+            elif min_obstacle_clearance_m <= min_clr + 1.2 or (obs_ttc_s <= 2.2 and min_obstacle_clearance_m <= min_clr + 14.5):
+                abort_reason = f"obstacle clearance margin ({min_obstacle_clearance_m:.1f} m)"
+            elif altitude_agl_m is not None and altitude_agl_m <= self.cfg.safety.min_alt + 2.5 and vel_z < -0.2:
+                abort_reason = f"low altitude margin ({altitude_agl_m:.1f} m AGL)"
+            elif p_reference.z >= self.cfg.safety.max_alt - 6.0 and vel_z > 0.2:
+                abort_reason = f"high altitude margin ({p_reference.z:.1f} m)"
+            elif safety_breach:
+                abort_reason = "active safety envelope breach"
+            if abort_reason is not None:
                 attack_sim.stop(time_s)
                 self.gate_state = "ABORTED"
                 if self.timeline.decision_s is None:
@@ -158,8 +202,9 @@ class CounterUAVDecisionModule:
                     "SAFETY",
                     "CounterUAVDecisionModule",
                     "SAFETY_AUTO_ABORT",
-                    "Halted simulated cyber effect near outer safety envelope limit",
+                    f"Halted simulated cyber effect near {abort_reason}",
                 )
+        self._prev_obs_clearance_m = min_obstacle_clearance_m
 
     def classify_outcome(
         self,

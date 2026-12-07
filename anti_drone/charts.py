@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
 from .config import SiteGeometry
+from .geography import nearby_collision_buildings
 
 
 SCENARIO_COLORS = {
@@ -116,8 +117,39 @@ def render_trajectory_svg(
     parts.append(f'  <text x="{pad_l + plot_size / 2}" y="{h - 12}" text-anchor="middle" fill="#cbd5e1" font-size="12">East x (m)</text>\n')
     parts.append(f'  <text transform="translate(16,{pad_t + plot_size / 2}) rotate(-90)" text-anchor="middle" fill="#cbd5e1" font-size="12">North y (m)</text>\n')
 
-    # Clipped geometry layer (protected zone, buildings, target, trajectories)
+    # Clipped geometry layer (buildings/refinery, protected zone, target, trajectories)
     parts.append('  <g clip-path="url(#traj-clip)">\n')
+
+    # Buildings / NY I-95 refinery & district collision footprints within the view window
+    if site.buildings:
+        for b in site.buildings:
+            bx = sx(b.x_min)
+            by = sy(b.y_max)
+            bw = sx(b.x_max) - sx(b.x_min)
+            bh = sy(b.y_min) - sy(b.y_max)
+            parts.append(
+                f'  <rect x="{bx:.1f}" y="{by:.1f}" width="{bw:.1f}" height="{bh:.1f}" '
+                f'fill="#334155" stroke="#64748b" stroke-width="1"/>\n'
+            )
+            parts.append(
+                f'  <text x="{bx + bw / 2:.1f}" y="{by + bh / 2 + 4:.1f}" text-anchor="middle" fill="#cbd5e1" font-size="9">{html.escape(b.name)}</text>\n'
+            )
+    else:
+        for b in nearby_collision_buildings(site.outer_half_size, world_id=site.world_id):
+            poly = b.get("polygon") or []
+            if len(poly) < 3:
+                continue
+            pxs = [p[0] for p in poly]
+            pys = [p[1] for p in poly]
+            if max(pxs) < x_min or min(pxs) > x_max or max(pys) < y_min or min(pys) > y_max:
+                continue
+            is_refinery = "refinery" in str(b.get("name", "")).lower() or "refinery" in str(b.get("category", "")).lower()
+            fill = "#334155" if is_refinery else "#1e293b"
+            stroke = "#64748b" if is_refinery else "#475569"
+            pts_str = " ".join(f"{sx(float(pt[0])):.1f},{sy(float(pt[1])):.1f}" for pt in poly)
+            parts.append(
+                f'  <polygon points="{pts_str}" fill="{fill}" fill-opacity="0.7" stroke="{stroke}" stroke-width="0.8"/>\n'
+            )
 
     # Inner protected zone
     pw = (2.0 * p_half / (2.0 * half)) * plot_size
@@ -125,20 +157,6 @@ def render_trajectory_svg(
         f'  <rect x="{sx(cx - p_half):.1f}" y="{sy(cy + p_half):.1f}" width="{pw:.1f}" height="{pw:.1f}" '
         f'fill="rgba(239,68,68,0.12)" stroke="#ef4444" stroke-width="2"/>\n'
     )
-
-    # Buildings
-    for b in site.buildings:
-        bx = sx(b.x_min)
-        by = sy(b.y_max)
-        bw = sx(b.x_max) - sx(b.x_min)
-        bh = sy(b.y_min) - sy(b.y_max)
-        parts.append(
-            f'  <rect x="{bx:.1f}" y="{by:.1f}" width="{bw:.1f}" height="{bh:.1f}" '
-            f'fill="#334155" stroke="#64748b" stroke-width="1"/>\n'
-        )
-        parts.append(
-            f'  <text x="{bx + bw / 2:.1f}" y="{by + bh / 2 + 4:.1f}" text-anchor="middle" fill="#cbd5e1" font-size="9">{html.escape(b.name)}</text>\n'
-        )
 
     # Launch point marker
     lx0, ly0, _ = site.default_start
@@ -164,7 +182,7 @@ def render_trajectory_svg(
 
     # Legend panel
     lx, ly = 576, 95
-    parts.append(f'  <rect x="{lx}" y="{ly}" width="282" height="300" rx="8" fill="#1e293b" stroke="#334155"/>\n')
+    parts.append(f'  <rect x="{lx}" y="{ly}" width="282" height="332" rx="8" fill="#1e293b" stroke="#334155"/>\n')
     parts.append(f'  <text x="{lx + 16}" y="{ly + 26}" fill="#f8fafc" font-size="14" font-weight="700">Legend (Simulated Runs)</text>\n')
     row_y = ly + 52
     for key in traces:
@@ -175,13 +193,16 @@ def render_trajectory_svg(
         row_y += 26
     parts.append(f'  <line x1="{lx + 16}" y1="{row_y - 4}" x2="{lx + 42}" y2="{row_y - 4}" stroke="#fca5a5" stroke-width="2" stroke-dasharray="4,3"/>\n')
     parts.append(f'  <text x="{lx + 52}" y="{row_y}" fill="#fca5a5" font-size="11">GNSS Spoofed p_reported(k)</text>\n')
-    row_y += 28
+    row_y += 26
+    parts.append(f'  <rect x="{lx + 16}" y="{row_y - 12}" width="16" height="12" fill="#334155" stroke="#64748b"/>\n')
+    parts.append(f'  <text x="{lx + 42}" y="{row_y - 2}" fill="#cbd5e1" font-size="11">Refinery &amp; Building Footprints</text>\n')
+    row_y += 24
     parts.append(f'  <rect x="{lx + 16}" y="{row_y - 12}" width="16" height="12" fill="rgba(239,68,68,0.2)" stroke="#ef4444"/>\n')
     parts.append(f'  <text x="{lx + 42}" y="{row_y - 2}" fill="#cbd5e1" font-size="11">Inner Protected Zone (100x100m)</text>\n')
     row_y += 24
     parts.append(f'  <rect x="{lx + 16}" y="{row_y - 12}" width="16" height="12" fill="none" stroke="#38bdf8" stroke-dasharray="3,2"/>\n')
     parts.append(f'  <text x="{lx + 42}" y="{row_y - 2}" fill="#cbd5e1" font-size="11">Safety envelope: +/-{site.outer_half_size:g} m</text>\n')
-    parts.append(f'  <text x="{lx + 16}" y="{row_y + 22}" fill="#94a3b8" font-size="10">Mission zoom; safety bounds outside view.</text>\n')
+    parts.append(f'  <text x="{lx + 16}" y="{row_y + 20}" fill="#94a3b8" font-size="10">Mission zoom; Unauth Cmd trace is RTH.</text>\n')
 
     parts.append("</svg>\n")
     out_path.write_text("".join(parts), encoding="utf-8")
