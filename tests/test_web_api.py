@@ -428,6 +428,36 @@ class TestWebAPI(unittest.TestCase):
         self.assertTrue(stop_div["ok"])
         self.assertEqual(stop_div["state"]["latest"]["flight_mode"], "SCRIPTED")
 
+        # 3. Custom WAYPOINT mode must stay WAYPOINT (not flip to SCRIPTED) after DoS expiry & Unauth Stop.
+        status, st = self._post("/api/control", {"action": "start_session", "mode": "WAYPOINT"})
+        self.assertEqual(status, 200)
+        self.assertEqual(st["latest"]["flight_mode"], "WAYPOINT")
+        self._post("/api/control", {"action": "pause"})
+        for _ in range(15):
+            self._post("/api/control", {"action": "step"})
+        wp_dos = {
+            "attack_type": "comms_dos",
+            "dos_blackout": True,
+            "dos_drop_rate": 1.0,
+            "dos_latency_s": 0.0,
+            "duration_s": 6.0,
+        }
+        self._post("/api/attack", {"action": "authorize_arm", **wp_dos})
+        self._post("/api/attack", {"action": "launch", **wp_dos})
+        self._post("/api/control", {"action": "pause"})
+        for _ in range(75):  # 6 s blackout -> RTH, then 1.5 s clean -> auto-recover
+            status, st = self._post("/api/control", {"action": "step"})
+        self.assertEqual(st["latest"]["flight_mode"], "WAYPOINT")
+
+        self._post("/api/attack", {"action": "authorize_arm", **rth_params})
+        self._post("/api/attack", {"action": "launch", **rth_params})
+        self._post("/api/control", {"action": "pause"})
+        for _ in range(5):
+            self._post("/api/control", {"action": "step"})
+        status, stop_wp = self._post("/api/attack", {"action": "stop"})
+        self.assertTrue(stop_wp["ok"])
+        self.assertEqual(stop_wp["state"]["latest"]["flight_mode"], "WAYPOINT")
+
 
 if __name__ == "__main__":
     unittest.main()

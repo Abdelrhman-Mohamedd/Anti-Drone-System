@@ -25,6 +25,7 @@ class UAVNavigationAndGuidance:
         self.cfg = config
         self.bus = bus
         self.flight_mode: str = "SCRIPTED"
+        self._guided_mode: str = "SCRIPTED"
         self.pilot_session: bool = False  # True when player is flying interactively
         self.waypoints: List[Vec3] = [Vec3(*wp) for wp in config.site.default_waypoints]
         self.waypoint_index: int = 0
@@ -61,6 +62,7 @@ class UAVNavigationAndGuidance:
             self.cfg = config
         start = Vec3(*self.cfg.site.default_start)
         self.flight_mode = "PILOT" if keep_pilot_mode else "SCRIPTED"
+        self._guided_mode = "SCRIPTED"
         self.pilot_session = keep_pilot_mode
         self.waypoints = [Vec3(*wp) for wp in self.cfg.site.default_waypoints]
         self.waypoint_index = 0
@@ -99,6 +101,8 @@ class UAVNavigationAndGuidance:
         if mode in allowed:
             self.flight_mode = mode
             self.pilot_session = mode == "PILOT"
+            if mode in ("SCRIPTED", "WAYPOINT"):
+                self._guided_mode = mode
             if mode in ("PILOT", "SCRIPTED", "WAYPOINT"):
                 self._rth_latched = False
                 self._unauth_override_target = None
@@ -141,7 +145,7 @@ class UAVNavigationAndGuidance:
             self.flight_mode = "PILOT"
             self._pilot_hold_anchor = current_pos if current_pos is not None else self.p_reported
         elif self.flight_mode in ("CONTINGENCY_HOVER", "CONTINGENCY_RTH", "UNAUTH_DIVERT"):
-            self.flight_mode = "SCRIPTED"
+            self.flight_mode = self._guided_mode
 
     def set_manual_input(self, vx: float, vy: float, vz: float, yaw_rate: float = 0.0) -> None:
         """Raw world-frame manual input (preserved for direct safety/unit tests)."""
@@ -293,7 +297,7 @@ class UAVNavigationAndGuidance:
                         t, "FLIGHT", "TargetUAVController", "PILOT_CONTROL_RESTORED", "C2 link clean; pilot regained control"
                     )
                 else:
-                    self.flight_mode = "SCRIPTED"
+                    self.flight_mode = self._guided_mode
                     self.bus.record_event(
                         t, "FLIGHT", "TargetUAVController", "GUIDED_MISSION_RESUMED", "C2 link clean; guided mission resumed"
                     )
@@ -407,7 +411,7 @@ class UAVNavigationAndGuidance:
 
         # --- Autonomous SCRIPTED / WAYPOINT Mode ---
         if self.flight_mode == "CONTINGENCY_HOVER":
-            self.flight_mode = "SCRIPTED"
+            self.flight_mode = self._guided_mode
 
         active_wp = self.waypoints[min(self.waypoint_index, len(self.waypoints) - 1)]
         guided_target = rx_pkt.target_pos if (rx_pkt is not None and rx_pkt.authenticated) else active_wp
