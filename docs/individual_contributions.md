@@ -13,7 +13,7 @@
 
 | # | Student Full Name | Student ID | Primary Module / Deliverable Ownership | Key Files & Artifacts | Signature / Confirmation |
 |---|---|---|---|---|---|
-| 1 | *(Enter Name)* | *(Enter ID)* | Target UAV 6-DoF Physics, Helipad Precision Landing & Navigation Estimator | `anti_drone/physics.py`, `anti_drone/controller.py` | |
+| 1 | *(Enter Name)* | *(Enter ID)* | Target UAV 6-DoF Physics, Airborne Imagery Mission & Navigation Estimator | `anti_drone/physics.py`, `anti_drone/controller.py` | |
 | 2 | *(Enter Name)* | *(Enter ID)* | Cyberattack-Effect Simulator (GNSS Spoofing, DoS/Burst Jamming, Replay, Unauthorized Command) | `anti_drone/attacks.py` | |
 | 3 | *(Enter Name)* | *(Enter ID)* | Monitoring Module (`e(k)`, Link Health, Freshness Alerts) & Counter-UAV Decision Workflow | `anti_drone/monitoring.py`, `anti_drone/decision.py`, `anti_drone/event_bus.py` | |
 | 4 | *(Enter Name)* | *(Enter ID)* | Safety & Evaluation Module, Protected vs. Safety Envelopes & Monte Carlo Experiments | `anti_drone/safety.py`, `anti_drone/experiments.py`, `anti_drone/charts.py`, `run_experiments.py` | |

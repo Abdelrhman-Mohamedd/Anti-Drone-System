@@ -2640,23 +2640,17 @@
       const pSmooth = this._smoothRef || (latest && latest.p_reference);
       const attSmooth = this._smoothAtt || (latest && latest.attitude);
       if (this.cameraMode === "free") {
-        const manualMode = this.state && this.state.pilot_session;
-        if (!manualMode) {
-          const spd = (this.camKeys.has("shift") ? 75 : 35) * dt;
-          const fx = Math.cos(this.freePitch) * Math.cos(this.freeYaw);
-          const fy = Math.cos(this.freePitch) * Math.sin(this.freeYaw);
-          const fz = Math.sin(this.freePitch);
-          const rx = Math.sin(this.freeYaw), ry = -Math.cos(this.freeYaw);
-          if (this.camKeys.has("w")) { this.freeEye.x += fx * spd; this.freeEye.y += fy * spd; this.freeEye.z += fz * spd; }
-          if (this.camKeys.has("s")) { this.freeEye.x -= fx * spd; this.freeEye.y -= fy * spd; this.freeEye.z -= fz * spd; }
-          if (this.camKeys.has("d")) { this.freeEye.x += rx * spd; this.freeEye.y += ry * spd; }
-          if (this.camKeys.has("a")) { this.freeEye.x -= rx * spd; this.freeEye.y -= ry * spd; }
-          if (this.camKeys.has("e")) { this.freeEye.z += spd; }
-          if (this.camKeys.has("q")) { this.freeEye.z = Math.max(terrainHeight(this.freeEye.x, this.freeEye.y) + 1.5, this.freeEye.z - spd); }
-        }
+        const spd = (this.camKeys.has("shift") ? 75 : 35) * dt;
         const fx = Math.cos(this.freePitch) * Math.cos(this.freeYaw);
         const fy = Math.cos(this.freePitch) * Math.sin(this.freeYaw);
         const fz = Math.sin(this.freePitch);
+        const rx = Math.sin(this.freeYaw), ry = -Math.cos(this.freeYaw);
+        if (this.camKeys.has("w")) { this.freeEye.x += fx * spd; this.freeEye.y += fy * spd; this.freeEye.z += fz * spd; }
+        if (this.camKeys.has("s")) { this.freeEye.x -= fx * spd; this.freeEye.y -= fy * spd; this.freeEye.z -= fz * spd; }
+        if (this.camKeys.has("d")) { this.freeEye.x += rx * spd; this.freeEye.y += ry * spd; }
+        if (this.camKeys.has("a")) { this.freeEye.x -= rx * spd; this.freeEye.y -= ry * spd; }
+        if (this.camKeys.has("e")) { this.freeEye.z += spd; }
+        if (this.camKeys.has("q")) { this.freeEye.z = Math.max(terrainHeight(this.freeEye.x, this.freeEye.y) + 1.5, this.freeEye.z - spd); }
         return {
           eye: { ...this.freeEye },
           look: { x: this.freeEye.x + fx * 20, y: this.freeEye.y + fy * 20, z: this.freeEye.z + fz * 20 },

@@ -20,6 +20,20 @@ flowchart LR
     BUS --> UI["Flight Studio / Attack Lab / Live Monitor / Results"]
 ```
 
+## Internal target UAV CPS layers and attack injection points
+
+```mermaid
+flowchart LR
+    C2["C2 / Waypoint or Pilot Input"] -->|"Comms DoS / Replay / Unauth Cmd"| RX["Communications Receiver & Auth Check"]
+    RX --> CTRL["Guidance & Attitude Controller (PID)"]
+    GNSS["Synthetic GNSS Receiver"] -->|"GNSS Spoofing Bias"| NAV["Navigation Estimator p_reported(k)"]
+    NAV --> CTRL
+    CTRL --> MIX["4-Motor Mixer & ESC Actuation"]
+    MIX --> PHYS["6-DoF Rigid-Body Dynamics & Wind/Collisions"]
+    PHYS -->|"Ground-truth p_reference(k)"| GNSS
+    PHYS -->|"Telemetry"| OUT["Monitoring, Safety & 3D Renderer"]
+```
+
 ## GPS spoofing
 
 ```mermaid

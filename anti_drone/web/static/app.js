@@ -533,7 +533,8 @@
         }
         $("t1-mode").value = "PILOT";
         renderState(nextState);
-        showFeedback("Manual flight started. Click the 3D scene and use W/A/S/D, Space/Shift, or a gamepad.", "ok");
+        $("canvas3d").focus({ preventScroll: true });
+        showFeedback("Manual flight started. Use W/A/S/D, Space/Shift, or a gamepad to fly.", "ok");
       } catch (_) { /* displayed by api() */ }
     });
 
@@ -1405,26 +1406,59 @@
     ctx.fillStyle = "#f7faf9";
     ctx.fillRect(0, 0, w, h);
 
-    const half = state.config.site.outer_half_size;
+    const site = state.config.site;
+    const ph = site.protected_half_size;
+    const [cx, cy] = site.target_waypoint;
+    const hist = (state.history && state.history.telemetry) || [];
+
+    // Auto-frame around active flight trajectory (and protected zone when nearby)
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    const expand = (x, y) => {
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    };
+    if (hist.length) {
+      hist.forEach((p) => {
+        expand(p.p_reference.x, p.p_reference.y);
+        expand(p.p_reported.x, p.p_reported.y);
+      });
+      const lastRef = hist[hist.length - 1].p_reference;
+      if (Math.hypot(lastRef.x - cx, lastRef.y - cy) < 350) {
+        expand(cx - ph, cy - ph);
+        expand(cx + ph, cy + ph);
+      }
+    } else {
+      expand(cx - ph, cy - ph);
+      expand(cx + ph, cy + ph);
+      const s0 = site.default_start;
+      if (s0) expand(s0[0], s0[1]);
+    }
+
+    const span = Math.max(160, (maxX - minX) + 50, (maxY - minY) + 50);
+    const midX = (minX + maxX) / 2;
+    const midY = (minY + maxY) / 2;
+    const halfView = span / 2;
+
     const size = Math.min(w - 28, h - 38);
     const ox = (w - size) / 2;
     const oy = 26 + (h - 34 - size) / 2;
-    const sx = (x) => ox + ((x + half) / (2 * half)) * size;
-    const sy = (y) => oy + ((half - y) / (2 * half)) * size;
+    const sx = (x) => ox + ((x - (midX - halfView)) / span) * size;
+    const sy = (y) => oy + (((midY + halfView) - y) / span) * size;
 
-    ctx.strokeStyle = "#2d5f8b";
-    ctx.lineWidth = 1.2;
-    ctx.strokeRect(ox, oy, size, size);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(ox, oy, size, size);
+    ctx.clip();
 
-    const ph = state.config.site.protected_half_size;
-    const [cx, cy] = state.config.site.target_waypoint;
     ctx.fillStyle = "rgba(190, 18, 60, 0.10)";
     ctx.strokeStyle = "#be123c";
     ctx.lineWidth = 1.4;
-    ctx.fillRect(sx(cx-ph), sy(cy+ph), sx(ph) - sx(-ph), sy(-ph) - sy(ph));
-    ctx.strokeRect(sx(cx-ph), sy(cy+ph), sx(ph) - sx(-ph), sy(-ph) - sy(ph));
+    const px = sx(cx - ph), py = sy(cy + ph), pw = (2 * ph / span) * size;
+    ctx.fillRect(px, py, pw, pw);
+    ctx.strokeRect(px, py, pw, pw);
 
-    const hist = (state.history && state.history.telemetry) || [];
     if (hist.length > 1) {
       ctx.strokeStyle = "#0f766e";
       ctx.lineWidth = 2.2;
@@ -1440,10 +1474,15 @@
       ctx.stroke();
       ctx.setLineDash([]);
     }
+    ctx.restore();
+
+    ctx.strokeStyle = "#2d5f8b";
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(ox, oy, size, size);
 
     ctx.fillStyle = "#344c4f";
     ctx.font = "600 11px Inter, Segoe UI, sans-serif";
-    ctx.fillText("Actual vs. Reported Route 2D  ·  Teal: actual  ·  Dashed crimson: reported", 10, 16);
+    ctx.fillText(`Route 2D (${Math.round(span)} m view) · Teal: actual · Dashed crimson: reported`, 10, 16);
   }
 
   function drawMonitorCharts(state) {
@@ -1743,6 +1782,13 @@
       $("d2-prot").dataset.tone = l.protected_zone_intrusion ? "warn" : "ok";
       $("d2-safe").textContent = safety.message;
       $("d2-safe").dataset.tone = safety.breach ? "danger" : "ok";
+      const siteCfg = state.config?.site;
+      const limCfg = state.config?.safety;
+      if (siteCfg && limCfg) {
+        const spanM = Math.round(siteCfg.outer_half_size * 2).toLocaleString();
+        $("d2-safe-bounds").textContent =
+          `${spanM} × ${spanM} m · ${limCfg.min_alt}–${limCfg.max_alt} m alt · clearance ≥ ${limCfg.min_clearance} m`;
+      }
       $("d2-safe-reasons").textContent = l.safety_reasons.length
         ? `Recorded this flight: ${l.safety_reasons.join(", ")}`
         : "";
@@ -1990,6 +2036,7 @@
       b.addEventListener("click", () => {
         viewport.setCameraMode(b.dataset.cam);
         highlightCamButton(b.dataset.cam);
+        canvas.focus({ preventScroll: true });
       });
     });
 
@@ -2031,7 +2078,7 @@
     });
 
     // Session & pilot controls
-    $("btn-play").addEventListener("click", () => api("/api/control", "POST", { action: "play" }).then(renderState).catch(() => {}));
+    $("btn-play").addEventListener("click", () => { canvas.focus({ preventScroll: true }); api("/api/control", "POST", { action: "play" }).then(renderState).catch(() => {}); });
     $("btn-pause").addEventListener("click", () => api("/api/control", "POST", { action: "pause" }).then(renderState).catch(() => {}));
     $("btn-step").addEventListener("click", () => api("/api/control", "POST", { action: "step" }).then(renderState).catch(() => {}));
     $("btn-reset").addEventListener("click", async () => {
@@ -2047,9 +2094,9 @@
       } catch (_) {}
     });
 
-    $("btn-takeoff").addEventListener("click", () => api("/api/control", "POST", { action: "takeoff" }).then(renderState).catch(() => {}));
-    $("btn-hold").addEventListener("click", () => api("/api/control", "POST", { action: "hold" }).then(renderState).catch(() => {}));
-    $("btn-descend").addEventListener("click", () => api("/api/control", "POST", { action: "descend" }).then(renderState).catch(() => {}));
+    $("btn-takeoff").addEventListener("click", () => { canvas.focus({ preventScroll: true }); api("/api/control", "POST", { action: "takeoff" }).then(renderState).catch(() => {}); });
+    $("btn-hold").addEventListener("click", () => { canvas.focus({ preventScroll: true }); api("/api/control", "POST", { action: "hold" }).then(renderState).catch(() => {}); });
+    $("btn-descend").addEventListener("click", () => { canvas.focus({ preventScroll: true }); api("/api/control", "POST", { action: "descend" }).then(renderState).catch(() => {}); });
     $("btn-abort").addEventListener("click", () => api("/api/control", "POST", { action: "abort_mission" }).then(renderState).catch(() => {}));
 
     $("t1-mode").addEventListener("change", (e) => {
@@ -2103,9 +2150,9 @@
     ]);
     window.addEventListener("keydown", (e) => {
       if (["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName)) return;
-      if (document.activeElement.closest("button, a, summary, [role='tab']")) return;
       if (document.activeElement.closest("#geographic-map3d")) return;
       const k = e.key.toLowerCase();
+      if (document.activeElement.closest("button, a, summary, [role='tab']") && (k === " " || k === "enter" || k.startsWith("arrow"))) return;
       if (k === "m" && $("tab1").classList.contains("active")) {
         toggleMouseSteer();
         return;

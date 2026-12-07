@@ -51,40 +51,78 @@ def render_trajectory_svg(
 ) -> None:
     """Render top-down 2D trajectory comparison across baseline and attack runs."""
     w, h = 880, 620
-    pad_l, pad_t, plot_size = 60, 82, 480
-    extent = max((max(abs(p['p_reference']['x']), abs(p['p_reference']['y']))
-                  for points in traces.values() for p in points), default=125)
-    half = min(site.outer_half_size, max(175.0, math.ceil(extent / 25) * 25.0 + 25))
+    pad_l, pad_t, plot_size = 66, 82, 480
+    p_half = site.protected_half_size
+    cx, cy, _ = site.target_waypoint
+    xs: List[float] = [cx - p_half, cx + p_half, site.default_start[0]]
+    ys: List[float] = [cy - p_half, cy + p_half, site.default_start[1]]
+    for key, points in traces.items():
+        for p in points:
+            xs.append(float(p["p_reference"]["x"]))
+            ys.append(float(p["p_reference"]["y"]))
+            if key == "gnss_spoofing":
+                xs.append(float(p["p_reported"]["x"]))
+                ys.append(float(p["p_reported"]["y"]))
+    for b in site.buildings:
+        xs.extend([b.x_min, b.x_max])
+        ys.extend([b.y_min, b.y_max])
+
+    span_raw = max(max(xs) - min(xs), max(ys) - min(ys), 140.0)
+    half = min(site.outer_half_size, max(100.0, math.ceil((span_raw * 0.5 + 30.0) / 25.0) * 25.0))
+    mid_x = round((min(xs) + max(xs)) * 0.5 / 10.0) * 10.0
+    mid_y = round((min(ys) + max(ys)) * 0.5 / 10.0) * 10.0
+    x_min, x_max = mid_x - half, mid_x + half
+    y_min, y_max = mid_y - half, mid_y + half
 
     def sx(x: float) -> float:
-        return pad_l + ((x + half) / (2 * half)) * plot_size
+        return pad_l + ((x - x_min) / (2.0 * half)) * plot_size
 
     def sy(y: float) -> float:
-        return pad_t + ((half - y) / (2 * half)) * plot_size
+        return pad_t + ((y_max - y) / (2.0 * half)) * plot_size
 
-    parts = [_svg_header(w, h, "New York I-95: Baseline vs. Cyberattack Effects",
-                         f"Top-down mission view +/-{half:g} m; protected zone {2 * site.protected_half_size:g} m square; outer safety envelope {2 * site.outer_half_size:g} m square")]
+    # Choose adaptive grid spacing so 5-8 non-overlapping ticks appear per axis
+    tick_step = 50
+    for candidate in (25, 50, 100, 200, 500):
+        if (2.0 * half) / candidate <= 8.0:
+            tick_step = candidate
+            break
 
-    # Outer safety perimeter
+    parts = [
+        _svg_header(
+            w,
+            h,
+            "New York I-95: Baseline vs. Cyberattack Effects",
+            f"Mission-centered view ({2 * half:g} m square); protected zone {2 * p_half:g} m square; outer safety envelope {2 * site.outer_half_size:g} m square",
+        ),
+        f'  <defs><clipPath id="traj-clip"><rect x="{pad_l:.1f}" y="{pad_t:.1f}" width="{plot_size:.1f}" height="{plot_size:.1f}"/></clipPath></defs>\n',
+    ]
+
+    # Plot frame
     parts.append(
-        f'  <rect x="{sx(-half):.1f}" y="{sy(half):.1f}" width="{plot_size:.1f}" height="{plot_size:.1f}" '
+        f'  <rect x="{pad_l:.1f}" y="{pad_t:.1f}" width="{plot_size:.1f}" height="{plot_size:.1f}" '
         f'fill="#111c33" stroke="#64748b" stroke-width="1"/>\n'
     )
-    # Grid lines every 50m
-    for g in range(-int(half // 50) * 50, int(half // 50) * 50 + 1, 50):
-        parts.append(f'  <line x1="{sx(g):.1f}" y1="{sy(half):.1f}" x2="{sx(g):.1f}" y2="{sy(-half):.1f}" stroke="#1e293b" stroke-width="1"/>\n')
-        parts.append(f'  <line x1="{sx(-half):.1f}" y1="{sy(g):.1f}" x2="{sx(half):.1f}" y2="{sy(g):.1f}" stroke="#1e293b" stroke-width="1"/>\n')
-        parts.append(f'  <text x="{sx(g):.1f}" y="{sy(-half) + 17:.1f}" text-anchor="middle" fill="#94a3b8" font-size="10">{g}</text>\n')
-        parts.append(f'  <text x="{pad_l - 7}" y="{sy(g) + 3:.1f}" text-anchor="end" fill="#94a3b8" font-size="10">{g}</text>\n')
+    # Adaptive grid lines and non-overlapping tick labels
+    gx_start = math.ceil(x_min / tick_step) * tick_step
+    for gx in range(gx_start, int(math.floor(x_max)) + 1, tick_step):
+        px = sx(float(gx))
+        parts.append(f'  <line x1="{px:.1f}" y1="{pad_t:.1f}" x2="{px:.1f}" y2="{pad_t + plot_size:.1f}" stroke="#1e293b" stroke-width="1"/>\n')
+        parts.append(f'  <text x="{px:.1f}" y="{pad_t + plot_size + 17:.1f}" text-anchor="middle" fill="#94a3b8" font-size="10">{gx}</text>\n')
+    gy_start = math.ceil(y_min / tick_step) * tick_step
+    for gy in range(gy_start, int(math.floor(y_max)) + 1, tick_step):
+        py = sy(float(gy))
+        parts.append(f'  <line x1="{pad_l:.1f}" y1="{py:.1f}" x2="{pad_l + plot_size:.1f}" y2="{py:.1f}" stroke="#1e293b" stroke-width="1"/>\n')
+        parts.append(f'  <text x="{pad_l - 7}" y="{py + 3:.1f}" text-anchor="end" fill="#94a3b8" font-size="10">{gy}</text>\n')
     parts.append(f'  <text x="{pad_l + plot_size / 2}" y="{h - 12}" text-anchor="middle" fill="#cbd5e1" font-size="12">East x (m)</text>\n')
     parts.append(f'  <text transform="translate(16,{pad_t + plot_size / 2}) rotate(-90)" text-anchor="middle" fill="#cbd5e1" font-size="12">North y (m)</text>\n')
 
+    # Clipped geometry layer (protected zone, buildings, target, trajectories)
+    parts.append('  <g clip-path="url(#traj-clip)">\n')
+
     # Inner protected zone
-    p_half = site.protected_half_size
-    cx, cy, _ = site.target_waypoint
-    pw = sx(p_half) - sx(-p_half)
+    pw = (2.0 * p_half / (2.0 * half)) * plot_size
     parts.append(
-        f'  <rect x="{sx(cx-p_half):.1f}" y="{sy(cy+p_half):.1f}" width="{pw:.1f}" height="{pw:.1f}" '
+        f'  <rect x="{sx(cx - p_half):.1f}" y="{sy(cy + p_half):.1f}" width="{pw:.1f}" height="{pw:.1f}" '
         f'fill="rgba(239,68,68,0.12)" stroke="#ef4444" stroke-width="2"/>\n'
     )
 
@@ -102,6 +140,10 @@ def render_trajectory_svg(
             f'  <text x="{bx + bw / 2:.1f}" y="{by + bh / 2 + 4:.1f}" text-anchor="middle" fill="#cbd5e1" font-size="9">{html.escape(b.name)}</text>\n'
         )
 
+    # Launch point marker
+    lx0, ly0, _ = site.default_start
+    parts.append(f'  <circle cx="{sx(lx0):.1f}" cy="{sy(ly0):.1f}" r="4.5" fill="#94a3b8" stroke="#f8fafc" stroke-width="1.2"/>\n')
+
     # Target waypoint
     tx, ty, _ = site.target_waypoint
     parts.append(f'  <circle cx="{sx(tx):.1f}" cy="{sy(ty):.1f}" r="7" fill="none" stroke="#22c55e" stroke-width="2"/>\n')
@@ -118,8 +160,10 @@ def render_trajectory_svg(
             rep = " ".join(f'{sx(p["p_reported"]["x"]):.1f},{sy(p["p_reported"]["y"]):.1f}' for p in pts[::3])
             parts.append(f'  <polyline fill="none" stroke="#fca5a5" stroke-width="1.5" stroke-dasharray="4,4" points="{rep}"/>\n')
 
+    parts.append('  </g>\n')
+
     # Legend panel
-    lx, ly = 570, 95
+    lx, ly = 576, 95
     parts.append(f'  <rect x="{lx}" y="{ly}" width="282" height="300" rx="8" fill="#1e293b" stroke="#334155"/>\n')
     parts.append(f'  <text x="{lx + 16}" y="{ly + 26}" fill="#f8fafc" font-size="14" font-weight="700">Legend (Simulated Runs)</text>\n')
     row_y = ly + 52

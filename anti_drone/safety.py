@@ -68,6 +68,12 @@ class SafetyAndEvaluationModule:
             self.cfg.site.outer_half_size + 20, world_id=self.cfg.site.world_id
         )
 
+    def update_route(self, config: Optional[ScenarioConfig] = None) -> None:
+        """Update the reference route geometry without clearing safety breach history."""
+        if config is not None:
+            self.cfg = config
+        self._planned_polyline = [Vec3(*point) for point in self.cfg.site.reference_route()]
+
     def evaluate_step(self, truth: UAVState, intentional_landing: bool = False) -> dict:
         p = truth.position
         site = self.cfg.site

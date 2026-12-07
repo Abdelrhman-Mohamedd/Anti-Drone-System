@@ -131,7 +131,17 @@ C/I/D/L = completed / interrupted / diverted / delayed.
 
 **Three different intervals:** threat identification to effect launch; effect launch to verified inconsistency; and first observed monitoring anomaly to recorded defensive decision. The last interval is the PDF section 8 decision-delay measure. A rule-based assessment is recorded in the same simulation tick as detection, so eligible samples are 0.00 s. This is simulation time at 0.1 s steps, not measured CPU, human-reaction, or network latency. Trials without an eligible observation/decision pair remain null (n/a), not zero. n gives the eligible sample count.
 
-### 7.2 Anomaly Detection Confusion Matrix
+### 7.2 Case-Study Timelines (Representative Seed-1000 Trials)
+
+| Scenario | Threat ID | Auth Check | Attack Start | Anomaly Observed | Decision | Final Outcome | Safe |
+|---|---:|---:|---:|---:|---:|---|---|
+| `baseline` | 0.10 s | n/a | n/a | n/a | n/a | completed (33.60 s) | Yes |
+| `gnss_spoofing` | 0.10 s | 6.60 s | 7.10 s | 8.20 s | 8.20 s | diverted (120.10 s) | Yes |
+| `comms_dos` | 0.10 s | 5.60 s | 6.10 s | 7.70 s | 7.70 s | interrupted (21.20 s) | Yes |
+| `replay` | 0.10 s | 5.60 s | 6.10 s | 6.50 s | 6.50 s | delayed (120.10 s) | Yes |
+| `unauthorized_cmd` | 0.10 s | 7.60 s | 8.10 s | 8.20 s | 8.20 s | interrupted (19.60 s) | Yes |
+
+### 7.3 Anomaly Detection Confusion Matrix
 
 | Actual class | Anomaly flagged | No anomaly |
 |---|---:|---:|
@@ -140,7 +150,7 @@ C/I/D/L = completed / interrupted / diverted / delayed.
 
 Accuracy **93.3%**; precision **95.0%**; recall **95.0%**; F1 **95.0%**; false-positive rate **10.0%**. All are simulated, trial-level rule-monitor results; no trained AI classifier is claimed.
 
-### 7.3 Measured Figures
+### 7.4 Measured Figures
 
 ![Trajectory comparison](../results/charts/trajectory_comparison.svg)
 
@@ -150,9 +160,9 @@ Accuracy **93.3%**; precision **95.0%**; recall **95.0%**; F1 **95.0%**; false-p
 
 ![Confusion matrix](../results/charts/confusion_matrix.svg)
 
-### 7.4 Interpretation and Limits
+### 7.5 Interpretation and Limits
 
-- GNSS intervention can prevent completion while creating physical hazards. Total disruption and safe disruption must be reported separately.
+- Counter-UAV interventions can prevent completion while creating physical hazards: in this benchmark, unauthorized command injection recorded 56.7% total disruption vs. 46.7% safe disruption (10.0% safety breaches), whereas GNSS spoofing recorded 70.0% safe disruption (0.0% breaches). Total disruption and safe disruption must be reported separately.
 - A low geometric route offset does not imply mission success: DoS or replay can stop progress while keeping the aircraft near the route.
 - Noisy benign controls can trigger the same inconsistency thresholds as modeled attacks. An alert is not proof of attack type.
 - Command authentication is an abstract Boolean acceptance/rejection model (`authenticated` and `target_requires_auth`). No cryptographic signatures, key exchange, or operational takeover resistance are implemented or validated.

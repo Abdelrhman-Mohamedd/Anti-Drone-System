@@ -458,6 +458,28 @@ class TestWebAPI(unittest.TestCase):
         self.assertTrue(stop_wp["ok"])
         self.assertEqual(stop_wp["state"]["latest"]["flight_mode"], "WAYPOINT")
 
+    def test_descend_action_accepted_and_waypoints_preserve_safety_breach(self) -> None:
+        # 1. Flight Studio 'Descend' button sends action='descend' and must succeed (HTTP 200).
+        status, _ = self._post("/api/control", {"action": "set_start_location", "x": -125.0, "y": -90.0, "z": 22.0})
+        self.assertEqual(status, 200)
+        status, _ = self._post("/api/control", {"action": "start_session", "mode": "PILOT"})
+        self.assertEqual(status, 200)
+        status, st = self._post("/api/control", {"action": "descend"})
+        self.assertEqual(status, 200)
+        self.assertTrue(st["running"])
+
+        # 2. Updating or resetting waypoints mid-flight must NOT wipe recorded safety breaches.
+        self._post("/api/control", {"action": "pause"})
+        self.ctrl.engine.safety.safety_breach = True
+        self.ctrl.engine.safety.safety_reasons = ["LOW_ALTITUDE"]
+        status, _ = self._post("/api/control", {"action": "set_waypoints", "waypoints": [[-320.0, -680.0, 96.0]]})
+        self.assertEqual(status, 200)
+        self.assertTrue(self.ctrl.engine.safety.safety_breach)
+        self.assertIn("LOW_ALTITUDE", self.ctrl.engine.safety.safety_reasons)
+        status, _ = self._post("/api/control", {"action": "reset_waypoints"})
+        self.assertEqual(status, 200)
+        self.assertTrue(self.ctrl.engine.safety.safety_breach)
+
 
 if __name__ == "__main__":
     unittest.main()

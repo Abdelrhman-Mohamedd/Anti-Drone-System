@@ -94,20 +94,57 @@ def evidence_section(payload: dict) -> str:
         'A rule-based assessment is recorded in the same simulation tick as detection, so eligible samples are 0.00 s. '
         'This is simulation time at 0.1 s steps, not measured CPU, human-reaction, or network latency. '
         'Trials without an eligible observation/decision pair remain null (n/a), not zero. n gives the eligible sample count.', '',
-        '### 7.2 Anomaly Detection Confusion Matrix', '',
+    ]
+
+    # Representative single-trial case-study timeline (seed = base_seed) for PDF section 6
+    rep_trials = {}
+    for trial in payload.get('trials', []):
+        lbl = trial.get('scenario_label')
+        if lbl in scenarios and lbl not in rep_trials:
+            rep_trials[lbl] = trial
+
+    lines += [
+        f"### 7.2 Case-Study Timelines (Representative Seed-{payload['base_seed']} Trials)", '',
+        '| Scenario | Threat ID | Auth Check | Attack Start | Anomaly Observed | Decision | Final Outcome | Safe |',
+        '|---|---:|---:|---:|---:|---:|---|---|',
+    ]
+    for key in ('baseline', 'gnss_spoofing', 'comms_dos', 'replay', 'unauthorized_cmd'):
+        tr = rep_trials.get(key)
+        if not tr:
+            continue
+        tl = tr.get('timeline', {})
+        outcome_txt = f"{tr.get('outcome', 'n/a')} ({measure(tl.get('outcome_s'), 's')})"
+        safe_txt = 'No' if tr.get('safety_breach') else 'Yes'
+        lines.append(
+            '| ' + ' | '.join([
+                f'`{key}`',
+                measure(tl.get('threat_identified_s'), 's'),
+                measure(tl.get('auth_checked_s'), 's'),
+                measure(tl.get('attack_start_s'), 's'),
+                measure(tl.get('effect_observed_s'), 's'),
+                measure(tl.get('decision_s'), 's'),
+                outcome_txt,
+                safe_txt,
+            ]) + ' |'
+        )
+
+    unauth_s = scenarios.get('unauthorized_cmd', {})
+    gnss_s = scenarios.get('gnss_spoofing', {})
+    lines += [
+        '', '### 7.3 Anomaly Detection Confusion Matrix', '',
         '| Actual class | Anomaly flagged | No anomaly |', '|---|---:|---:|',
         f"| Attack scenario | TP = {cm['tp']} | FN = {cm['fn']} |",
         f"| Benign / no attack | FP = {cm['fp']} | TN = {cm['tn']} |", '',
         f"Accuracy **{percentage(cm['accuracy'])}**; precision **{percentage(cm['precision'])}**; "
         f"recall **{percentage(cm['recall'])}**; F1 **{percentage(cm['f1_score'])}**; "
         f"false-positive rate **{percentage(cm['false_positive_rate'])}**. All are simulated, trial-level rule-monitor results; no trained AI classifier is claimed.", '',
-        '### 7.3 Measured Figures', '',
+        '### 7.4 Measured Figures', '',
         '![Trajectory comparison](../results/charts/trajectory_comparison.svg)', '',
         '![Position disagreement](../results/charts/ek_timeseries.svg)', '',
         '![Outcome comparison](../results/charts/outcome_metrics.svg)', '',
         '![Confusion matrix](../results/charts/confusion_matrix.svg)', '',
-        '### 7.4 Interpretation and Limits', '',
-        '- GNSS intervention can prevent completion while creating physical hazards. Total disruption and safe disruption must be reported separately.',
+        '### 7.5 Interpretation and Limits', '',
+        f"- Counter-UAV interventions can prevent completion while creating physical hazards: in this benchmark, unauthorized command injection recorded {percentage(unauth_s.get('total_disruption_rate', 0.0))} total disruption vs. {percentage(unauth_s.get('safe_disruption_rate', 0.0))} safe disruption ({percentage(unauth_s.get('safety_breach_rate', 0.0))} safety breaches), whereas GNSS spoofing recorded {percentage(gnss_s.get('safe_disruption_rate', 0.0))} safe disruption ({percentage(gnss_s.get('safety_breach_rate', 0.0))} breaches). Total disruption and safe disruption must be reported separately.",
         '- A low geometric route offset does not imply mission success: DoS or replay can stop progress while keeping the aircraft near the route.',
         '- Noisy benign controls can trigger the same inconsistency thresholds as modeled attacks. An alert is not proof of attack type.',
         '- Command authentication is an abstract Boolean acceptance/rejection model (`authenticated` and `target_requires_auth`). No cryptographic signatures, key exchange, or operational takeover resistance are implemented or validated.',

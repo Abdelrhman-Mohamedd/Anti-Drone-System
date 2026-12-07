@@ -282,7 +282,7 @@ def _validate_attack(body: Dict[str, Any], core_only: bool = False) -> None:
 
 def _validate_control(body: Dict[str, Any]) -> None:
     allowed = {"play", "pause", "step", "reset", "set_speed", "set_seed", "set_scenario", "set_mode",
-               "pilot_input", "takeoff", "land", "hold", "abort_mission", "manual_input", "set_waypoints", "reset_waypoints",
+               "pilot_input", "takeoff", "descend", "land", "hold", "abort_mission", "manual_input", "set_waypoints", "reset_waypoints",
                "set_start_location", "start_session", "clear_start", "set_world"}
     action = body.get("action")
     if action not in allowed:
@@ -785,7 +785,7 @@ class SimulationControllerState:
                         raise ValueError("Waypoint is outside the flight envelope")
                 cfg.site.default_waypoints = parsed
                 self.engine.controller.set_waypoints(parsed)
-                self.engine.safety.reset(cfg)
+                self.engine.safety.update_route(cfg)
             return self.get_state()
 
     def handle_attack(self, body: Dict[str, Any]) -> Dict[str, Any]:
