@@ -165,7 +165,12 @@ class CyberattackEffectSimulator:
         )
 
     def transform_c2_command(
-        self, packet: CommandPacket, time_s: float, rng: random.Random
+        self,
+        packet: CommandPacket,
+        time_s: float,
+        rng: random.Random,
+        safe_divert: bool = False,
+        current_pos: Optional[Vec3] = None,
     ) -> Tuple[Optional[CommandPacket], bool]:
         """Filter, delay, drop, or replay a simulated C2 command packet.
 
@@ -247,7 +252,14 @@ class CyberattackEffectSimulator:
                     tgt = Vec3(start_pos[0], start_pos[1], start_pos[2])
                 elif self.atk.unauth_command == "DIVERT":
                     if self.cfg.site.world_id == "ny_i95":
-                        tgt = Vec3(-110.0, 45.0, 26.0)
+                        if safe_divert:
+                            ref_pos = current_pos if current_pos is not None else Vec3(*start_pos)
+                            if ref_pos.y < -350.0:
+                                tgt = Vec3(-520.0, -520.0, max(96.0, ref_pos.z))
+                            else:
+                                tgt = Vec3(-110.0, 45.0, max(26.0, ref_pos.z))
+                        else:
+                            tgt = Vec3(-110.0, 45.0, 26.0)
                     else:
                         tgt = Vec3(-110.0, 95.0, 25.0)
                 else:

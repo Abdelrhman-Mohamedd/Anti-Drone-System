@@ -119,18 +119,29 @@ class UAVNavigationAndGuidance:
             self.pilot_session = True
             self._pilot_hold_anchor = self.p_reported
 
-    def clear_attack_latches_for_pilot(self, current_pos: Optional[Vec3] = None) -> None:
-        """Restore pilot control when an active attack is manually stopped in game mode."""
+    def clear_attack_latches_for_pilot(
+        self,
+        current_pos: Optional[Vec3] = None,
+        time_s: Optional[float] = None,
+    ) -> None:
+        """Restore clean flight control when an active attack is manually stopped."""
+        self._rth_latched = False
+        self._rth_logged = False
+        self._hover_logged = False
+        self._unauth_override_target = None
+        self._unauth_override_mode = None
+        self._unauth_event_logged = None
+        self.last_command_response = None
+        self._was_gnss_spoofing = False
+        if time_s is not None:
+            self.last_c2_rx_time_s = time_s
+        if current_pos is not None:
+            self.p_reported = current_pos
         if self.pilot_session:
-            self._rth_latched = False
-            self._rth_logged = False
-            self._hover_logged = False
-            self._unauth_override_target = None
-            self._unauth_override_mode = None
-            self._unauth_event_logged = None
-            self._was_gnss_spoofing = False
             self.flight_mode = "PILOT"
             self._pilot_hold_anchor = current_pos if current_pos is not None else self.p_reported
+        elif self.flight_mode in ("CONTINGENCY_HOVER", "CONTINGENCY_RTH", "UNAUTH_DIVERT"):
+            self.flight_mode = "SCRIPTED"
 
     def set_manual_input(self, vx: float, vy: float, vz: float, yaw_rate: float = 0.0) -> None:
         """Raw world-frame manual input (preserved for direct safety/unit tests)."""
@@ -158,6 +169,7 @@ class UAVNavigationAndGuidance:
         attack_sim: CyberattackEffectSimulator,
         rng: random.Random,
         dt: float,
+        allow_guided_recovery: bool = False,
     ) -> Tuple[Vec3, float, Optional[CommandPacket], bool, bool]:
         """Compute control velocity and yaw through the closed-loop C2 + GNSS path."""
         t = truth.time_s
@@ -214,7 +226,13 @@ class UAVNavigationAndGuidance:
             )
 
         # Pass packet through CyberattackEffectSimulator (DoS drop/delay, Replay, Unauthorized Cmd)
-        rx_pkt, dropped_or_altered = attack_sim.transform_c2_command(nominal_pkt, t, rng)
+        rx_pkt, dropped_or_altered = attack_sim.transform_c2_command(
+            nominal_pkt,
+            t,
+            rng,
+            safe_divert=self.pilot_session or allow_guided_recovery,
+            current_pos=truth.position,
+        )
 
         seq_anomaly = False
         if rx_pkt is not None:
@@ -258,20 +276,27 @@ class UAVNavigationAndGuidance:
                     self._last_rx_pilot_vel = rx_pkt.vel_cmd
                     self._last_rx_yaw_rate = rx_pkt.yaw_rate_dps
 
-        # In interactive PILOT mode, auto-recover from contingency once attack window ends and link is live
+        # In interactive sessions (PILOT or live operator Guided), auto-recover from failsafe
+        # once the attack window ends and clean C2 packets are flowing again.
         link_silence = t - self.last_c2_rx_time_s
-        if self.pilot_session and not attack_sim.is_effect_window(t) and link_silence < 0.35:
-            if self.flight_mode in ("CONTINGENCY_HOVER", "CONTINGENCY_RTH") or self._unauth_override_target is not None:
+        if (self.pilot_session or allow_guided_recovery) and not attack_sim.is_effect_window(t) and link_silence < 0.35:
+            if self.flight_mode in ("CONTINGENCY_HOVER", "CONTINGENCY_RTH", "UNAUTH_DIVERT") or self._unauth_override_target is not None:
                 self._rth_latched = False
                 self._rth_logged = False
                 self._hover_logged = False
                 self._unauth_override_target = None
                 self._unauth_override_mode = None
-                self.flight_mode = "PILOT"
-                self._pilot_hold_anchor = self.p_reported
-                self.bus.record_event(
-                    t, "FLIGHT", "TargetUAVController", "PILOT_CONTROL_RESTORED", "C2 link clean; pilot regained control"
-                )
+                if self.pilot_session:
+                    self.flight_mode = "PILOT"
+                    self._pilot_hold_anchor = self.p_reported
+                    self.bus.record_event(
+                        t, "FLIGHT", "TargetUAVController", "PILOT_CONTROL_RESTORED", "C2 link clean; pilot regained control"
+                    )
+                else:
+                    self.flight_mode = "SCRIPTED"
+                    self.bus.record_event(
+                        t, "FLIGHT", "TargetUAVController", "GUIDED_MISSION_RESUMED", "C2 link clean; guided mission resumed"
+                    )
 
         # Contingency behavior on C2 link loss (DoS / Jamming)
         if self._rth_latched or link_silence >= 5.0:

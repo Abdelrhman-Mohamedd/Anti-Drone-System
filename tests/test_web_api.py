@@ -148,6 +148,65 @@ class TestWebAPI(unittest.TestCase):
             ctrl.shutdown()
             srv.server_close()
 
+    def test_guided_live_fixes_no_autorepeat_dos_recovery_clean_start_and_gps_stop(self):
+        from anti_drone.config import SiteGeometry
+
+        # 1. Earlier low custom start near Vehicle maintenance depot must NOT hijack Guided Flight
+        self._post("/api/control", {"action": "set_start_location", "x": -250.0, "y": -760.0, "z": 55.0})
+        _, guided = self._post("/api/control", {"action": "start_session", "mode": "SCRIPTED"})
+        self._post("/api/control", {"action": "pause"})
+        self.assertEqual(
+            tuple(guided["start_location"][k] for k in ("x", "y", "z")),
+            SiteGeometry().default_start,
+        )
+
+        # 2. Replay arms & launches cleanly on Guided flight with zero depot clearance breach
+        for _ in range(70):
+            with self.ctrl.lock:
+                self.ctrl.engine.step()
+        _, r_arm = self._post("/api/attack", {"action": "authorize_arm", "attack_type": "replay", "duration_s": 30.0, "replay_window_s": 8.0})
+        self.assertTrue(r_arm["ok"], r_arm.get("reason"))
+        _, r_go = self._post("/api/attack", {"action": "launch", "attack_type": "replay", "duration_s": 30.0, "replay_window_s": 8.0})
+        self.assertTrue(r_go["ok"], r_go.get("reason"))
+        self._post("/api/attack", {"action": "stop"})
+
+        # 3. GPS Spoofing Stop clears attack_active and e_k immediately (no lingering orange beam/ghost)
+        _, g_arm = self._post("/api/attack", {"action": "authorize_arm", "attack_type": "gnss_spoofing", "spoof_bias_x": 40.0, "spoof_bias_y": -30.0, "spoof_mode": "step", "duration_s": 30.0})
+        self.assertTrue(g_arm["ok"], g_arm.get("reason"))
+        self._post("/api/attack", {"action": "launch", "attack_type": "gnss_spoofing", "spoof_bias_x": 40.0, "spoof_bias_y": -30.0, "spoof_mode": "step", "duration_s": 30.0})
+        self._post("/api/control", {"action": "pause"})
+        for _ in range(15):
+            with self.ctrl.lock:
+                self.ctrl.engine.step()
+        self.assertGreater(self.ctrl.get_state()["latest"]["e_k"], 20.0)
+        _, g_stop = self._post("/api/attack", {"action": "stop"})
+        self.assertFalse(g_stop["state"]["latest"]["attack_active"])
+        self.assertLess(g_stop["state"]["latest"]["e_k"], 0.5)
+
+        # 4. Resetting Guided flight must NEVER silently auto-repeat the previous attack
+        self._post("/api/control", {"action": "reset"})
+        for _ in range(80):
+            with self.ctrl.lock:
+                self.ctrl.engine.step()
+        after_reset = self.ctrl.get_state()["latest"]
+        self.assertFalse(after_reset["attack_active"])
+        self.assertEqual(after_reset["attack_type"], "none")
+
+        # 5. Comms DoS in live Guided mode: Stop & Restore unlatches CONTINGENCY_RTH back to SCRIPTED
+        self._post("/api/attack", {"action": "authorize_arm", "attack_type": "comms_dos", "dos_blackout": True, "duration_s": 25.0})
+        self._post("/api/attack", {"action": "launch", "attack_type": "comms_dos", "dos_blackout": True, "duration_s": 25.0})
+        self._post("/api/control", {"action": "pause"})
+        for _ in range(60):
+            with self.ctrl.lock:
+                self.ctrl.engine.step()
+        self.assertEqual(self.ctrl.get_state()["latest"]["flight_mode"], "CONTINGENCY_RTH")
+        _, d_stop = self._post("/api/attack", {"action": "stop"})
+        self.assertEqual(d_stop["state"]["latest"]["flight_mode"], "SCRIPTED")
+        for _ in range(10):
+            with self.ctrl.lock:
+                self.ctrl.engine.step()
+        self.assertEqual(self.ctrl.get_state()["latest"]["flight_mode"], "SCRIPTED")
+
     def test_refinery_clicks_clear_terrain_and_reset_uses_current_route(self):
         from anti_drone.config import SiteGeometry
         from anti_drone.geography import terrain_height
@@ -305,6 +364,69 @@ class TestWebAPI(unittest.TestCase):
         self.assertTrue(stop_res["ok"])
         self.assertEqual(stop_res["state"]["gate_state"], "IDLE")
         self.assertEqual(stop_res["state"]["latest"]["flight_mode"], "PILOT")
+
+    def test_unauthorized_cmd_live_guided_divert_safe_and_rth_recovery(self) -> None:
+        # 1. Start interactive Guided flight and trigger RTH immediately near launch:
+        #    must NOT prematurely terminate the flight; Stop & Restore resumes SCRIPTED.
+        status, st = self._post("/api/control", {"action": "start_session", "mode": "SCRIPTED"})
+        self.assertEqual(status, 200)
+        self._post("/api/control", {"action": "pause"})
+        for _ in range(5):
+            self._post("/api/control", {"action": "step"})
+
+        rth_params = {
+            "attack_type": "unauthorized_cmd",
+            "unauth_command": "RTH",
+            "target_requires_auth": False,
+            "duration_s": 15.0,
+            "auto_safety_abort": True,
+        }
+        status, arm_rth = self._post("/api/attack", {"action": "authorize_arm", **rth_params})
+        self.assertEqual(status, 200)
+        self.assertTrue(arm_rth["ok"])
+        status, launch_rth = self._post("/api/attack", {"action": "launch", **rth_params})
+        self.assertEqual(status, 200)
+        self.assertTrue(launch_rth["ok"])
+        self._post("/api/control", {"action": "pause"})
+        for _ in range(15):
+            status, st = self._post("/api/control", {"action": "step"})
+        self.assertFalse(st["finished"], "Interactive Guided RTH near launch should not kill the flight")
+        self.assertEqual(st["latest"]["flight_mode"], "CONTINGENCY_RTH")
+        self.assertEqual(st["latest"]["command_response"]["status"], "ACCEPTED")
+        self.assertIsNotNone(st["latest"]["unauth_target"])
+
+        status, stop_rth = self._post("/api/attack", {"action": "stop"})
+        self.assertEqual(status, 200)
+        self.assertEqual(stop_rth["state"]["latest"]["flight_mode"], "SCRIPTED")
+        self.assertIsNone(stop_rth["state"]["latest"]["command_response"])
+        self.assertIsNone(stop_rth["state"]["latest"]["unauth_target"])
+
+        # 2. Fly out along the refinery course, then apply 45 s DIVERT (Auth OFF):
+        #    must stay clear of terrain/obstacles (no LOW_ALTITUDE breach) and recover after Stop.
+        for _ in range(80):
+            self._post("/api/control", {"action": "step"})
+        divert_params = {
+            "attack_type": "unauthorized_cmd",
+            "unauth_command": "DIVERT",
+            "target_requires_auth": False,
+            "duration_s": 45.0,
+            "auto_safety_abort": True,
+        }
+        status, arm_div = self._post("/api/attack", {"action": "authorize_arm", **divert_params})
+        self.assertTrue(arm_div["ok"], arm_div.get("reason"))
+        status, launch_div = self._post("/api/attack", {"action": "launch", **divert_params})
+        self.assertTrue(launch_div["ok"], launch_div.get("reason"))
+        self._post("/api/control", {"action": "pause"})
+        for _ in range(250):  # 25 s of DIVERT (previously breached LOW_ALTITUDE at 18 s)
+            status, st = self._post("/api/control", {"action": "step"})
+        self.assertFalse(st["finished"])
+        self.assertFalse(st["latest"]["safety_breach"], f"Unexpected breach: {st['latest']['safety_reasons']}")
+        self.assertEqual(st["latest"]["flight_mode"], "UNAUTH_DIVERT")
+        self.assertGreaterEqual(st["latest"]["unauth_target"]["z"], 90.0)
+
+        status, stop_div = self._post("/api/attack", {"action": "stop"})
+        self.assertTrue(stop_div["ok"])
+        self.assertEqual(stop_div["state"]["latest"]["flight_mode"], "SCRIPTED")
 
 
 if __name__ == "__main__":

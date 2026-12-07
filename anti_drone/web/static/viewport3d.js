@@ -1923,7 +1923,8 @@
       const gl = this.gl;
       const hist = (state.history && state.history.telemetry) || [];
       const latestT = state.latest ? state.latest.time_s : -1;
-      const trailKey = `${hist.length}:${latestT}:${state.latest ? state.latest.e_k.toFixed(1) : 0}:${this.showGhost}`;
+      const isSpoofActive = Boolean(state.latest && state.latest.attack_active && state.latest.attack_type === "gnss_spoofing");
+      const trailKey = `${hist.length}:${latestT}:${state.latest ? state.latest.e_k.toFixed(1) : 0}:${this.showGhost}:${isSpoofActive}`;
 
       if (trailKey !== this._lastTrailKey) {
         this._lastTrailKey = trailKey;
@@ -1945,16 +1946,18 @@
             tm.addQuad([a.x, a.y, a.z - 0.035], [a.x, a.y, a.z + 0.035], [b.x, b.y, b.z + 0.035], [b.x, b.y, b.z - 0.035], [0.14, 0.54, 0.45, 0.36], 4.0);
           }
 
-          for (let i = 2; i < hist.length; i += 2) {
-            if (hist[i].e_k < 2.2) continue;
-            const a = hist[i - 1].p_reported;
-            const b = hist[i].p_reported;
-            const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
-            const dl = Math.hypot(dx, dy);
-            if (Math.hypot(dx, dy, dz) < 0.02) continue;
-            const nx = dl >= 0.02 ? (-dy / dl) * 0.07 : 0.07;
-            const ny = dl >= 0.02 ? (dx / dl) * 0.07 : 0.0;
-            tm.addQuad([a.x - nx, a.y - ny, a.z], [a.x + nx, a.y + ny, a.z], [b.x + nx, b.y + ny, b.z], [b.x - nx, b.y - ny, b.z], [0.88, 0.32, 0.28, 0.78], 4.0);
+          if (this.showGhost || isSpoofActive) {
+            for (let i = 2; i < hist.length; i += 2) {
+              if (hist[i].e_k < 2.2) continue;
+              const a = hist[i - 1].p_reported;
+              const b = hist[i].p_reported;
+              const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+              const dl = Math.hypot(dx, dy);
+              if (Math.hypot(dx, dy, dz) < 0.02) continue;
+              const nx = dl >= 0.02 ? (-dy / dl) * 0.07 : 0.07;
+              const ny = dl >= 0.02 ? (dx / dl) * 0.07 : 0.0;
+              tm.addQuad([a.x - nx, a.y - ny, a.z], [a.x + nx, a.y + ny, a.z], [b.x + nx, b.y + ny, b.z], [b.x - nx, b.y - ny, b.z], [0.88, 0.32, 0.28, 0.78], 4.0);
+            }
           }
         }
 
@@ -1969,8 +1972,7 @@
         this.dynTrail.count = tArr.length / 11;
       }
 
-      // Dedicated GPS Spoofing 3D visual overlay (always visible during active GPS spoofing or when Ghost is enabled)
-      const isSpoofActive = Boolean(state.latest && state.latest.attack_active && state.latest.attack_type === "gnss_spoofing");
+      // Dedicated GPS Spoofing 3D visual overlay (cleared immediately once spoofing ends)
       const showSpoofOverlay = Boolean(state.latest && (this.showGhost || isSpoofActive) && state.latest.e_k > 1.8);
       const spoofKey = showSpoofOverlay
         ? `on:${hist.length}:${latestT}:${state.latest.e_k.toFixed(1)}`
@@ -2033,8 +2035,14 @@
       }
 
       // Dedicated Communication Loss / DoS & Failsafe RTH 3D visual overlay
+      const isUnauthCmdActive = Boolean(
+        state.latest &&
+        state.latest.attack_active &&
+        state.latest.attack_type === "unauthorized_cmd"
+      );
       const isDosActive = Boolean(
         state.latest &&
+        !isUnauthCmdActive &&
         ((state.latest.attack_active && state.latest.attack_type === "comms_dos") ||
           state.latest.flight_mode === "CONTINGENCY_HOVER" ||
           state.latest.flight_mode === "CONTINGENCY_RTH")
@@ -2153,7 +2161,7 @@
           state.latest.flight_mode === "UNAUTH_DIVERT")
       );
       const unauthKey = isUnauthActive
-        ? `on:${latestT}:${atkCfg.unauth_command}:${Boolean(atkCfg.target_requires_auth)}:${state.latest.flight_mode}`
+        ? `on:${latestT}:${atkCfg.unauth_command}:${Boolean(atkCfg.target_requires_auth)}:${state.latest.flight_mode}:${state.latest.command_response?.status || ""}`
         : "off";
       if (unauthKey !== this._lastUnauthKey) {
         this._lastUnauthKey = unauthKey;
@@ -2194,12 +2202,18 @@
             const cmd = atkCfg.unauth_command || "RTH";
             let tgt = null;
             if (cmd === "DIVERT" || state.latest.flight_mode === "UNAUTH_DIVERT") {
-              tgt = this.worldId === "ny_i95" ? { x: -110, y: 45, z: 26 } : { x: -110, y: 95, z: 25 };
+              tgt = state.latest.unauth_target
+                ? state.latest.unauth_target
+                : (this.worldId === "ny_i95" ? { x: -110, y: 45, z: 26 } : { x: -110, y: 95, z: 25 });
             } else if (cmd === "RTH") {
-              const homeArr = state.start_location
-                ? [state.start_location.x, state.start_location.y, state.start_location.z]
-                : state.config.site.default_start;
-              tgt = { x: homeArr[0], y: homeArr[1], z: homeArr[2] };
+              if (state.latest.unauth_target) {
+                tgt = state.latest.unauth_target;
+              } else {
+                const homeArr = state.start_location
+                  ? [state.start_location.x, state.start_location.y, state.start_location.z]
+                  : state.config.site.default_start;
+                tgt = { x: homeArr[0], y: homeArr[1], z: homeArr[2] };
+              }
             }
             if (tgt) {
               const lineSegs = 24;

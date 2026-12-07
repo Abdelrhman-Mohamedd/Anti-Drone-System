@@ -599,7 +599,7 @@ class SimulationControllerState:
                     raise ValueError(
                         "Choose a starting location on the map or enter coordinates before starting manual flight."
                     )
-                elif mode in ("SCRIPTED", "WAYPOINT") and not self.start_location_selected:
+                elif mode in ("SCRIPTED", "WAYPOINT"):
                     benchmark_site = SiteGeometry()
                     self.engine.cfg.site.default_start = benchmark_site.default_start
                     self.engine.cfg.site.default_waypoints = list(benchmark_site.default_waypoints)
@@ -608,9 +608,11 @@ class SimulationControllerState:
                 is_pilot = mode == "PILOT"
                 self.engine.cfg.dt = 0.04 if is_pilot else 0.1
                 self.engine.cfg.authorized_uav = bool(body.get("authorized_uav", False))
-                if not self.engine.cfg.authorized_uav and self.engine.cfg.attack.attack_type == "benign_noisy":
-                    self.engine.cfg.attack.attack_type = "none"
                 use_auto = bool(body.get("auto_decision", False))
+                if not use_auto:
+                    self.engine.cfg.attack.attack_type = "none"
+                elif not self.engine.cfg.authorized_uav and self.engine.cfg.attack.attack_type == "benign_noisy":
+                    self.engine.cfg.attack.attack_type = "none"
                 self._recorded_current_finish = False
                 self._armed_attack_snapshot = None
                 self.engine.reset(self.engine.cfg, auto_decision=use_auto, pilot_mode=is_pilot)
@@ -638,7 +640,10 @@ class SimulationControllerState:
                     self.session_started = True
                 if self.engine.finished:
                     is_pilot = self.engine.controller.pilot_session
-                    self.engine.reset(self.engine.cfg, auto_decision=not is_pilot, pilot_mode=is_pilot)
+                    keep_auto = False if is_pilot else self.engine.auto_decision
+                    if not keep_auto:
+                        self.engine.cfg.attack.attack_type = "none"
+                    self.engine.reset(self.engine.cfg, auto_decision=keep_auto, pilot_mode=is_pilot)
                     self._recorded_current_finish = False
                     self._armed_attack_snapshot = None
                 self.running = True
@@ -656,19 +661,25 @@ class SimulationControllerState:
                         self._record_finished_run_locked()
             elif action == "reset":
                 is_pilot = bool(body.get("pilot_mode", self.engine.controller.pilot_session))
+                keep_auto = False if is_pilot else self.engine.auto_decision
+                if not keep_auto:
+                    self.engine.cfg.attack.attack_type = "none"
                 self._recorded_current_finish = False
                 self._armed_attack_snapshot = None
                 self.engine.cfg.dt = 0.04 if is_pilot else 0.1
-                self.engine.reset(self.engine.cfg, auto_decision=not is_pilot, pilot_mode=is_pilot)
+                self.engine.reset(self.engine.cfg, auto_decision=keep_auto, pilot_mode=is_pilot)
                 self.running = bool(is_pilot and self.session_started)
             elif action == "set_speed":
                 self.sim_speed = max(0.5, min(5.0, float(body.get("sim_speed", 1.0))))
             elif action == "set_seed":
                 is_pilot = self.engine.controller.pilot_session
+                keep_auto = False if is_pilot else self.engine.auto_decision
+                if not keep_auto:
+                    self.engine.cfg.attack.attack_type = "none"
                 self._recorded_current_finish = False
                 self._armed_attack_snapshot = None
                 self.engine.cfg.seed = int(body.get("seed", 42))
-                self.engine.reset(self.engine.cfg, auto_decision=not is_pilot, pilot_mode=is_pilot)
+                self.engine.reset(self.engine.cfg, auto_decision=keep_auto, pilot_mode=is_pilot)
                 self.running = bool(is_pilot and self.session_started)
             elif action == "set_scenario":
                 # Resetting benchmark scenario preset (used on Scripted preset selector & tests)
@@ -712,8 +723,9 @@ class SimulationControllerState:
                     self.running = bool(self.session_started)
                 elif mode in ("SCRIPTED", "WAYPOINT"):
                     self.engine.cfg.dt = 0.1
-                    self.engine.auto_decision = True
-                    self.engine.decision.auto_mode = True
+                    use_auto = bool(body.get("auto_decision", False))
+                    self.engine.auto_decision = use_auto
+                    self.engine.decision.auto_mode = use_auto
             elif action == "pilot_input":
                 if not self.session_started:
                     self._pilot_input_at = None
@@ -797,13 +809,13 @@ class SimulationControllerState:
                 self.engine.decision.authorized = False
                 self.engine.decision.gate_state = "IDLE"
                 self._armed_attack_snapshot = None
-                self.engine.controller.clear_attack_latches_for_pilot(truth_pos)
+                self.engine.controller.clear_attack_latches_for_pilot(truth_pos, time_s=t_now)
                 self.engine.bus.record_event(
                     t_now,
                     "POST_INTERVENTION",
                     "CounterUAVDecisionModule",
                     "EFFECT_STOPPED_LIVE",
-                    "Stopped cyber effect; live pilot C2 & GNSS restored",
+                    "Stopped cyber effect; live C2 & GNSS restored",
                 )
                 return {"ok": True, "state": self.get_state()}
 

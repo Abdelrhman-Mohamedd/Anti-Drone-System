@@ -128,6 +128,7 @@ class SimulationEngine:
             attack_sim=self.attack_sim,
             rng=self.rng,
             dt=dt,
+            allow_guided_recovery=not self.auto_decision,
         )
 
         # 2. Advance physics with resulting closed-loop command
@@ -209,7 +210,8 @@ class SimulationEngine:
         # Check end-of-trial conditions (only auto-terminate non-interactive scripted/waypoint runs)
         if self.controller.flight_mode != "MANUAL" and not self.controller.pilot_session:
             rth_returned = (
-                self.controller.flight_mode == "CONTINGENCY_RTH"
+                self.auto_decision
+                and self.controller.flight_mode == "CONTINGENCY_RTH"
                 and (new_truth.position.x - self.cfg.site.default_start[0]) ** 2
                 + (new_truth.position.y - self.cfg.site.default_start[1]) ** 2
                 <= 25.0
@@ -337,9 +339,24 @@ class SimulationEngine:
             latest_dict["attack_active"] = self.attack_sim.active and not self.finished
             latest_dict["attack_type"] = self.cfg.attack.attack_type
             latest_dict["command_response"] = self.controller.last_command_response
+            latest_dict["unauth_target"] = (
+                self.controller._unauth_override_target.to_dict()
+                if self.controller._unauth_override_target is not None
+                else None
+            )
+            if not self.finished:
+                latest_dict["flight_mode"] = self.controller.flight_mode
+                latest_dict["p_reported"] = self.controller.p_reported.to_dict()
+                latest_dict["e_k"] = round(
+                    ((self.controller.p_reported.x - latest.p_reference.x) ** 2
+                     + (self.controller.p_reported.y - latest.p_reference.y) ** 2
+                     + (self.controller.p_reported.z - latest.p_reference.z) ** 2) ** 0.5,
+                    4,
+                )
             wid = self.cfg.site.world_id
             ref_lon, ref_lat = to_geographic(latest.p_reference.x, latest.p_reference.y, world_id=wid)
-            rep_lon, rep_lat = to_geographic(latest.p_reported.x, latest.p_reported.y, world_id=wid)
+            rep_pos = self.controller.p_reported if not self.finished else latest.p_reported
+            rep_lon, rep_lat = to_geographic(rep_pos.x, rep_pos.y, world_id=wid)
             latest_dict["p_reference_geo"] = {"lat": round(ref_lat, 8), "lon": round(ref_lon, 8)}
             latest_dict["p_reported_geo"] = {"lat": round(rep_lat, 8), "lon": round(rep_lon, 8)}
             latest_dict["photo_exposure_s"] = round(self.controller.hover_timer_s, 2)

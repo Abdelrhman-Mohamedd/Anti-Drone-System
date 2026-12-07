@@ -268,10 +268,9 @@
       if (!latestState) return;
       try {
         if (latestState.session_started === false || latestState.finished) {
-          const st = await api("/api/control", "POST", { action: "set_scenario", attack_type: "none" });
-          const next = await api("/api/control", "POST", { action: "play" });
+          const next = await api("/api/control", "POST", { action: "start_session", mode: "SCRIPTED" });
           $("t1-mode").value = "SCRIPTED";
-          renderState(next || st);
+          renderState(next);
           showFeedback("Guided drone launched. You can now Arm and Apply an attack!", "ok");
         } else if (!latestState.running) {
           const next = await api("/api/control", "POST", { action: "play" });
@@ -1486,6 +1485,17 @@
       authorityLabel = startSelected ? "STANDBY · READY" : "STANDBY · PICK START";
       badgeText = startSelected ? "Ready to Launch" : "Pick Launch Point";
       badgeTone = startSelected ? "ok" : "neutral";
+    } else if (
+      l &&
+      l.attack_active &&
+      l.attack_type === "unauthorized_cmd" &&
+      l.command_response &&
+      l.command_response.status === "ACCEPTED"
+    ) {
+      const cmd = (state.config && state.config.attack && state.config.attack.unauth_command) || "RTH";
+      authorityLabel = `HIJACKED · UNAUTH ${cmd}`;
+      badgeText = `Unauth ${cmd}`;
+      badgeTone = "danger";
     } else if (l && l.flight_mode === "UNAUTH_DIVERT") {
       authorityLabel = "HIJACKED · UNAUTH DIVERT";
       badgeText = "Unauth Divert";
