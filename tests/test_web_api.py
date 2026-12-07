@@ -480,6 +480,31 @@ class TestWebAPI(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertTrue(self.ctrl.engine.safety.safety_breach)
 
+        # 3. UC-01/07/08: Auth ON rejected command shows SUSPICIOUS (not EFFECT_VERIFIED),
+        #    and fresh UAVNavigationAndGuidance exposes last_command_response=None before reset().
+        from anti_drone.controller import UAVNavigationAndGuidance
+        from anti_drone.event_bus import TelemetryEventBus
+        fresh_ctrl = UAVNavigationAndGuidance(self.ctrl.engine.cfg, TelemetryEventBus())
+        self.assertIsNone(fresh_ctrl.last_command_response)
+
+        self._post("/api/control", {"action": "start_session", "mode": "SCRIPTED"})
+        self._post("/api/control", {"action": "pause"})
+        for _ in range(10):
+            self._post("/api/control", {"action": "step"})
+        auth_on = {
+            "attack_type": "unauthorized_cmd",
+            "unauth_command": "RTH",
+            "target_requires_auth": True,
+            "duration_s": 10.0,
+        }
+        self._post("/api/attack", {"action": "authorize_arm", **auth_on})
+        self._post("/api/attack", {"action": "launch", **auth_on})
+        self._post("/api/control", {"action": "pause"})
+        status, st = self._post("/api/control", {"action": "step"})
+        self.assertEqual(status, 200)
+        self.assertEqual(st["latest"]["command_response"]["status"], "REJECTED")
+        self.assertEqual(st["latest"]["security_status"], "SUSPICIOUS")
+
 
 if __name__ == "__main__":
     unittest.main()

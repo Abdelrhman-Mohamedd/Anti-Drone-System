@@ -56,6 +56,7 @@ class MonitoringModule:
         last_rx_time_s: float,
         safety_breach: bool,
         dt: float,
+        unauth_rejected: bool = False,
     ) -> dict:
         e_k = vec_dist(p_reported, p_reference)
         self.max_ek_m = max(self.max_ek_m, e_k)
@@ -143,10 +144,17 @@ class MonitoringModule:
             if self.first_anomaly_s is None:
                 self.first_anomaly_s = time_s
 
+        unauth_only_rejected = (
+            unauth_rejected
+            and rx_packet is not None
+            and not rx_packet.authenticated
+            and nav_status == "NOMINAL"
+            and link_status == "NOMINAL"
+        )
         if safety_breach:
             self.security_status = "SAFETY_ALERT"
         elif step_anomaly:
-            self.security_status = "EFFECT_VERIFIED" if self.anomaly_detected else "SUSPICIOUS"
+            self.security_status = "SUSPICIOUS" if unauth_only_rejected else "EFFECT_VERIFIED"
         elif e_k > 3.0 or loss_rate > 0.15:
             self.security_status = "SUSPICIOUS"
         else:

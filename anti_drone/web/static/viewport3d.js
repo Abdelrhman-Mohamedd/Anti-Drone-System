@@ -2170,7 +2170,7 @@
           const p = state.latest.p_reference;
           const authProtected = state.latest.command_response?.status === "REJECTED" && state.latest.flight_mode !== "UNAUTH_DIVERT";
           if (authProtected) {
-            // Emerald octagonal cryptographic shield ring showing forged frame was rejected
+            // Emerald octagonal auth-check ring showing simulated command rejection
             const segs = 8, rIn = 1.05, rOut = 1.24;
             const shieldCol = [0.12, 0.78, 0.52, 0.84];
             for (let i = 0; i < segs; i++) {
@@ -2202,9 +2202,10 @@
             const cmd = atkCfg.unauth_command || "RTH";
             let tgt = null;
             if (cmd === "DIVERT" || state.latest.flight_mode === "UNAUTH_DIVERT") {
-              tgt = state.latest.unauth_target
-                ? state.latest.unauth_target
-                : (this.worldId === "ny_i95" ? { x: -110, y: 45, z: 26 } : { x: -110, y: 95, z: 25 });
+              const fallbackDivert = this.worldId === "ny_i95"
+                ? (p.y < -350 ? { x: -520, y: -520, z: Math.max(96, p.z) } : { x: -110, y: 45, z: Math.max(26, p.z) })
+                : { x: -110, y: 95, z: 25 };
+              tgt = state.latest.unauth_target || fallbackDivert;
             } else if (cmd === "RTH") {
               if (state.latest.unauth_target) {
                 tgt = state.latest.unauth_target;

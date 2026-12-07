@@ -149,6 +149,10 @@ class SimulationEngine:
             last_rx_time_s=self.controller.last_c2_rx_time_s,
             safety_breach=safety_res["active_safety_breach"],
             dt=dt,
+            unauth_rejected=(
+                self.controller.last_command_response is not None
+                and self.controller.last_command_response.get("status") == "REJECTED"
+            ),
         )
 
         # 5. Counter-UAV decision step

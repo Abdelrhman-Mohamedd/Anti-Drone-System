@@ -56,6 +56,7 @@
     "replay:deep": { win: 20, dur: 60 },
     "unauthorized_cmd:rth": { cmd: "RTH", reqAuth: false, dur: 45 },
     "unauthorized_cmd:divert": { cmd: "DIVERT", reqAuth: false, dur: 45 },
+    "unauthorized_cmd:hover": { cmd: "HOVER", reqAuth: false, dur: 45 },
     "unauthorized_cmd:auth_on": { cmd: "RTH", reqAuth: true, dur: 45 },
   };
 

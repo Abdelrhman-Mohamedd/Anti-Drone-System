@@ -244,7 +244,7 @@ def render_ek_timeseries_svg(traces: Dict[str, List[Dict[str, Any]]], out_path: 
 
 
 def render_outcome_metrics_svg(summary: Dict[str, Any], out_path: Path) -> None:
-    """Render grouped bar chart comparing completion, safe disruption, and safety breach rates."""
+    """Render grouped bar chart comparing completion, total/safe disruption, and safety breach rates."""
     scenarios = summary.get("scenarios", {})
     keys = list(scenarios.keys())
     w, h = 880, 440
@@ -259,30 +259,40 @@ def render_outcome_metrics_svg(summary: Dict[str, Any], out_path: Path) -> None:
 
     n = max(1, len(keys))
     group_w = pw / n
-    bar_w = min(28.0, group_w / 4.2)
+    bar_gap = 4.0
+    bar_w = min(22.0, (group_w * 0.78 - 3 * bar_gap) / 4.0)
+    group_bars_w = 4 * bar_w + 3 * bar_gap
 
     for idx, k in enumerate(keys):
         st = scenarios[k]
-        gx = pl + idx * group_w + group_w * 0.18
+        total_disr = st.get("total_disruption_rate", max(0.0, 1.0 - st["mission_completion_rate"]))
+        gx = pl + idx * group_w + (group_w - group_bars_w) / 2.0
         metrics: List[Tuple[str, float, str]] = [
             ("Completion", st["mission_completion_rate"], "#3b82f6"),
+            ("Total Disruption", total_disr, "#f59e0b"),
             ("Safe Disruption", st["safe_disruption_rate"], "#22c55e"),
             ("Safety Breach", st["safety_breach_rate"], "#ef4444"),
         ]
         for b_i, (_, val, col) in enumerate(metrics):
             bh = val * ph
-            bx = gx + b_i * (bar_w + 5)
+            bx = gx + b_i * (bar_w + bar_gap)
             by = pt + ph - bh
             parts.append(f'  <rect x="{bx:.1f}" y="{by:.1f}" width="{bar_w:.1f}" height="{bh:.1f}" fill="{col}" rx="2"/>\n')
-            parts.append(f'  <text x="{bx + bar_w / 2:.1f}" y="{by - 5:.1f}" text-anchor="middle" fill="#cbd5e1" font-size="10">{val * 100:.0f}%</text>\n')
+            parts.append(f'  <text x="{bx + bar_w / 2:.1f}" y="{by - 5:.1f}" text-anchor="middle" fill="#cbd5e1" font-size="9.5">{val * 100:.0f}%</text>\n')
 
         lbl = SCENARIO_LABELS.get(k, k)
         parts.append(f'  <text x="{pl + idx * group_w + group_w / 2:.1f}" y="{pt + ph + 22}" text-anchor="middle" fill="#e2e8f0" font-size="11">{html.escape(lbl)}</text>\n')
 
     # Legend
     ly = pt + ph + 44
-    for i, (name, col) in enumerate([("Mission Completion Rate", "#3b82f6"), ("Safe Disruption Rate", "#22c55e"), ("Safety Breach Rate", "#ef4444")]):
-        lx = pl + i * 210
+    legend_items = [
+        ("Mission Completion", "#3b82f6"),
+        ("Total Disruption", "#f59e0b"),
+        ("Safe Disruption", "#22c55e"),
+        ("Safety Breach", "#ef4444"),
+    ]
+    for i, (name, col) in enumerate(legend_items):
+        lx = pl + i * 195
         parts.append(f'  <rect x="{lx}" y="{ly}" width="14" height="14" fill="{col}" rx="2"/>\n')
         parts.append(f'  <text x="{lx + 20}" y="{ly + 11}" fill="#e2e8f0" font-size="12">{name}</text>\n')
 

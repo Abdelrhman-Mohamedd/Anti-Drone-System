@@ -52,6 +52,7 @@ class UAVNavigationAndGuidance:
         self._unauth_override_target: Optional[Vec3] = None
         self._unauth_override_mode: Optional[str] = None
         self._unauth_event_logged: Optional[str] = None
+        self.last_command_response: Optional[dict] = None
         self._rth_latched: bool = False
         self._hover_logged: bool = False
         self._rth_logged: bool = False
@@ -268,7 +269,8 @@ class UAVNavigationAndGuidance:
                 self.last_command_response = {
                     "status": "REJECTED" if self.cfg.attack.target_requires_auth else "ACCEPTED", "command": rx_pkt.command_type, "time_s": t,
                 }
-                self.last_c2_rx_time_s = t
+                if not self.cfg.attack.target_requires_auth:
+                    self.last_c2_rx_time_s = t
             else:
                 # Sequence non-monotonicity indicates replayed frames (distinct from monotonic high-latency DoS)
                 if rx_pkt.seq <= self._prev_rx_seq:
