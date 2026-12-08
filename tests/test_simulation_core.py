@@ -4,6 +4,7 @@ import unittest
 
 from anti_drone.config import AttackConfig, BuildingBox, ScenarioConfig, apply_world_profile
 from anti_drone.models import Vec3
+from anti_drone.physics import RigidBody6DoFUAVBackend
 from anti_drone.simulation import SimulationEngine
 
 
@@ -104,6 +105,7 @@ class TestSimulationCore(unittest.TestCase):
         cfg.site.buildings = [BuildingBox('Test obstacle', 15, 38, 12, 36, 24)]
         eng2 = SimulationEngine(cfg)
         eng2.controller.set_mode("MANUAL")
+        assert isinstance(eng2.backend, RigidBody6DoFUAVBackend)
         eng2.backend.teleport(Vec3(25.0, 25.0, 10.0))  # Inside the explicit test obstacle
         eng2.step()
         self.assertTrue(eng2.safety.safety_breach)
@@ -117,6 +119,8 @@ class TestSimulationCore(unittest.TestCase):
         cfg.site.default_start = (x, y, floor + 3)
         eng = SimulationEngine(cfg)
         body = eng.backend
+        assert isinstance(body, RigidBody6DoFUAVBackend)
+        sample = body.get_ground_truth()
         for _ in range(100):
             sample = body.step(Vec3(0, 0, -2), 35, 0.04)
             self.assertGreaterEqual(sample.position.z + 1e-6,
@@ -130,7 +134,9 @@ class TestSimulationCore(unittest.TestCase):
         events = [e.event_type for e in guided.bus.events]
         self.assertLess(events.index("PROTECTED_ZONE_INTRUSION"), events.index("MISSION_ACTION_COMPLETE"))
         self.assertNotIn("LANDING", {s.flight_mode for s in guided.bus.telemetry_history})
-        self.assertGreater(guided.bus.latest().p_reference.z, 15)
+        latest_guided = guided.bus.latest()
+        assert latest_guided is not None
+        self.assertGreater(latest_guided.p_reference.z, 15)
         pilot = SimulationEngine(cfg)
         cfg.site.default_start = cfg.site.target_waypoint
         pilot.reset(cfg, pilot_mode=True)
@@ -149,7 +155,7 @@ class TestSimulationCore(unittest.TestCase):
                     duration_s=90.0,
                     spoof_bias_xyz=(5.5, -3.5, 0.0),
                     spoof_mode="ramp",
-                    spoof_ramp_s=2.0,
+                    spoof_ramp_s=4.0,
                 ),
             ),
             "ny_i95",
@@ -181,6 +187,7 @@ class TestSimulationCore(unittest.TestCase):
         eng = SimulationEngine(cfg, auto_decision=False)
         eng.reset(cfg, auto_decision=False, pilot_mode=True)
         x, y, z = cfg.site.target_waypoint
+        assert isinstance(eng.backend, RigidBody6DoFUAVBackend)
         eng.backend.teleport(Vec3(x + 0.4, y - 0.3, z))
         eng.controller.p_reported = Vec3(x + 0.4, y - 0.3, z - 4)
         eng.controller.hold()
@@ -241,6 +248,7 @@ class TestSimulationCore(unittest.TestCase):
         eng = SimulationEngine(cfg_div, auto_decision=False)
         eng.reset(cfg_div, auto_decision=False, pilot_mode=True)
         x, y, z = cfg_div.site.target_waypoint
+        assert isinstance(eng.backend, RigidBody6DoFUAVBackend)
         eng.backend.teleport(Vec3(x + 0.4, y - 0.4, z))
         eng.controller.p_reported = Vec3(x + 0.4, y - 0.4, z - 4)
         eng.controller.hold()
@@ -252,7 +260,9 @@ class TestSimulationCore(unittest.TestCase):
             eng.step()
         self.assertIsNone(eng.controller.completion_time_s)
         self.assertEqual(eng.controller.flight_mode, "UNAUTH_DIVERT")
-        self.assertEqual(eng.bus.latest().packet_loss_rate, 0.0)
+        latest_div = eng.bus.latest()
+        assert latest_div is not None
+        self.assertEqual(latest_div.packet_loss_rate, 0.0)
         alert_codes = {a.code for a in eng.bus.alerts}
         self.assertIn("UNAUTH_COMMAND", alert_codes)
         self.assertNotIn("LINK_DEGRADATION", alert_codes)
@@ -273,6 +283,7 @@ class TestSimulationCore(unittest.TestCase):
         eng_auth = SimulationEngine(cfg_auth, auto_decision=False)
         eng_auth.reset(cfg_auth, auto_decision=False, pilot_mode=True)
         x, y, z = cfg_auth.site.target_waypoint
+        assert isinstance(eng_auth.backend, RigidBody6DoFUAVBackend)
         eng_auth.backend.teleport(Vec3(x + 0.4, y - 0.4, z))
         eng_auth.controller.p_reported = Vec3(x + 0.4, y - 0.4, z - 4)
         eng_auth.controller.hold()
@@ -326,10 +337,11 @@ class TestSimulationCore(unittest.TestCase):
         )
         eng_exp = SimulationEngine(cfg_exp, auto_decision=True)
         eng_exp.reset(pilot_mode=False)
-        for _ in range(180):
-            st = eng_exp.step()
-        self.assertFalse(st.attack_active)
-        self.assertEqual(st.flight_mode, "SCRIPTED")
+        st_exp = eng_exp.step()
+        for _ in range(179):
+            st_exp = eng_exp.step()
+        self.assertFalse(st_exp.attack_active)
+        self.assertEqual(st_exp.flight_mode, "SCRIPTED")
         self.assertIsNone(eng_exp.controller._unauth_override_target)
 
         # 3. UC-03: Default scripted DIVERT uses the same safe refinery-corridor destination as live mode.
@@ -383,6 +395,59 @@ class TestSimulationCore(unittest.TestCase):
         res_u = SimulationEngine(cfg_unguarded, auto_decision=True).run_to_completion()
         self.assertTrue(res_u.safety_breach)
         self.assertTrue(any("OBSTACLE_CLEARANCE" in r for r in res_u.safety_reasons))
+
+    def test_benign_anomaly_reports_suspicious_and_waypoint_append_preserves_progress(self) -> None:
+        from anti_drone.controller import UAVNavigationAndGuidance
+        from anti_drone.event_bus import TelemetryEventBus
+        from anti_drone.monitoring import MonitoringModule
+
+        # 1. BUG-09: Anomaly without an active attack emits SUSPICIOUS (never EFFECT_VERIFIED).
+        mon = MonitoringModule(ScenarioConfig(), TelemetryEventBus())
+        last_res = None
+        for i in range(12):
+            t = i * 0.1
+            last_res = mon.observe(
+                time_s=t,
+                p_reference=Vec3(0.0, 0.0, 60.0),
+                p_reported=Vec3(12.0, 0.0, 60.0),
+                rx_packet=None,
+                packet_dropped=False,
+                seq_anomaly=False,
+                last_rx_time_s=t,
+                safety_breach=False,
+                dt=0.1,
+                attack_active=False,
+            )
+        assert last_res is not None
+        self.assertTrue(last_res["step_anomaly"])
+        self.assertEqual(last_res["security_status"], "SUSPICIOUS")
+
+        active_res = mon.observe(
+            time_s=1.2,
+            p_reference=Vec3(0.0, 0.0, 60.0),
+            p_reported=Vec3(12.0, 0.0, 60.0),
+            rx_packet=None,
+            packet_dropped=False,
+            seq_anomaly=False,
+            last_rx_time_s=1.2,
+            safety_breach=False,
+            dt=0.1,
+            attack_active=True,
+        )
+        self.assertEqual(active_res["security_status"], "EFFECT_VERIFIED")
+
+        # 2. BUG-03 partial: Appending waypoints with preserve_progress=True keeps waypoint_index.
+        cfg = ScenarioConfig()
+        ctrl = UAVNavigationAndGuidance(cfg, TelemetryEventBus())
+        base_wps = [(w.x, w.y, w.z) for w in ctrl.waypoints]
+        ctrl.waypoint_index = min(2, len(base_wps) - 1)
+        ctrl.hover_timer_s = 1.5
+        ctrl.set_waypoints(base_wps + [(-260.0, -640.0, 95.0)], preserve_progress=True)
+        self.assertEqual(ctrl.waypoint_index, min(2, len(base_wps) - 1))
+        self.assertEqual(ctrl.hover_timer_s, 1.5)
+        ctrl.set_waypoints([(-260.0, -640.0, 95.0)], preserve_progress=True)
+        self.assertEqual(ctrl.waypoint_index, 0)
+        self.assertEqual(ctrl.hover_timer_s, 0.0)
 
 
 if __name__ == "__main__":

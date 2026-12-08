@@ -15,26 +15,32 @@ tables and `results/summary.json`, not numbers copied from an older environment.
 7. Reproducible New York experiment design: six conditions, count/seed in results metadata.
 8. Generated completion/disruption/safety table and trajectory/e(k) charts.
 9. Confusion matrix and distinct effect-to-detection / detection-to-decision intervals.
-10. Limitations: geometry/contact abstraction, idealized sensors, Boolean command
-    authenticity, finite seeded sample, and hardware verification limits.
+10. Limitations: footprint-prism geometry/contact abstraction, Boolean command
+    authenticity (not cryptography), educational RF/sensor approximations, finite
+    seeded sample, and physical hardware verification limits.
 
 ## Live demonstration (about 5-6 minutes)
 
 1. Start `python run_gui.py --port 8765` or the Windows launcher. Show the New York
-   scene and paused standby. Enable trails/geofence only if useful for explanation.
-2. Explicitly run the guided no-action baseline. Show perimeter entry, five seconds of simulated exposure, and the airborne photo event.
+   scene, paused standby, and synchronized 2D minimap. Pick a launch point on either
+   the 2D map or 3D scene (resolving exact mesh elevation) and optionally expand the
+   Scientific Telemetry strip (`EKF/GNSS`, `RF/J/S`, `4S LiPo`, `Radar/Remote-ID`).
+2. Explicitly run the guided no-action baseline. Show perimeter entry, five seconds
+   of simulated exposure, and the airborne photo event.
 3. Start a fresh comparable flight. In Attack Lab choose GPS spoofing, configure,
-   arm, and apply. Show reported/reference divergence and physical guidance response.
-   Stop restores clean inputs without resetting flight time.
-4. On a fresh flight demonstrate DoS: sustained C2 loss leads to hover at 2 s and
-   return-to-launch at 5 s. Demonstrate replay on a flight with a recorded command
-   history, and explain the fourth command acceptance/rejection condition.
+   arm, and apply. Show EKF NIS glitch/reset, reported/reference divergence, physical
+   6-DoF guidance response, and natural EKF recovery after Stop or duration expiry.
+4. On a fresh flight demonstrate RF J/S-driven DoS (hover at 2 s, RTH at 5 s, clean
+   Guided/Pilot recovery once C2 resumes), replay (C2 replay & optional GNSS meaconing),
+   and unauthorized command (RF capture + Boolean auth toggle). Show **03 Live Monitor**
+   and the downloadable black-box `.log` / `.jsonl` forensic logs.
 5. Open Results. State **New York I-95**, the displayed seed and trial count.
    Compare total disruption with safe disruption and independent safety breaches.
    Explain that a smaller geometric route offset alone is not mission success.
 6. Distinguish effect launch -> detected inconsistency from observed anomaly ->
-   recorded decision. Zero decision delay means same simulation tick; it does not
-   measure real processor, network, or human response. Missing values are n/a.
+   recorded decision. The `0.30 s` decision delay is the simulated rule-confirmation
+   interval; it does not measure real processor, network, or human response. Missing
+   values are n/a.
 7. Finish with the modeling limits and the exact sequence required by PDF section 11:
    mission -> baseline -> effect -> UAV response -> decision/outcome -> safety -> comparison.
 

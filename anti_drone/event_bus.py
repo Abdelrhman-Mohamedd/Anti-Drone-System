@@ -16,12 +16,16 @@ class TelemetryEventBus:
         self.events: List[EventRecord] = []
         self.alerts: List[Alert] = []
         self._seen_alert_keys: set[tuple[str, int]] = set()
+        self.total_events_recorded: int = 0
+        self.total_alerts_recorded: int = 0
 
     def reset(self) -> None:
         self.telemetry_history.clear()
         self.events.clear()
         self.alerts.clear()
         self._seen_alert_keys.clear()
+        self.total_events_recorded = 0
+        self.total_alerts_recorded = 0
 
     def push_telemetry(self, snap: TelemetrySnapshot) -> None:
         self.telemetry_history.append(snap)
@@ -39,6 +43,7 @@ class TelemetryEventBus:
             detail=detail,
         )
         self.events.append(ev)
+        self.total_events_recorded += 1
         if len(self.events) > self.max_history:
             self.events = self.events[-self.max_history :]
         return ev
@@ -67,6 +72,7 @@ class TelemetryEventBus:
             evidence=evidence,
         )
         self.alerts.append(al)
+        self.total_alerts_recorded += 1
         if len(self.alerts) > 500:
             self.alerts = self.alerts[-500:]
         return al

@@ -104,9 +104,12 @@ class AttackConfig:
     dos_latency_s: float = 1.2
     dos_blackout: bool = True
     replay_window_s: float = 10.0
+    replay_mode: str = "c2"  # "c2" | "gnss_meaconing"
+    target_replay_protection: bool = False  # True -> MAVLink v2 monotonic/freshness drop
     unauth_command: str = "RTH"  # RTH | HOVER | DIVERT
     unauth_divert_target: Optional[Tuple[float, float, float]] = None
     target_requires_auth: bool = False
+    unauth_sticky_mode: bool = True  # Latched mode persists until destination or GCS override
     auto_safety_abort: bool = True
 
     def to_dict(self) -> Dict[str, Any]:
@@ -121,9 +124,12 @@ class AttackConfig:
             "dos_latency_s": self.dos_latency_s,
             "dos_blackout": self.dos_blackout,
             "replay_window_s": self.replay_window_s,
+            "replay_mode": self.replay_mode,
+            "target_replay_protection": self.target_replay_protection,
             "unauth_command": self.unauth_command,
             "unauth_divert_target": list(self.unauth_divert_target) if self.unauth_divert_target is not None else None,
             "target_requires_auth": self.target_requires_auth,
+            "unauth_sticky_mode": self.unauth_sticky_mode,
             "auto_safety_abort": self.auto_safety_abort,
         }
 
@@ -143,6 +149,29 @@ class ScenarioConfig:
     benign_burst_duration_s: float = 0.0
     benign_multipath_bias_m: float = 0.0
     benign_rf_fade_drop: float = 0.0
+    # Phase 1 realistic onboard sensor & EKF parameters
+    gnss_rate_hz: float = 5.0
+    baro_noise_std: float = 0.18
+    imu_accel_noise_std: float = 0.08
+    imu_gyro_noise_dps: float = 0.15
+    mag_noise_deg: float = 1.0
+    ekf_gnss_pos_gate: float = 25.0
+    ekf_gnss_vel_gate: float = 25.0
+    ekf_allow_gnss_reset: bool = True
+    ekf_gnss_reset_timeout_s: float = 2.0
+    # Phase 2 realistic RF link-budget & target autonomy parameters
+    rf_physics_enabled: bool = True
+    gcs_tx_dbm: float = 23.0
+    defender_tx_dbm: float = 36.0
+    gcs_failsafe_enabled: bool = True
+    gcs_supervisory_override: bool = True
+    # Phase 3 realistic physics, battery, crash, and defender C-UAS tracking parameters
+    initial_battery_soc: float = 1.0
+    battery_failsafe_enabled: bool = True
+    low_battery_rth_soc: float = 0.20
+    crash_impact_speed_mps: float = 6.0
+    defender_realistic_sensing: bool = True
+    decision_confirm_delay_s: float = 0.3
     site: SiteGeometry = field(default_factory=SiteGeometry)
     safety: SafetyLimits = field(default_factory=SafetyLimits)
     attack: AttackConfig = field(default_factory=AttackConfig)
@@ -160,6 +189,26 @@ class ScenarioConfig:
             "benign_burst_duration_s": self.benign_burst_duration_s,
             "benign_multipath_bias_m": self.benign_multipath_bias_m,
             "benign_rf_fade_drop": self.benign_rf_fade_drop,
+            "gnss_rate_hz": self.gnss_rate_hz,
+            "baro_noise_std": self.baro_noise_std,
+            "imu_accel_noise_std": self.imu_accel_noise_std,
+            "imu_gyro_noise_dps": self.imu_gyro_noise_dps,
+            "mag_noise_deg": self.mag_noise_deg,
+            "ekf_gnss_pos_gate": self.ekf_gnss_pos_gate,
+            "ekf_gnss_vel_gate": self.ekf_gnss_vel_gate,
+            "ekf_allow_gnss_reset": self.ekf_allow_gnss_reset,
+            "ekf_gnss_reset_timeout_s": self.ekf_gnss_reset_timeout_s,
+            "rf_physics_enabled": self.rf_physics_enabled,
+            "gcs_tx_dbm": self.gcs_tx_dbm,
+            "defender_tx_dbm": self.defender_tx_dbm,
+            "gcs_failsafe_enabled": self.gcs_failsafe_enabled,
+            "gcs_supervisory_override": self.gcs_supervisory_override,
+            "initial_battery_soc": self.initial_battery_soc,
+            "battery_failsafe_enabled": self.battery_failsafe_enabled,
+            "low_battery_rth_soc": self.low_battery_rth_soc,
+            "crash_impact_speed_mps": self.crash_impact_speed_mps,
+            "defender_realistic_sensing": self.defender_realistic_sensing,
+            "decision_confirm_delay_s": self.decision_confirm_delay_s,
             "site": self.site.to_dict(),
             "safety": self.safety.to_dict(),
             "attack": self.attack.to_dict(),

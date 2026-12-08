@@ -23,8 +23,8 @@ class TestEvaluationMetrics(unittest.TestCase):
 
     def test_custom_route_away_from_helipad_does_not_gain_a_landing_segment(self):
         cfg = ScenarioConfig()
-        cfg.site.default_waypoints = [(50, -60, 20)]
-        self.assertEqual(cfg.site.reference_route(), [cfg.site.default_start, (50, -60, 20)])
+        cfg.site.default_waypoints = [(50.0, -60.0, 20.0)]
+        self.assertEqual(cfg.site.reference_route(), [cfg.site.default_start, (50.0, -60.0, 20.0)])
 
     def test_world_baseline_finishes_airborne(self):
         for world in ('ny_i95',):
@@ -37,42 +37,49 @@ class TestEvaluationMetrics(unittest.TestCase):
                 # Real approach corner-cutting remains measurable; normal descent
                 # must no longer create an artificial 18 m maximum.
                 self.assertLess(trial.max_path_deviation_m, 10)
-                self.assertLess(engine.bus.latest().path_deviation, 1)
+                latest = engine.bus.latest()
+                assert latest is not None
+                self.assertLess(latest.path_deviation, 1)
                 self.assertIsNone(trial.detection_decision_delay_s)
                 self.assertIsNone(trial.first_anomaly_s)
-                self.assertGreater(engine.bus.latest().p_reference.z, 15)
+                self.assertGreater(latest.p_reference.z, 15)
 
     def test_effect_detection_and_decision_delay_are_different_intervals(self):
         cfg = ScenarioConfig(attack=AttackConfig(attack_type='gnss_spoofing'))
         engine = SimulationEngine(cfg)
         first = engine.run_to_completion()
+        assert first.post_intervention_delay_s is not None
+        assert first.detection_decision_delay_s is not None
+        assert first.first_anomaly_s is not None
         self.assertGreater(first.post_intervention_delay_s, 0)
-        self.assertEqual(first.detection_decision_delay_s, 0)
+        self.assertAlmostEqual(first.detection_decision_delay_s, 0.3, places=2)
         events = [e for e in engine.bus.events if e.event_type == 'DEFENSIVE_DECISION']
         self.assertEqual(len(events), 1)
-        self.assertAlmostEqual(events[0].time_s, first.first_anomaly_s)
+        self.assertAlmostEqual(events[0].time_s, first.first_anomaly_s + 0.3, places=2)
         # A later recorded decision changes only the observation-to-decision gap.
-        engine.decision.timeline.decision_s = engine.monitoring.first_anomaly_s + 0.3
+        assert engine.monitoring.first_anomaly_s is not None
+        engine.decision.timeline.decision_s = engine.monitoring.first_anomaly_s + 0.6
         later = engine.run_to_completion()
-        self.assertEqual(later.detection_decision_delay_s, 0.3)
+        assert later.detection_decision_delay_s is not None
+        self.assertAlmostEqual(later.detection_decision_delay_s, 0.6, places=2)
         self.assertEqual(later.post_intervention_delay_s, first.post_intervention_delay_s)
 
     def test_missing_or_pre_observation_decisions_are_not_fabricated_as_zero(self):
         engine = SimulationEngine(ScenarioConfig(attack=AttackConfig(attack_type='none')))
         engine.finished = True
-        engine.monitoring.first_anomaly_s = 4
+        engine.monitoring.first_anomaly_s = 4.0
         self.assertIsNone(engine.run_to_completion().detection_decision_delay_s)
-        engine.decision.timeline.decision_s = 3
+        engine.decision.timeline.decision_s = 3.0
         self.assertIsNone(engine.run_to_completion().detection_decision_delay_s)
         engine.monitoring.first_anomaly_s = None
-        engine.decision.timeline.decision_s = 5
+        engine.decision.timeline.decision_s = 5.0
         self.assertIsNone(engine.run_to_completion().detection_decision_delay_s)
 
     def test_observation_and_decision_at_time_zero_are_valid(self):
         engine = SimulationEngine()
         engine.finished = True
-        engine.monitoring.first_anomaly_s = 0
-        engine.decision.timeline.decision_s = 0
+        engine.monitoring.first_anomaly_s = 0.0
+        engine.decision.timeline.decision_s = 0.0
         trial = engine.run_to_completion()
         self.assertEqual(trial.detection_decision_delay_s, 0)
         stats = aggregate_trials([trial])['scenarios'][trial.scenario_label]
@@ -93,7 +100,7 @@ class TestEvaluationMetrics(unittest.TestCase):
             self.assertEqual(experiment['origin_lon_lat'], [-73.9385, 40.8472])
             self.assertEqual(len(experiment['world_data_sha256']), 64)
             self.assertEqual(experiment['reference_route'][-1], list(ScenarioConfig().site.target_waypoint))
-            self.assertIn('same simulation tick', experiment['decision_timing_note'])
+            self.assertIn('confirmation delay', experiment['decision_timing_note'])
             with (Path(temp) / 'trials.csv').open(newline='') as stream:
                 rows = list(csv.DictReader(stream))
             self.assertEqual(len(rows), 12)

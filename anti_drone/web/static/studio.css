@@ -1184,6 +1184,7 @@ canvas.mini-chart:last-child { margin-bottom: 0; }
 }
 .eval-exports {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 .eval-status {

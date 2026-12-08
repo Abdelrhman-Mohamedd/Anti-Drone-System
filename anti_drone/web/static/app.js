@@ -432,7 +432,7 @@
         if (viewport && typeof viewport.setStartPreview === "function") {
           viewport.setStartPreview(loc);
         }
-        const outerHalf = (nextState.config?.site?.outer_half_size || 150) - 15;
+        const outerHalf = (nextState.config?.site?.outer_half_size || 1200) - 15;
         const outsideEnvelope = loc.within_engagement_envelope !== undefined
           ? !loc.within_engagement_envelope
           : (Math.abs(loc.x) > outerHalf || Math.abs(loc.y) > outerHalf);
@@ -497,8 +497,13 @@
   }
 
   function selectMapStart(picked) {
-    const z = Math.max(numOr($("start-z"), 20), Math.ceil((picked.z || 0) + 3));
-    submitStartLocation({x: picked.x, y: picked.y, z, surface_pick: true});
+    const meshZ = (viewport && typeof viewport.surfaceHeightAt === "function")
+      ? viewport.surfaceHeightAt(picked.x, picked.y)
+      : 0;
+    const pickedZ = Number.isFinite(Number(picked.z)) ? Number(picked.z) : meshZ;
+    const surfaceZ = Math.max(pickedZ, meshZ);
+    const z = Math.max(numOr($("start-z"), 20), Math.ceil(surfaceZ + 4));
+    submitStartLocation({ x: picked.x, y: picked.y, z, surface_pick: true });
   }
 
   function setupLaunchDock() {
@@ -549,6 +554,7 @@
         }
         $("t1-mode").value = "SCRIPTED";
         renderState(nextState);
+        $("canvas3d").focus({ preventScroll: true });
         showFeedback("Guided baseline route started along the CCY4301 course path.", "ok");
       } catch (_) { /* displayed by api() */ }
     });
@@ -1769,6 +1775,33 @@
       $("tel-navlink").textContent = `${l.nav_status} / ${l.link_status}`;
       $("tel-msg-age").textContent = `${l.message_age_s.toFixed(2)} s`;
       $("tel-prog").textContent = `${(l.mission_progress * 100).toFixed(0)}% · ${avgRpm} RPM`;
+      if (l.ekf) {
+        const ekfState = l.ekf.gnss_glitch_active ? "GLITCH" : (l.ekf.gnss_fix_valid ? "LOCK" : "DR-ONLY");
+        const nisVal = typeof l.ekf.pos_nis === "number" ? l.ekf.pos_nis.toFixed(1) : "—";
+        $("tel-ekf").textContent = `${ekfState} · ${l.ekf.gnss_satellites} sat · NIS ${nisVal}`;
+      } else {
+        $("tel-ekf").textContent = "—";
+      }
+      if (l.rf) {
+        const jsTxt = l.rf.js_ratio_db > -50 ? `${l.rf.js_ratio_db.toFixed(1)} dB` : "—";
+        const losTxt = l.rf.c2_los_blocked ? "NLOS" : "LOS";
+        $("tel-rf").textContent = `C2 ${l.rf.c2_snr_db.toFixed(0)} dB (${losTxt}) · J/S ${jsTxt}`;
+      } else {
+        $("tel-rf").textContent = "—";
+      }
+      if (typeof l.battery_pct === "number") {
+        const vTxt = typeof l.battery_voltage_v === "number" ? `${l.battery_voltage_v.toFixed(1)} V` : "";
+        const wTxt = typeof l.power_w === "number" ? `${Math.round(l.power_w)} W` : "";
+        $("tel-batt").textContent = `${l.battery_pct.toFixed(0)}% · ${vTxt} · ${wTxt}${l.crashed ? " · CRASH" : ""}`;
+      } else {
+        $("tel-batt").textContent = "—";
+      }
+      if (l.tracker) {
+        const ridTxt = l.tracker.remote_id_available ? "RID OK" : `RID LOST (${l.tracker.remote_id_age_s.toFixed(1)} s)`;
+        $("tel-radar").textContent = `${l.tracker.radar_quality} (${Math.round(l.tracker.radar_range_m)} m) · ${ridTxt}`;
+      } else {
+        $("tel-radar").textContent = "—";
+      }
 
       // Live Monitor (Tab 3) readouts
       $("d2-gate").textContent = state.gate_state;
@@ -1824,9 +1857,17 @@
     const alertsKey = alerts.length ? `${alerts.length}:${alerts[alerts.length - 1].time_s}:${alerts[alerts.length - 1].code}` : "0";
     if (alertsKey !== lastAlertsKey) {
       lastAlertsKey = alertsKey;
-      $("alerts-list").innerHTML = alerts.slice().reverse().map((a) =>
-        `<div class="item-box ${a.severity}"><strong>[${a.time_s}s] ${a.code}</strong> — ${a.message}<span class="item-sub">${a.evidence}</span></div>`
-      ).join("") || `<div class="empty-state">No inconsistencies observed.</div>`;
+      const nodes = alerts.slice().reverse().map((a) => {
+        const sev = (a.severity === "WARNING" || a.severity === "CRITICAL") ? a.severity : "";
+        return makeEl(
+          "div",
+          sev ? `item-box ${sev}` : "item-box",
+          makeEl("strong", "", `[${a.time_s}s] ${a.code}`),
+          ` — ${a.message}`,
+          makeEl("span", "item-sub", String(a.evidence ?? "")),
+        );
+      });
+      $("alerts-list").replaceChildren(...(nodes.length ? nodes : [makeEl("div", "empty-state", "No inconsistencies observed.")]));
     }
 
     // Events list (Tab 3)
@@ -1834,9 +1875,15 @@
     const eventsKey = events.length ? `${events.length}:${events[events.length - 1].time_s}:${events[events.length - 1].event_type}` : "0";
     if (eventsKey !== lastEventsKey) {
       lastEventsKey = eventsKey;
-      $("events-list").innerHTML = events.slice().reverse().map((e) =>
-        `<div class="item-box"><strong>[${e.time_s}s] ${e.event_type}</strong> <span class="mono">(${e.phase})</span><span class="item-sub">${e.detail}</span></div>`
-      ).join("") || `<div class="empty-state">Waiting for flight events.</div>`;
+      const nodes = events.slice().reverse().map((e) => makeEl(
+        "div",
+        "item-box",
+        makeEl("strong", "", `[${e.time_s}s] ${e.event_type}`),
+        " ",
+        makeEl("span", "mono", `(${e.phase})`),
+        makeEl("span", "item-sub", String(e.detail ?? "")),
+      ));
+      $("events-list").replaceChildren(...(nodes.length ? nodes : [makeEl("div", "empty-state", "Waiting for flight events.")]));
     }
 
     drawMonitorCharts(state);
@@ -1846,9 +1893,17 @@
     const rhKey = rh.length ? `${rh.length}:${rh[0].scenario_label}:${rh[0].seed}:${rh[0].duration_s}` : "0";
     if (rhKey !== lastHistoryKey) {
       lastHistoryKey = rhKey;
-      $("run-history-list").innerHTML = rh.map((r) =>
-        `<div class="item-box"><strong>${readable(r.scenario_label)}</strong> (seed ${r.seed}) → Outcome: <strong>${r.outcome}</strong> · Safe: ${!r.safety_breach ? "Yes" : "No"} · Max e(k) ${r.max_ek_m} m · Max Dev ${r.max_path_deviation_m} m</div>`
-      ).join("") || `<div class="empty-state">Complete a run or click Run evaluation to populate history.</div>`;
+      const nodes = rh.map((r) => makeEl(
+        "div",
+        "item-box",
+        makeEl("strong", "", readable(r.scenario_label)),
+        ` (seed ${r.seed}) → Outcome: `,
+        makeEl("strong", "", String(r.outcome ?? "")),
+        ` · Safe: ${!r.safety_breach ? "Yes" : "No"} · Max e(k) ${r.max_ek_m} m · Max Dev ${r.max_path_deviation_m} m`,
+      ));
+      $("run-history-list").replaceChildren(
+        ...(nodes.length ? nodes : [makeEl("div", "empty-state", "Complete a run or click Run evaluation to populate history.")]),
+      );
     }
 
     // Evaluation summary (Tab 4)
@@ -1863,6 +1918,16 @@
 
     if (viewport) viewport.render(state);
     geographicView.update(state);
+  }
+
+  function makeEl(tag, className, ...children) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    for (const child of children) {
+      if (child === null || child === undefined) continue;
+      node.append(typeof child === "string" ? document.createTextNode(child) : child);
+    }
+    return node;
   }
 
   /* ════════════════════════════════════════════════════════════════════════
@@ -1893,10 +1958,20 @@
     if (!keys.length) return;
 
     const pct = (v) => Math.round((v || 0) * 100);
-    const bar = (label, value, color) =>
-      `<div><span>${label}</span><i><b style="--value:${pct(value)}%;--bar:${color}"></b></i><em>${pct(value)}%</em></div>`;
+    const makeBar = (label, value, color) => {
+      const fill = document.createElement("b");
+      fill.style.setProperty("--value", `${pct(value)}%`);
+      fill.style.setProperty("--bar", color);
+      return makeEl(
+        "div",
+        "",
+        makeEl("span", "", label),
+        makeEl("i", "", fill),
+        makeEl("em", "", `${pct(value)}%`),
+      );
+    };
 
-    $("friendly-comparison").innerHTML = keys.map((key, idx) => {
+    const cards = keys.map((key, idx) => {
       const r = scenarios[key];
       const totalDisrupted = r.total_disruption_rate !== undefined
         ? r.total_disruption_rate
@@ -1910,19 +1985,28 @@
         ? "No eligible anomaly/decision pair."
         : `Detection-to-decision ${Number(r.mean_detection_decision_delay_s).toFixed(2)} s (${r.decision_delay_samples} trials).`;
 
-      return `<article class="result-card">
-        <span class="result-category">${idx === 0 ? "REFERENCE BASELINE" : `EXPERIMENT 0${idx}`}</span>
-        <h3>${ATTACK_NAMES[key] || readable(key)}</h3>
-        <div class="result-main"><strong>${headlineVal}%</strong><span>${headlineSub}</span></div>
-        <div class="result-bars">
-          ${bar("Mission completed", r.mission_completion_rate, "#6488a4")}
-          ${bar("Disrupted (total)", totalDisrupted, "#d97706")}
-          ${bar("Safe disruption", r.safe_disruption_rate, "#0f766e")}
-          ${bar("Safety breach", r.safety_breach_rate, "#be123c")}
-        </div>
-        <p>${r.trials} trials · Mean max e(k) ${Number(r.mean_max_ek_m).toFixed(1)} m · Route offset ${Number(r.mean_max_path_deviation_m).toFixed(1)} m. ${delayText} ${decisionText}</p>
-      </article>`;
-    }).join("");
+      return makeEl(
+        "article",
+        "result-card",
+        makeEl("span", "result-category", idx === 0 ? "REFERENCE BASELINE" : `EXPERIMENT 0${idx}`),
+        makeEl("h3", "", ATTACK_NAMES[key] || readable(key)),
+        makeEl("div", "result-main", makeEl("strong", "", `${headlineVal}%`), makeEl("span", "", headlineSub)),
+        makeEl(
+          "div",
+          "result-bars",
+          makeBar("Mission completed", r.mission_completion_rate, "#6488a4"),
+          makeBar("Disrupted (total)", totalDisrupted, "#d97706"),
+          makeBar("Safe disruption", r.safe_disruption_rate, "#0f766e"),
+          makeBar("Safety breach", r.safety_breach_rate, "#be123c"),
+        ),
+        makeEl(
+          "p",
+          "",
+          `${r.trials} trials · Mean max e(k) ${Number(r.mean_max_ek_m).toFixed(1)} m · Route offset ${Number(r.mean_max_path_deviation_m).toFixed(1)} m. ${delayText} ${decisionText}`,
+        ),
+      );
+    });
+    $("friendly-comparison").replaceChildren(...cards);
   }
 
   function renderEvaluation(summary, refreshImages = true) {
@@ -1934,27 +2018,30 @@
     renderFriendlyResults(summary);
 
     const tbody = $("eval-table").querySelector("tbody");
-    tbody.innerHTML = Object.entries(summary.scenarios || {}).map(([name, s]) => {
+    const rows = Object.entries(summary.scenarios || {}).map(([name, s]) => {
       const totalDis = s.total_disruption_rate !== undefined
         ? s.total_disruption_rate
         : Math.max(0, 1 - (s.mission_completion_rate || 0));
       const oc = s.outcome_counts || {};
       const breakdown = `${oc.completed ?? 0}/${oc.interrupted ?? 0}/${oc.diverted ?? 0}/${oc.delayed ?? 0}`;
-      return `<tr>
-        <td><strong>${ATTACK_NAMES[name] || readable(name)}</strong></td>
-        <td>${s.trials}</td>
-        <td>${(s.mission_completion_rate * 100).toFixed(1)}%</td>
-        <td>${(totalDis * 100).toFixed(1)}%</td>
-        <td><strong>${(s.safe_disruption_rate * 100).toFixed(1)}%</strong></td>
-        <td>${(s.safety_breach_rate * 100).toFixed(1)}%</td>
-        <td>${s.mean_max_ek_m.toFixed(2)} m</td>
-        <td>${s.mean_max_path_deviation_m.toFixed(2)} m</td>
-        <td>${s.mean_pre_delay_s !== null ? `${s.mean_pre_delay_s.toFixed(2)} s` : "—"}</td>
-        <td>${s.mean_post_delay_s !== null ? `${s.mean_post_delay_s.toFixed(2)} s` : "—"}</td>
-        <td>${s.mean_detection_decision_delay_s != null ? `${s.mean_detection_decision_delay_s.toFixed(2)} s (${s.decision_delay_samples})` : "—"}</td>
-        <td class="mono">${breakdown}</td>
-      </tr>`;
-    }).join("");
+      return makeEl(
+        "tr",
+        "",
+        makeEl("td", "", makeEl("strong", "", ATTACK_NAMES[name] || readable(name))),
+        makeEl("td", "", String(s.trials)),
+        makeEl("td", "", `${(s.mission_completion_rate * 100).toFixed(1)}%`),
+        makeEl("td", "", `${(totalDis * 100).toFixed(1)}%`),
+        makeEl("td", "", makeEl("strong", "", `${(s.safe_disruption_rate * 100).toFixed(1)}%`)),
+        makeEl("td", "", `${(s.safety_breach_rate * 100).toFixed(1)}%`),
+        makeEl("td", "", `${s.mean_max_ek_m.toFixed(2)} m`),
+        makeEl("td", "", `${s.mean_max_path_deviation_m.toFixed(2)} m`),
+        makeEl("td", "", s.mean_pre_delay_s !== null ? `${s.mean_pre_delay_s.toFixed(2)} s` : "—"),
+        makeEl("td", "", s.mean_post_delay_s !== null ? `${s.mean_post_delay_s.toFixed(2)} s` : "—"),
+        makeEl("td", "", s.mean_detection_decision_delay_s != null ? `${s.mean_detection_decision_delay_s.toFixed(2)} s (${s.decision_delay_samples})` : "—"),
+        makeEl("td", "mono", breakdown),
+      );
+    });
+    tbody.replaceChildren(...rows);
 
     const cm = summary.confusion_matrix || {};
     $("cm-tp").textContent = cm.tp ?? "—";
@@ -2080,8 +2167,8 @@
 
     // Session & pilot controls
     $("btn-play").addEventListener("click", () => { canvas.focus({ preventScroll: true }); api("/api/control", "POST", { action: "play" }).then(renderState).catch(() => {}); });
-    $("btn-pause").addEventListener("click", () => api("/api/control", "POST", { action: "pause" }).then(renderState).catch(() => {}));
-    $("btn-step").addEventListener("click", () => api("/api/control", "POST", { action: "step" }).then(renderState).catch(() => {}));
+    $("btn-pause").addEventListener("click", () => { canvas.focus({ preventScroll: true }); api("/api/control", "POST", { action: "pause" }).then(renderState).catch(() => {}); });
+    $("btn-step").addEventListener("click", () => { canvas.focus({ preventScroll: true }); api("/api/control", "POST", { action: "step" }).then(renderState).catch(() => {}); });
     $("btn-reset").addEventListener("click", async () => {
       releasePilotInput();
       launchDockForceOpen = true;
@@ -2098,10 +2185,11 @@
     $("btn-takeoff").addEventListener("click", () => { canvas.focus({ preventScroll: true }); api("/api/control", "POST", { action: "takeoff" }).then(renderState).catch(() => {}); });
     $("btn-hold").addEventListener("click", () => { canvas.focus({ preventScroll: true }); api("/api/control", "POST", { action: "hold" }).then(renderState).catch(() => {}); });
     $("btn-descend").addEventListener("click", () => { canvas.focus({ preventScroll: true }); api("/api/control", "POST", { action: "descend" }).then(renderState).catch(() => {}); });
-    $("btn-abort").addEventListener("click", () => api("/api/control", "POST", { action: "abort_mission" }).then(renderState).catch(() => {}));
+    $("btn-abort").addEventListener("click", () => { canvas.focus({ preventScroll: true }); api("/api/control", "POST", { action: "abort_mission" }).then(renderState).catch(() => {}); });
 
     $("t1-mode").addEventListener("change", (e) => {
       api("/api/control", "POST", { action: "set_mode", mode: e.target.value }).then(renderState).catch(() => {});
+      if (e.target.value === "PILOT") canvas.focus({ preventScroll: true });
     });
 
     // Controller settings
@@ -2112,6 +2200,7 @@
         $("t1-mode").value = "PILOT";
         try {
           renderState(await api("/api/control", "POST", { action: "set_mode", mode: "PILOT" }));
+          canvas.focus({ preventScroll: true });
         } catch (_) {
           controllerEnabled = false;
         }
@@ -2136,7 +2225,11 @@
     document.querySelectorAll("[data-pilot]").forEach((btn) => {
       const vals = btn.dataset.pilot.split(",").map(Number);
       const startHold = (ev) => { ev.preventDefault(); padButtonOverride = vals; tickPilotInputs(); };
-      const endHold = () => { padButtonOverride = null; tickPilotInputs(); };
+      const endHold = () => {
+        padButtonOverride = null;
+        tickPilotInputs();
+        if (document.activeElement === btn) canvas.focus({ preventScroll: true });
+      };
       btn.addEventListener("mousedown", startHold);
       btn.addEventListener("mouseup", endHold);
       btn.addEventListener("mouseleave", endHold);

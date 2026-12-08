@@ -371,11 +371,12 @@
         this.map.getSource('city')?.setData(collection(feats.city));
         this.map.getSource('training')?.setData(collection([]));
         this.map.getSource('aeris-start-pin')?.setData(collection([]));
+        const flat = this.viewMode === '2d';
         this.map.jumpTo({
           center: this.world?.training_site?.center ? this.toGeographic(...this.world.training_site.center) : this.origin,
           zoom: worldId === 'ny_i95' ? 15.6 : 16.2,
-          pitch: 54,
-          bearing: worldId === 'ny_i95' ? 62 : -24,
+          pitch: flat ? 0 : 54,
+          bearing: flat ? 0 : (worldId === 'ny_i95' ? 62 : -24),
         });
         this.update(this.state, true);
       } catch (_) {
@@ -587,10 +588,13 @@
         this._pendingFocus = { center, zoom: targetZoom };
         return;
       }
+      const navOpts = this.viewMode === '2d'
+        ? { center, zoom: targetZoom, pitch: 0, bearing: 0 }
+        : { center, zoom: targetZoom };
       if (typeof this.map.flyTo === 'function') {
-        this.map.flyTo({ center, zoom: targetZoom, duration: 650, essential: true });
+        this.map.flyTo({ ...navOpts, duration: 650, essential: true });
       } else {
-        this.map.jumpTo({ center, zoom: targetZoom });
+        this.map.jumpTo(navOpts);
       }
     }
 

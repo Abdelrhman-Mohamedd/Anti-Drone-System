@@ -3,20 +3,27 @@
 All diagrams describe offline software effects. No real UAV, RF link, GNSS
 receiver, or third-party system is targeted.
 
-## Five-module architecture and shared world
+## Five-module architecture, RF/tracker layers, and shared world
 
 ```mermaid
 flowchart LR
-    GEO["New York I-95 mesh-derived ENU world"] --> UAV["1. Target UAV: 6-DoF physics, sensing, navigation, C2, control, motors"]
-    GEO --> SAFE["5. Safety and evaluation: geofences, physical limits, metrics"]
-    EFFECT["3. Synthetic effect simulator"] -->|"GNSS / C2 transforms"| UAV
+    GEO["New York I-95 mesh-derived ENU world"] --> UAV["1. Target UAV: 6-DoF physics + 4S LiPo + Sensors + Joseph EKF + Controller"]
+    GEO --> RF["2.45 GHz RF Channel: Friis FSPL, 3D NLOS, J/S, RF Capture, Downlink"]
+    GEO --> TRK["Defender C-UAS Tracker: Site Radar/EO-IR LOS + Remote-ID RX"]
+    GEO --> SAFE["5. Safety and evaluation: geofences, physical limits, crash, metrics"]
+    EFFECT["3. Synthetic effect simulator (GNSS / RF / C2 transforms)"] -->|"GNSS spoof/meacon & C2 RF"| UAV
+    RF -->|"J/S, capture margin, NLOS"| EFFECT
+    RF -->|"Telemetry SNR / LOS"| TRK
+    UAV -->|"Truth pos & Remote-ID"| TRK
     UAV --> BUS["Telemetry and event bus"]
-    BUS --> MON["2. Monitoring: e(k), loss, freshness, auth"]
-    BUS --> DEC["4. Counter-UAV decision: gate, timeline, auto-abort"]
+    TRK -->|"p_radar & p_remote_id"| MON["2. Monitoring: e(k), loss, freshness, meaconing, auth"]
+    BUS --> MON
+    BUS --> DEC["4. Counter-UAV decision: gate, 0.30 s confirm delay, timeline, auto-abort"]
     BUS --> SAFE
+    BUS --> LOG["Black-Box Session Logger (results/logs/*.log & *.jsonl)"]
     BUS --> UI["Web UI: Flight Studio, Attack Lab, Live Monitor, Results, Lab & Settings"]
     MON -->|"Alerts and status"| DEC
-    SAFE -->|"Breaches and margins"| DEC
+    SAFE -->|"Breaches, crash and margins"| DEC
     DEC -->|"Arm / apply / stop / auto-abort"| EFFECT
 
     classDef world fill:#f1f5f9,stroke:#475569,color:#0f172a
@@ -28,28 +35,30 @@ flowchart LR
     classDef bus fill:#f8fafc,stroke:#64748b,color:#0f172a
 
     class GEO world
-    class UAV uav
+    class UAV,RF uav
     class EFFECT effect
-    class MON monitor
+    class TRK,MON monitor
     class DEC decision
     class SAFE safety
-    class BUS,UI bus
+    class BUS,LOG,UI bus
 ```
 
-## Internal target UAV CPS layers and attack injection points
+## Internal target UAV CPS layers and strict attack isolation boundaries
 
 ```mermaid
 flowchart LR
-    C2["C2 / Waypoint or Pilot Input"] -->|"Comms DoS / Replay / Unauth Cmd"| RX["Communications Receiver and Boolean Auth Check"]
-    RX -->|"Accepted target or velocity"| CTRL["Guidance and Cascaded Attitude Controller (PID)"]
-    RX -->|"Link, sequence, freshness, auth"| OUT["Monitoring, Safety and 3D Renderer"]
-    GNSS["Synthetic GNSS Receiver"] -->|"GNSS Spoofing Bias"| NAV["Navigation Estimator p_reported(k)"]
-    NAV -->|"p_reported(k)"| CTRL
-    NAV -->|"p_reported(k)"| OUT
-    CTRL --> MIX["4-Motor Mixer and ESC Actuation"]
-    MIX --> PHYS["6-DoF Rigid-Body Dynamics, Wind and Collisions"]
-    PHYS -->|"Ground-truth p_reference(k)"| GNSS
-    PHYS -->|"p_reference(k) and state"| OUT
+    C2["Hostile GCS C2 (23 dBm)"] -->|"2.45 GHz RF + DoS / Replay / Unauth Capture"| RX["C2 Receiver, Optional Replay Protection & Boolean Auth"]
+    RX -->|"Accepted target or vel (zero attack visibility)"| CTRL["Guidance, PosHold, Failsafes & LOW_BATTERY_RTH"]
+    IMU["6-Axis MEMS IMU + Barometer + Magnetometer (unspoofable)"] --> EKF["Onboard Joseph-Form EKF + Mahony PI Attitude + Chi-Square NIS Gate"]
+    GNSS["5 Hz GNSS Receiver (3D Urban Canyon / Overpass)"] -->|"GNSS Spoofing (pos + Doppler) or Meaconing"| EKF
+    EKF -->|"Estimated pos, vel, attitude"| CTRL
+    EKF -->|"Estimated vel & attitude"| MIX["50 Hz Inner PI Velocity + Attitude PD + 4-Motor Mixer + 4S LiPo"]
+    CTRL -->|"Vel & yaw setpoint"| MIX
+    MIX --> PHYS["6-DoF Rigid-Body Dynamics, Quadratic Drag, Wind, Collisions & Crash"]
+    PHYS -->|"True state"| IMU
+    PHYS -->|"True state"| GNSS
+    PHYS -->|"True pos"| TRK["Defender Radar/EO-IR + Remote-ID -> Monitoring, Safety & 3D UI"]
+    EKF -->|"Remote-ID broadcast (20 dBm downlink)"| TRK
 
     classDef input fill:#f1f5f9,stroke:#475569,color:#0f172a
     classDef cyber fill:#fff7ed,stroke:#ea580c,color:#0f172a
@@ -57,25 +66,28 @@ flowchart LR
     classDef plant fill:#ecfdf5,stroke:#059669,color:#0f172a
     classDef obs fill:#f5f3ff,stroke:#7c3aed,color:#0f172a
 
-    class C2,GNSS input
-    class RX,NAV cyber
+    class C2,IMU,GNSS input
+    class RX,EKF cyber
     class CTRL,MIX control
     class PHYS plant
-    class OUT obs
+    class TRK obs
 ```
 
-## GPS spoofing
+## GPS / GNSS spoofing
 
 ```mermaid
 flowchart TD
-    A["Unauthorized UAV identified"] --> B{"Authorization and safety gate"}
+    A["Unauthorized UAV tracked by site Radar/EO-IR"] --> B{"Authorization and safety gate"}
     B -->|"Fail"| X["Block effect and log AUTH_SAFETY_BLOCKED"]
-    B -->|"Pass: arm then apply"| C["Inject synthetic step or ramp GNSS bias"]
-    C --> D["Navigation estimate p_reported(k) shifts"]
-    D --> E["Guidance drives physical 6-DoF rotor response"]
-    E --> F["Monitor e(k), trajectory and physical limits (NAV_INCONSISTENCY)"]
-    F --> G["Record EFFECT_VERIFIED; proactive auto_safety_abort if near safety limit, or Stop & Restore"]
-    G --> H["Assess mission outcome, path deviation and independent safety state"]
+    B -->|"Pass: arm then apply"| C["Inject step or ramp position + Doppler velocity bias into 5 Hz GNSS only"]
+    C --> D{"EKF chi-square NIS gate (NIS <= 25.0)"}
+    D -->|"Step jump (NIS > 25)"| G1["Reject fix (EKF_GNSS_GLITCH); coast on IMU/Baro; optional 2.0 s EKF_GNSS_POS_RESET"]
+    D -->|"Ramp inside gate"| G2["EKF smoothly tracks spoofed horizontal fix (Barometer resists Z spoof)"]
+    G1 --> E["Guidance & inner velocity loop organically tilt rotors via 6-DoF physics"]
+    G2 --> E
+    E --> F["Defender Radar vs. Remote-ID detects sustained e(k) > 4.5 m (NAV_INCONSISTENCY)"]
+    F --> G["0.30 s confirm delay -> DEFENSIVE_DECISION; proactive auto_safety_abort if unsafe"]
+    G --> H["Natural EKF re-lock on stop/expiry; assess outcome and independent safety state"]
 
     classDef gate fill:#eef2ff,stroke:#4338ca,color:#0f172a
     classDef block fill:#fef2f2,stroke:#dc2626,color:#0f172a
@@ -84,31 +96,31 @@ flowchart TD
     classDef monitor fill:#f5f3ff,stroke:#7c3aed,color:#0f172a
     classDef outcome fill:#f1f5f9,stroke:#475569,color:#0f172a
 
-    class A,B gate
+    class A,B,D gate
     class X block
     class C effect
-    class D,E uav
+    class G1,G2,E uav
     class F,G monitor
     class H outcome
 ```
 
-## Communication loss / DoS
+## Communication loss / DoS (2.45 GHz RF J/S jamming)
 
 ```mermaid
 flowchart TD
-    A["Unauthorized UAV identified"] --> G0{"Authorization and safety gate"}
+    A["Unauthorized UAV tracked by site Radar/EO-IR"] --> G0{"Authorization and safety gate"}
     G0 -->|"Fail"| X["Block effect and log AUTH_SAFETY_BLOCKED"]
-    G0 -->|"Pass: arm then apply"| B["Synthetic C2 packet loss, burst drops, delay, or blackout"]
-    B --> C["Monitor loss rate, link silence and message age (LINK_DEGRADATION)"]
-    C --> D{"Continuous C2 silence"}
-    D -->|"Under 2 s or partial"| G["Degraded guidance may continue"]
+    G0 -->|"Pass: arm then apply"| B["Compute 2.45 GHz Friis + 3D NY NLOS J/S ratio -> logistic jamming efficiency"]
+    B --> C["Modulate C2 packet drops, burst loss & latency; wideband jam degrades Remote-ID SNR"]
+    C --> D{"Continuous C2 silence (if gcs_failsafe_enabled)"}
+    D -->|"Under 2 s or partial J/S"| G["Degraded guidance continues (or autonomous continue if failsafe disabled)"]
     D -->|"2 s to under 5 s"| E["Hover contingency (CONTINGENCY_HOVER)"]
     D -->|"5 s or more"| F["Return to launch (CONTINGENCY_RTH)"]
     E -->|"Silence reaches 5 s"| F
-    E --> H["Record EFFECT_VERIFIED; auto-abort if unsafe (interactive C2 recovers when clean)"]
+    E --> H["LINK_DEGRADATION -> 0.30 s confirm -> DEFENSIVE_DECISION; auto-abort if unsafe"]
     F --> H
     G --> H
-    H --> I["Assess mission outcome and independent safety state"]
+    H --> I["Clean C2 resumption unlatches failsafe (Pilot / Guided supervisory recovery); assess outcome"]
 
     classDef gate fill:#eef2ff,stroke:#4338ca,color:#0f172a
     classDef block fill:#fef2f2,stroke:#dc2626,color:#0f172a
@@ -125,49 +137,59 @@ flowchart TD
     class I outcome
 ```
 
-## Replay
+## Replay (Honest C2 replay & GNSS RF meaconing)
 
 ```mermaid
 flowchart TD
-    A["Record clean C2 history; unauthorized UAV identified"] --> G0{"Authorization and safety gate"}
+    A["Buffer clean C2 & GNSS history; unauthorized UAV tracked"] --> G0{"Authorization and safety gate"}
     G0 -->|"Fail"| X["Block effect and log AUTH_SAFETY_BLOCKED"]
-    G0 -->|"Pass: arm then apply"| C["Loop historical C2 window instead of live packets (0% packet loss)"]
-    C --> D["UAV executes stale waypoints or recorded pilot inputs"]
-    C --> E["Monitor stale timestamps and non-monotonic sequence (STALE_MESSAGE, not link loss)"]
-    E --> G["Record EFFECT_VERIFIED and defensive decision; proactive auto_safety_abort if unsafe"]
-    D --> F["Resume live C2 after duration_s or Stop & Restore; assess outcome and safety"]
-    G --> F
+    G0 -->|"Pass: arm then apply"| M{"Replay mode"}
+    M -->|"c2 (default)"| C1["Loop historical C2 window verbatim (0% artificial loss; stale seq & timestamps)"]
+    M -->|"gnss_meaconing"| C2["Broadcast delayed GNSS fixes from replay_window_s earlier into GNSS receiver"]
+    C1 --> RP{"target_replay_protection"}
+    RP -->|"True (MAVLink v2 style)"| D1["Drop stale frames (REPLAY_CMD_REJECTED); continue live C2"]
+    RP -->|"False"| D2["Execute outdated waypoints or sticks (REPLAY_CMD_ACCEPTED)"]
+    C2 --> D3["EKF fuses lagged GNSS -> delayed/overshooting trajectory & meaconing alert"]
+    D1 --> E["Monitor flags STALE_MESSAGE / GNSS_MEACONING -> 0.30 s confirm -> DEFENSIVE_DECISION"]
+    D2 --> E
+    D3 --> E
+    E --> F["Resume live C2 / GNSS on duration expiry or Stop & Restore; assess outcome and safety"]
 
     classDef gate fill:#eef2ff,stroke:#4338ca,color:#0f172a
     classDef block fill:#fef2f2,stroke:#dc2626,color:#0f172a
+    classDef safeok fill:#ecfdf5,stroke:#059669,color:#0f172a
     classDef effect fill:#fff7ed,stroke:#ea580c,color:#0f172a
     classDef uav fill:#eff6ff,stroke:#2563eb,color:#0f172a
     classDef monitor fill:#f5f3ff,stroke:#7c3aed,color:#0f172a
     classDef outcome fill:#f1f5f9,stroke:#475569,color:#0f172a
 
-    class A,G0 gate
+    class A,G0,M,RP gate
     class X block
-    class C effect
-    class D uav
-    class E,G monitor
+    class D1 safeok
+    class C1,C2 effect
+    class D2,D3 uav
+    class E monitor
     class F outcome
 ```
 
-## Unauthorized command
+## Unauthorized command (RF capture & Boolean auth model)
 
 ```mermaid
 flowchart TD
-    A["Unauthorized UAV identified"] --> G0{"Authorization and safety gate"}
+    A["Unauthorized UAV tracked by site Radar/EO-IR"] --> G0{"Authorization and safety gate"}
     G0 -->|"Fail"| X["Block effect and log AUTH_SAFETY_BLOCKED"]
-    G0 -->|"Pass: arm then apply"| B["Inject forged C2 frame with authenticated=False at 1 Hz (0% packet loss)"]
+    G0 -->|"Pass: arm then apply"| CAP{"RF capture arbitration (def_rssi vs. c2_rssi)"}
+    CAP -->|"GCS signal dominates"| NC["Forged frame fails to capture UAV receiver; legitimate C2 continues"]
+    CAP -->|"Defender captures link"| B["Deliver forged C2 frame (authenticated=False) at 1 Hz"]
     B --> C{"Boolean target_requires_auth model"}
     C -->|"True (auth enabled)"| D["Reject forged frame (UNAUTH_CMD_REJECTED); preserve concurrent legitimate C2"]
-    D --> M1["Monitor logs UNAUTH_COMMAND and UNAUTH_ATTEMPT_OBSERVED; status holds SUSPICIOUS"]
+    D --> M1["Monitor logs UNAUTH_COMMAND & UNAUTH_ATTEMPT_OBSERVED (status SUSPICIOUS)"]
     M1 --> R1["UAV continues mission uninterrupted"]
-    C -->|"False (auth disabled)"| E["Accept forged frame (UNAUTH_CMD_ACCEPTED); execute RTH / HOVER / DIVERT"]
-    E --> M2["Monitor logs UNAUTH_COMMAND and EFFECT_VERIFIED; proactive auto_safety_abort if enabled"]
-    M2 --> R2["Restore pilot/guided control on duration expiry, SAFETY_AUTO_ABORT, or Stop & Restore"]
-    R1 --> F["Assess mission outcome, path deviation and independent safety state"]
+    C -->|"False (auth disabled)"| E["Accept forged frame (UNAUTH_CMD_ACCEPTED); latch RTH / HOVER / DIVERT"]
+    E --> M2["Monitor logs UNAUTH_COMMAND -> 0.30 s confirm -> DEFENSIVE_DECISION; auto_safety_abort if unsafe"]
+    M2 --> R2["Restore Guided / Pilot control once rogue TX stops & clean C2 resumes (if gcs_supervisory_override or stick input)"]
+    NC --> F["Assess mission outcome, path deviation and independent safety state"]
+    R1 --> F
     R2 --> F
 
     classDef gate fill:#eef2ff,stroke:#4338ca,color:#0f172a
@@ -178,14 +200,14 @@ flowchart TD
     classDef monitor fill:#f5f3ff,stroke:#7c3aed,color:#0f172a
     classDef outcome fill:#f1f5f9,stroke:#475569,color:#0f172a
 
-    class A,G0,C gate
+    class A,G0,CAP,C gate
     class X block
     class B effect
-    class D,R1 safeok
+    class NC,D,R1 safeok
     class E,R2 uav
     class M1,M2 monitor
     class F outcome
 ```
 
-This command model demonstrates acceptance/rejection logic, not a cryptographic
-protocol implementation or proof of operational security.
+This command model demonstrates RF-capture and Boolean acceptance/rejection logic,
+not a cryptographic protocol implementation or proof of operational security.

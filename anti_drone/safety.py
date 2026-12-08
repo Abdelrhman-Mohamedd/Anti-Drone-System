@@ -74,7 +74,7 @@ class SafetyAndEvaluationModule:
             self.cfg = config
         self._planned_polyline = [Vec3(*point) for point in self.cfg.site.reference_route()]
 
-    def evaluate_step(self, truth: UAVState, intentional_landing: bool = False) -> dict:
+    def evaluate_step(self, truth: UAVState) -> dict:
         p = truth.position
         site = self.cfg.site
         lim = self.cfg.safety
@@ -109,6 +109,8 @@ class SafetyAndEvaluationModule:
             step_reasons.append("EXCESSIVE_TILT")
         if -truth.velocity.z > lim.max_descent_rate:
             step_reasons.append("EXCESSIVE_DESCENT")
+        if truth.crashed:
+            step_reasons.append("CRASH_IMPACT")
 
         probe_margin = lim.min_clearance + 15.0
         min_obs_clearance = math.inf

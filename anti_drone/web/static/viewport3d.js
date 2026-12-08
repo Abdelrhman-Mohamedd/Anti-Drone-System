@@ -607,14 +607,14 @@
     // Mat 3: Holographic Geofence Walls
     if (vMatId > 2.5) {
       float scan = 0.65 + 0.35 * sin(vWorldPos.z * 1.4 - uTime * 3.0);
-      float vFade = clamp(1.0 - vWorldPos.z / 58.0, 0.15, 1.0);
+      float vFade = clamp(1.0 - vWorldPos.z / 220.0, 0.18, 1.0);
       float gridX = step(0.94, fract(vWorldPos.x * 0.1)) + step(0.94, fract(vWorldPos.y * 0.1));
       float alpha = (vColor.a * scan * vFade + gridX * 0.008) * uGlobalAlpha;
       fragColor = vec4(vColor.rgb * (1.1 + gridX * 0.3), clamp(alpha, 0.008, 0.11));
       return;
     }
 
-    // Mat 2: Mediterranean Sea with Shoreline Turquoise Gradient, Normal Waves & Sun Glint
+    // Mat 2: Water Surface with Shoreline Gradient, Normal Waves & Sun Glint
     if (vMatId > 1.5) {
       float depth = vColor.r;
       vec2 wp = vWorldPos.xy;
@@ -1074,6 +1074,7 @@
       this._lastBackendStartKey = "";
       this._lastSessionStarted = undefined;
       this._lastStartPinKey = "";
+      this._surfaceHeightCache = new Map();
 
       // Smooth third-person game chase camera & 60 FPS dead-reckoned drone pose
       this._chaseYawRad = null;
@@ -1536,6 +1537,11 @@
         this.canvas.dataset.nySceneReady = "true";
         this.canvas.dataset.worldReady = "true";
         this.canvas.dataset.buildings = this.nyWorldData?.buildings?.length || 0;
+        this._surfaceHeightCache.clear();
+        if (this._startPreview) {
+          this._lastStartPinKey = "";
+          this._updateStartPinMesh(this._startPreview);
+        }
         this.canvas.dispatchEvent(new CustomEvent("geographyready", { detail: this.nyWorldData }));
       } catch (err) {
         this.canvas.dataset.worldReady = "error";
@@ -1799,11 +1805,12 @@
         gMesh.addBox(cx + dx - 0.10, cx + dx + 0.10, cy + dy - 0.10, cy + dy + 0.10, base, pz, edgeCol, 4.0);
       }
       const oh = site.outer_half_size;
+      const maxAlt = (safety && Number.isFinite(safety.max_alt)) ? safety.max_alt : 220.0;
       const cya = [0.28, 0.62, 0.74, 0.45];
-      gMesh.addBox(-oh, oh, -oh - 0.4, -oh + 0.4, safety.max_alt - 0.5, safety.max_alt, cya, 4.0);
-      gMesh.addBox(-oh, oh, oh - 0.4, oh + 0.4, safety.max_alt - 0.5, safety.max_alt, cya, 4.0);
-      gMesh.addBox(-oh - 0.4, -oh + 0.4, -oh, oh, safety.max_alt - 0.5, safety.max_alt, cya, 4.0);
-      gMesh.addBox(oh - 0.4, oh + 0.4, -oh, oh, safety.max_alt - 0.5, safety.max_alt, cya, 4.0);
+      gMesh.addBox(-oh, oh, -oh - 0.4, -oh + 0.4, maxAlt - 0.5, maxAlt, cya, 4.0);
+      gMesh.addBox(-oh, oh, oh - 0.4, oh + 0.4, maxAlt - 0.5, maxAlt, cya, 4.0);
+      gMesh.addBox(-oh - 0.4, -oh + 0.4, -oh, oh, maxAlt - 0.5, maxAlt, cya, 4.0);
+      gMesh.addBox(oh - 0.4, oh + 0.4, -oh, oh, maxAlt - 0.5, maxAlt, cya, 4.0);
       this._disposeMesh(this.geofenceMesh);
       this.geofenceMesh = this._uploadMesh(gMesh);
     }
@@ -1820,7 +1827,7 @@
 
       if (pos) {
         const { x, y, z } = pos;
-        const gz = terrainHeight(x, y) + 0.08;
+        const gz = this._groundZ(x, y) + 0.08;
         opaque.addRingDuct(x, y, gz, gz + 0.09, 2.35, 2.75, 32, [0.18, 0.24, 0.28, 1.0], [0.18, 0.24, 0.28, 1.0], [0.24, 0.30, 0.34, 1.0]);
         opaque.addRingDuct(x, y, gz + 0.03, gz + 0.13, 1.65, 2.05, 32, [0.11, 0.58, 0.43, 1.0], [0.11, 0.58, 0.43, 1.0], [0.14, 0.68, 0.50, 1.0]);
         opaque.addCylinder(x, y, gz + 0.02, gz + 0.14, 0.45, 0.45, 20, [0.95, 0.97, 0.98, 1.0], 0.0, true);
@@ -1893,11 +1900,55 @@
       this._preStartUserMoved = false;
       this._preStartTarget = {
         target: { x, y, z },
-        dist: 7.5,
-        pitch: 0.98,
+        dist: 12.0,
+        pitch: 0.62,
         yaw: -2.15,
       };
       this._updateStartPinMesh(this._startPreview);
+    }
+
+    surfaceHeightAt(x, y) {
+      const baseTerrain = terrainHeight(x, y);
+      if (!this.nyScene || !Number.isFinite(x) || !Number.isFinite(y)) return baseTerrain;
+      const { vertices: v, indices, batches } = this.nyScene;
+      let best = baseTerrain;
+      for (let bi = 0; bi < batches.length; bi++) {
+        const b = batches[bi];
+        if (b.pass === 3 || !b.bounds) continue; // skip water pass
+        if (x < b.bounds[0] || x > b.bounds[3] || y < b.bounds[1] || y > b.bounds[4]) continue;
+        if (b.bounds[5] <= best) continue;
+        const end = b.firstIndex + b.count;
+        for (let i = b.firstIndex; i < end; i += 3) {
+          const a = indices[i] * 12, bb = indices[i + 1] * 12, c = indices[i + 2] * 12;
+          const ax = v[a], ay = v[a + 1], az = v[a + 2];
+          const bx = v[bb] - ax, by = v[bb + 1] - ay;
+          const cx = v[c] - ax, cy = v[c + 1] - ay;
+          const det = bx * cy - by * cx;
+          if (Math.abs(det) < 1e-7) continue;
+          const px = x - ax, py = y - ay;
+          const u = (px * cy - py * cx) / det;
+          if (u < -1e-6 || u > 1.000001) continue;
+          const w = (bx * py - by * px) / det;
+          if (w < -1e-6 || u + w > 1.000001) continue;
+          const z = az + u * (v[bb + 2] - az) + w * (v[c + 2] - az);
+          if (z > best) best = z;
+        }
+      }
+      return best;
+    }
+
+    _surfaceHeightCached(x, y) {
+      const key = `${Math.round(x * 0.5)},${Math.round(y * 0.5)}`;
+      const cached = this._surfaceHeightCache.get(key);
+      if (cached !== undefined) return cached;
+      const h = this.surfaceHeightAt(x, y);
+      if (this._surfaceHeightCache.size > 512) this._surfaceHeightCache.clear();
+      this._surfaceHeightCache.set(key, h);
+      return h;
+    }
+
+    _groundZ(x, y) {
+      return Math.max(terrainHeight(x, y), this._surfaceHeightCached(x, y));
     }
 
     toGeographic(x, y) { return toGeographic(x, y); }
@@ -1993,7 +2044,7 @@
           sm.addQuad([r.x - nx, r.y - ny, r.z], [r.x + nx, r.y + ny, r.z], [p.x + nx, p.y + ny, p.z], [p.x - nx, p.y - ny, p.z], [0.96, 0.34, 0.28, 0.78], 4.0);
 
           // Ground-projection ring & vertical drop line beneath the false GPS fix
-          const gz = Math.max(WATER_LEVEL, terrainHeight(p.x, p.y)) + 0.16;
+          const gz = Math.max(WATER_LEVEL, this._groundZ(p.x, p.y)) + 0.16;
           if (p.z > gz + 0.4) {
             const dropCol = [0.94, 0.30, 0.28, 0.45];
             sm.addQuad([p.x - 0.06, p.y, gz], [p.x + 0.06, p.y, gz], [p.x + 0.06, p.y, p.z], [p.x - 0.06, p.y, p.z], dropCol, 4.0);
@@ -2506,8 +2557,13 @@
           this.yaw = -2.35;
         }
       } else if (mode === "top") {
-        this.target = previewPos ? { ...previewPos } : { ...this._defaultOverviewTarget(this.worldId).target };
-        this.dist = 285.0;
+        const livePos = !awaitingStart
+          ? (this._smoothRef || (this.state && this.state.latest && this.state.latest.p_reference))
+          : null;
+        this.target = livePos
+          ? { x: livePos.x, y: livePos.y, z: livePos.z }
+          : (previewPos ? { ...previewPos } : { ...this._defaultOverviewTarget(this.worldId).target });
+        this.dist = livePos ? 160.0 : 285.0;
       }
     }
 
@@ -2581,7 +2637,7 @@
           if (this.camKeys.has("d")) { this.freeEye.x += rx * spd; this.freeEye.y += ry * spd; }
           if (this.camKeys.has("a")) { this.freeEye.x -= rx * spd; this.freeEye.y -= ry * spd; }
           if (this.camKeys.has("e")) { this.freeEye.z += spd; }
-          if (this.camKeys.has("q")) { this.freeEye.z = Math.max(terrainHeight(this.freeEye.x, this.freeEye.y) + 1.5, this.freeEye.z - spd); }
+          if (this.camKeys.has("q")) { this.freeEye.z = Math.max(this._groundZ(this.freeEye.x, this.freeEye.y) + 1.5, this.freeEye.z - spd); }
           return {
             eye: { ...this.freeEye },
             look: { x: this.freeEye.x + fx * 20, y: this.freeEye.y + fy * 20, z: this.freeEye.z + fz * 20 },
@@ -2590,9 +2646,10 @@
         }
 
         if (this.cameraMode === "top") {
+          const camZ = Math.max(this._groundZ(this.target.x, this.target.y) + 20.0, this.target.z + this.dist);
           return {
-            eye: { x: this.target.x, y: this.target.y - 0.01, z: this.dist },
-            look: { x: this.target.x, y: this.target.y, z: 0 },
+            eye: { x: this.target.x, y: this.target.y - 0.01, z: camZ },
+            look: { x: this.target.x, y: this.target.y, z: this.target.z },
             up: { x: 0, y: 1, z: 0 },
           };
         }
@@ -2609,7 +2666,7 @@
           this.target = { ...previewPos };
           const ex = this.target.x + this.dist * Math.cos(this.pitch) * Math.cos(this.yaw);
           const ey = this.target.y + this.dist * Math.cos(this.pitch) * Math.sin(this.yaw);
-          const ez = Math.max(terrainHeight(ex, ey) + 0.4, this.target.z + this.dist * Math.sin(this.pitch));
+          const ez = Math.max(this._groundZ(ex, ey) + 1.0, this.target.z + this.dist * Math.sin(this.pitch));
           return { eye: { x: ex, y: ey, z: ez }, look: this.target, up: { x: 0, y: 0, z: 1 } };
         }
 
@@ -2634,7 +2691,8 @@
         }
         const ex = this.target.x + this.dist * Math.cos(this.pitch) * Math.cos(this.yaw);
         const ey = this.target.y + this.dist * Math.cos(this.pitch) * Math.sin(this.yaw);
-        const ez = Math.max(terrainHeight(ex, ey) + 1.2, this.target.z + this.dist * Math.sin(this.pitch));
+        const minGroundZ = this._groundZ(ex, ey) + 1.5;
+        const ez = Math.max(minGroundZ, this.target.z + this.dist * Math.sin(this.pitch));
         return { eye: { x: ex, y: ey, z: ez }, look: this.target, up: { x: 0, y: 0, z: 1 } };
       }
 
@@ -2651,7 +2709,7 @@
         if (this.camKeys.has("d")) { this.freeEye.x += rx * spd; this.freeEye.y += ry * spd; }
         if (this.camKeys.has("a")) { this.freeEye.x -= rx * spd; this.freeEye.y -= ry * spd; }
         if (this.camKeys.has("e")) { this.freeEye.z += spd; }
-        if (this.camKeys.has("q")) { this.freeEye.z = Math.max(terrainHeight(this.freeEye.x, this.freeEye.y) + 1.5, this.freeEye.z - spd); }
+        if (this.camKeys.has("q")) { this.freeEye.z = Math.max(this._groundZ(this.freeEye.x, this.freeEye.y) + 1.5, this.freeEye.z - spd); }
         return {
           eye: { ...this.freeEye },
           look: { x: this.freeEye.x + fx * 20, y: this.freeEye.y + fy * 20, z: this.freeEye.z + fz * 20 },
@@ -2703,7 +2761,7 @@
         // forward/backward inside the camera frame between network polls!
         const ex = p.x - Math.cos(camYaw) * horizDist;
         const ey = p.y - Math.sin(camYaw) * horizDist;
-        const minCamZ = Math.max(terrainHeight(ex, ey) + 0.5, WATER_LEVEL + 1.0);
+        const minCamZ = Math.max(this._groundZ(ex, ey) + 0.8, WATER_LEVEL + 1.0);
         const eyePos = {
           x: ex,
           y: ey,
@@ -2740,16 +2798,23 @@
       }
 
       if (this.cameraMode === "top") {
+        if (pSmooth) {
+          this.target.x = pSmooth.x;
+          this.target.y = pSmooth.y;
+          this.target.z = pSmooth.z;
+        }
+        const lookZ = pSmooth ? pSmooth.z : this.target.z;
+        const camZ = Math.max(this._groundZ(this.target.x, this.target.y) + 20.0, lookZ + this.dist);
         return {
-          eye: { x: this.target.x, y: this.target.y - 0.01, z: this.dist },
-          look: { x: this.target.x, y: this.target.y, z: 0 },
+          eye: { x: this.target.x, y: this.target.y - 0.01, z: camZ },
+          look: { x: this.target.x, y: this.target.y, z: lookZ },
           up: { x: 0, y: 1, z: 0 },
         };
       }
 
       const ex = this.target.x + this.dist * Math.cos(this.pitch) * Math.cos(this.yaw);
       const ey = this.target.y + this.dist * Math.cos(this.pitch) * Math.sin(this.yaw);
-      const ez = Math.max(terrainHeight(ex, ey) + 0.4, this.target.z + this.dist * Math.sin(this.pitch));
+      const ez = Math.max(this._groundZ(ex, ey) + 1.0, this.target.z + this.dist * Math.sin(this.pitch));
       return { eye: { x: ex, y: ey, z: ez }, look: this.target, up: { x: 0, y: 0, z: 1 } };
     }
 

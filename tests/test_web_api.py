@@ -7,6 +7,7 @@ import unittest
 import urllib.request
 import re
 from pathlib import Path
+from typing import Any
 
 from anti_drone.web.server import create_server
 
@@ -178,6 +179,12 @@ class TestWebAPI(unittest.TestCase):
         for _ in range(15):
             with self.ctrl.lock:
                 self.ctrl.engine.step()
+        # Onboard EKF chi-square innovation gate initially flags sudden 50 m step spoof as a GNSS glitch
+        self.assertTrue(self.ctrl.get_state()["latest"]["ekf"]["gnss_glitch_active"])
+        # After EKF timeout (>2.0 s), PX4-style GNSS position reset accepts the spoofed lock
+        for _ in range(15):
+            with self.ctrl.lock:
+                self.ctrl.engine.step()
         self.assertGreater(self.ctrl.get_state()["latest"]["e_k"], 20.0)
         _, g_stop = self._post("/api/attack", {"action": "stop"})
         self.assertFalse(g_stop["state"]["latest"]["attack_active"])
@@ -262,7 +269,11 @@ class TestWebAPI(unittest.TestCase):
         _, evaluated_state = self._get("/api/state")
         self.assertEqual(json.loads(evaluated_state)["last_eval_summary"]["experiment"], eval_res["experiment"])
         self.assertEqual(eval_res["summary"]["scenarios"]["baseline"]["decision_delay_samples"], 0)
-        self.assertEqual(eval_res["summary"]["scenarios"]["gnss_spoofing"]["mean_detection_decision_delay_s"], 0)
+        self.assertAlmostEqual(
+            eval_res["summary"]["scenarios"]["gnss_spoofing"]["mean_detection_decision_delay_s"],
+            0.3,
+            places=2,
+        )
 
         status, svg_bytes = self._get("/api/charts/outcome_metrics.svg")
         self.assertEqual(status, 200)
@@ -504,6 +515,250 @@ class TestWebAPI(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(st["latest"]["command_response"]["status"], "REJECTED")
         self.assertEqual(st["latest"]["security_status"], "SUSPICIOUS")
+
+    def test_benchmark_exports_safe_dom_waypoint_append_and_cli_port_validation(self) -> None:
+        import subprocess
+        import sys
+        from urllib.error import HTTPError
+
+        # 1. BUG-12: Benchmark export routes return 404 before evaluation and valid files after.
+        for path in ("/api/export/trials.csv", "/api/export/summary.json"):
+            with self.assertRaises(HTTPError) as err:
+                self._get(path)
+            self.assertEqual(err.exception.code, 404)
+
+        status, eval_res = self._post("/api/evaluate", {"trials_per_condition": 2, "base_seed": 1000})
+        self.assertEqual(status, 200)
+        self.assertEqual(eval_res["summary"]["total_trials"], 12)
+
+        status, trials_csv = self._get("/api/export/trials.csv")
+        self.assertEqual(status, 200)
+        self.assertIn(b"scenario_label", trials_csv)
+
+        status, summary_bytes = self._get("/api/export/summary.json")
+        self.assertEqual(status, 200)
+        summary_doc = json.loads(summary_bytes.decode("utf-8"))
+        self.assertEqual(summary_doc["summary"]["total_trials"], 12)
+        self.assertEqual(summary_doc["trials_per_condition"], 2)
+
+        # 2. BUG-06 / BUG-12 / BUG-17 / BUG-18: HTML attributes, export links, and zero innerHTML in app.js.
+        _, html_bytes = self._get("/")
+        html = html_bytes.decode("utf-8")
+        self.assertIn('<canvas id="canvas3d" width="980" height="540" tabindex="0"></canvas>', html)
+        self.assertIn('id="start-z" type="number" min="2" max="220"', html)
+        self.assertIn('id="t3-trials" type="number" value="30" min="2" max="100"', html)
+        self.assertIn('id="t3-seed" type="number" value="1000" min="0" max="2147483647"', html)
+        self.assertIn('href="/api/export/trials.csv"', html)
+        self.assertIn('href="/api/export/summary.json"', html)
+
+        _, app_bytes = self._get("/app.js")
+        self.assertNotIn(b".innerHTML", app_bytes)
+
+        # 3. BUG-03 partial: Appending a waypoint over REST keeps waypoint_index intact.
+        self._post("/api/control", {"action": "start_session", "mode": "WAYPOINT"})
+        self._post("/api/control", {"action": "pause"})
+        with self.ctrl.lock:
+            self.ctrl.engine.controller.waypoint_index = 2
+            cur_wps = [[w.x, w.y, w.z] for w in self.ctrl.engine.controller.waypoints]
+        status, appended = self._post(
+            "/api/control",
+            {"action": "set_waypoints", "waypoints": cur_wps + [[-260.0, -640.0, 95.0]]},
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(self.ctrl.engine.controller.waypoint_index, 2)
+        self.assertEqual(len(appended["waypoints"]), len(cur_wps) + 1)
+        status, _ = self._post("/api/control", {"action": "reset_waypoints"})
+        self.assertEqual(status, 200)
+        self.assertEqual(self.ctrl.engine.controller.waypoint_index, 0)
+
+        # 4. BUG-19: Out-of-range --port fails with clean argparse exit code 2 (no raw OverflowError).
+        repo_root = Path(__file__).resolve().parent.parent
+        proc = subprocess.run(
+            [sys.executable, str(repo_root / "run_gui.py"), "--port", "99999", "--no-browser"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("0 and 65535", proc.stderr)
+        self.assertNotIn("OverflowError", proc.stderr)
+
+    def test_2d_map_surface_pick_never_spawns_underground_on_ny_terrain_holes(self) -> None:
+        # Regression: 2D map clicks on NY I-95 streets where coarse terrain_triangles
+        # have a 0.0 m gap previously spawned at z=22 m (underground below the 43-45 m
+        # city mesh), inverting the 3D preview camera beneath the floating streets.
+        for x, y in ((-514.43, -472.13), (-370.0, -715.0)):
+            status, st = self._post(
+                "/api/control",
+                {"action": "set_start_location", "x": x, "y": y, "z": 22.0, "surface_pick": True},
+            )
+            self.assertEqual(status, 200)
+            loc = st["start_location"]
+            self.assertIsNotNone(loc)
+            self.assertGreaterEqual(
+                float(loc["z"]),
+                46.0,
+                f"2D surface pick at ({x}, {y}) spawned too low (z={loc['z']}) for NY street plateau",
+            )
+            self.assertGreaterEqual(
+                float(self.ctrl.engine.rf_channel.gcs_pos.z),
+                40.0,
+                "Operator GCS tripod should stay on the NY street plateau, not underground",
+            )
+
+        # Verify client-side mesh elevation lookup, ground camera clamping, and 2D north-up guard.
+        _, vp_bytes = self._get("/viewport3d.js")
+        _, app_bytes = self._get("/app.js")
+        _, map_bytes = self._get("/map3d.js")
+        self.assertIn(b"surfaceHeightAt(", vp_bytes)
+        self.assertIn(b"_groundZ(", vp_bytes)
+        self.assertIn(b"viewport.surfaceHeightAt(", app_bytes)
+        self.assertIn(b"this.viewMode === '2d'", map_bytes)
+
+    def test_guided_mode_continues_mission_after_all_attack_durations_expire(self) -> None:
+        # Regression: in Guided mode (SCRIPTED / WAYPOINT), once a finite cyberattack
+        # duration expires, the drone must resume its guided route and complete its mission
+        # rather than staying latched in RTH/hover or stopping prematurely.
+        attack_cases: list[tuple[str, str, dict[str, Any]]] = [
+            ("SCRIPTED", "comms_dos_short_rth", {"attack_type": "comms_dos", "duration_s": 12.0, "dos_blackout": True}),
+            ("SCRIPTED", "comms_dos_return_home", {"attack_type": "comms_dos", "duration_s": 40.0, "dos_blackout": True}),
+            (
+                "SCRIPTED",
+                "gnss_spoof_ramp",
+                {
+                    "attack_type": "gnss_spoofing",
+                    "duration_s": 15.0,
+                    "spoof_mode": "ramp",
+                    "spoof_ramp_s": 6.0,
+                    "spoof_bias_x": 45.0,
+                    "spoof_bias_y": 35.0,
+                },
+            ),
+            ("SCRIPTED", "replay", {"attack_type": "replay", "duration_s": 15.0, "replay_window_s": 12.0}),
+            (
+                "SCRIPTED",
+                "unauth_rth",
+                {"attack_type": "unauthorized_cmd", "duration_s": 12.0, "unauth_command": "RTH", "target_requires_auth": False},
+            ),
+            (
+                "SCRIPTED",
+                "unauth_hover",
+                {"attack_type": "unauthorized_cmd", "duration_s": 12.0, "unauth_command": "HOVER", "target_requires_auth": False},
+            ),
+            (
+                "SCRIPTED",
+                "unauth_divert",
+                {"attack_type": "unauthorized_cmd", "duration_s": 12.0, "unauth_command": "DIVERT", "target_requires_auth": False},
+            ),
+            ("WAYPOINT", "waypoint_comms_dos", {"attack_type": "comms_dos", "duration_s": 12.0, "dos_blackout": True}),
+        ]
+
+        for mode, label, atk in attack_cases:
+            with self.subTest(case=label):
+                status, _ = self._post("/api/control", {"action": "start_session", "mode": mode})
+                self.assertEqual(status, 200)
+                self._post("/api/control", {"action": "pause"})
+                with self.ctrl.lock:
+                    snap = None
+                    for _ in range(80):  # 8.0 s at dt=0.1 s
+                        snap = self.ctrl.engine.step()
+                    assert snap is not None
+                status, _ = self._post("/api/attack", {"action": "configure", **atk})
+                self.assertEqual(status, 200)
+                status, arm_res = self._post("/api/attack", {"action": "authorize_arm", **atk})
+                self.assertEqual(status, 200)
+                self.assertTrue(arm_res["ok"], arm_res.get("reason"))
+                status, launch_res = self._post("/api/attack", {"action": "launch"})
+                self.assertEqual(status, 200)
+                self.assertTrue(launch_res["ok"], launch_res.get("reason"))
+                self._post("/api/control", {"action": "pause"})
+
+                with self.ctrl.lock:
+                    start_t = self.ctrl.engine.backend.get_ground_truth().time_s
+                    end_t = start_t + float(atk["duration_s"])
+                    post_resumed = False
+                    while not self.ctrl.engine.finished and self.ctrl.engine.backend.get_ground_truth().time_s < 180.0:
+                        step_snap = self.ctrl.engine.step()
+                        if step_snap.time_s >= end_t + 3.0 and step_snap.flight_mode == mode and step_snap.speed > 1.0:
+                            post_resumed = True
+                    self.assertTrue(post_resumed, f"{label}: did not resume {mode} flight after attack ended")
+                    self.assertTrue(self.ctrl.engine.finished, f"{label}: did not complete guided mission")
+                    self.assertEqual(self.ctrl.engine.outcome, "completed", f"{label}: unexpected outcome {self.ctrl.engine.outcome}")
+
+        # Switching from paused PILOT into SCRIPTED on a live session resumes running automatically,
+        # and live interactive Guided mode (auto_decision=False) does not freeze at mission_deadline_s=120 s.
+        status, _ = self._post(
+            "/api/control",
+            {"action": "set_start_location", "x": -514.43, "y": -472.13, "z": 22.0, "surface_pick": True},
+        )
+        self.assertEqual(status, 200)
+        status, _ = self._post("/api/control", {"action": "start_session", "mode": "PILOT"})
+        self.assertEqual(status, 200)
+        self._post("/api/control", {"action": "pause"})
+        status, switched = self._post("/api/control", {"action": "set_mode", "mode": "SCRIPTED"})
+        self.assertEqual(status, 200)
+        self.assertTrue(switched["running"])
+        self._post("/api/control", {"action": "pause"})
+        status, _ = self._post("/api/control", {"action": "set_waypoints", "waypoints": [[100.0, 100.0, 95.0]]})
+        self.assertEqual(status, 200)
+        with self.ctrl.lock:
+            self.ctrl.engine.controller.set_mode("SCRIPTED")
+            # Advance synthetic clock just past 120 s deadline in live interactive mode (auto_decision=False)
+            self.ctrl.engine.backend.get_ground_truth().time_s = 121.0
+            self.ctrl.engine.controller.last_c2_rx_time_s = 121.0
+            self.ctrl.engine.step()
+            self.assertFalse(
+                self.ctrl.engine.finished,
+                "Interactive live Guided flight should not auto-freeze at benchmark mission_deadline_s",
+            )
+
+    def test_live_guided_airborne_imagery_completes_after_benchmark_deadline(self) -> None:
+        # Regression: in live interactive sessions (auto_decision=False), testing several
+        # attacks can push mission time past 120 s before the drone reaches the refinery.
+        # Airborne imagery exposure must still accumulate 0 -> 5 s and complete the mission.
+        status, _ = self._post(
+            "/api/control",
+            {"action": "set_start_location", "x": -477.74, "y": -481.79, "z": 22.0, "surface_pick": True},
+        )
+        self.assertEqual(status, 200)
+        status, _ = self._post("/api/control", {"action": "start_session", "mode": "PILOT"})
+        self.assertEqual(status, 200)
+        status, _ = self._post("/api/control", {"action": "set_mode", "mode": "SCRIPTED"})
+        self.assertEqual(status, 200)
+        self._post("/api/control", {"action": "pause"})
+
+        with self.ctrl.lock:
+            for _ in range(100):  # 10 s
+                self.ctrl.engine.step()
+
+        for cmd in ("DIVERT", "HOVER"):
+            atk = {
+                "attack_type": "unauthorized_cmd",
+                "duration_s": 50.0,
+                "unauth_command": cmd,
+                "target_requires_auth": False,
+            }
+            self._post("/api/attack", {"action": "configure", **atk})
+            _, arm = self._post("/api/attack", {"action": "authorize_arm", **atk})
+            self.assertTrue(arm["ok"], arm.get("reason"))
+            _, go = self._post("/api/attack", {"action": "launch"})
+            self.assertTrue(go["ok"], go.get("reason"))
+            self._post("/api/control", {"action": "pause"})
+            with self.ctrl.lock:
+                for _ in range(520):  # 52 s each -> pushes t > 114 s well away from refinery
+                    self.ctrl.engine.step()
+
+        with self.ctrl.lock:
+            max_exposure = 0.0
+            while not self.ctrl.engine.finished and self.ctrl.engine.backend.get_ground_truth().time_s < 240.0:
+                self.ctrl.engine.step()
+                max_exposure = max(max_exposure, self.ctrl.engine.controller.hover_timer_s)
+            t_end = self.ctrl.engine.backend.get_ground_truth().time_s
+            self.assertGreater(t_end, self.ctrl.engine.cfg.safety.mission_deadline_s)
+            self.assertGreaterEqual(max_exposure, self.ctrl.engine.cfg.site.mission_hover_duration - 1e-6)
+            self.assertTrue(self.ctrl.engine.finished)
+            self.assertEqual(self.ctrl.engine.outcome, "completed")
+            self.assertIsNotNone(self.ctrl.engine.photo_capture)
 
 
 if __name__ == "__main__":

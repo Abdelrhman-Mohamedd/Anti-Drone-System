@@ -1,5 +1,7 @@
 # Cyberattack-Based Anti-Drone System (CCY4301) — Revised Project v3
 
+> **Archival Note:** This document is the earlier v3 planning draft kept for course traceability. For the current implemented New York I-95 3D simulation (`2400 m × 2400 m` outer containment, `2–220 m` altitude envelope, Phase 1–3 physics/sensors/EKF/RF/tracker/black-box logger, 5-tab AERIS Flight Studio, paired lab, and 180-trial reproducible benchmark), refer to `README.md`, `docs/technical_report.md`, `docs/diagrams.md`, and `docs/ENGINEERING_CHANGELOG_AND_REALISM_REPORT.md`.
+
 - **Course:** Cyber Physical Systems Security (CCY4301), Fall 2026 — AAST, College of Computing and Information Technology (Smart Village)
 - **Lecturer:** Dr. Ashraf Samy
 - **Project Format:** Group Project (maximum 8 students per group)

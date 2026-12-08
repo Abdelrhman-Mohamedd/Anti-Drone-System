@@ -91,6 +91,10 @@ class UAVState:
     speed: float = 0.0
     angular_vel_dps: Vec3 = field(default_factory=Vec3)
     motor_rpms: Tuple[float, float, float, float] = (5200.0, 5200.0, 5200.0, 5200.0)
+    battery_soc: float = 1.0
+    battery_voltage_v: float = 16.6
+    power_w: float = 182.0
+    crashed: bool = False
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -101,6 +105,11 @@ class UAVState:
             "speed": round(self.speed, 3),
             "angular_vel_dps": self.angular_vel_dps.to_dict(),
             "motor_rpms": [round(r, 1) for r in self.motor_rpms],
+            "battery_soc": round(self.battery_soc, 4),
+            "battery_pct": round(self.battery_soc * 100.0, 1),
+            "battery_voltage_v": round(self.battery_voltage_v, 2),
+            "power_w": round(self.power_w, 1),
+            "crashed": self.crashed,
         }
 
 

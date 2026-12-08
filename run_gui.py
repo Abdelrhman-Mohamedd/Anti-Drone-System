@@ -44,6 +44,8 @@ def main() -> None:
         help="Initial 3D geographic environment (default: ny_i95)",
     )
     args = parser.parse_args()
+    if not 0 <= args.port <= 65535:
+        parser.error(f"--port must be between 0 and 65535 (got {args.port})")
 
     try:
         bind_host = "0.0.0.0" if args.lan else args.host
@@ -63,6 +65,7 @@ def main() -> None:
     stop = threading.Event()
     readiness = threading.Thread(target=announce_ready, args=(url, not args.no_browser, stop), daemon=True)
     print(f"Starting simulator at {url} [SIMULATION ONLY]", flush=True)
+    print(f"Black-box session logs: {controller.logs_dir.resolve()}", flush=True)
     if args.lan:
         print("Paired lab mode: use the host screen to create a temporary pairing code.", flush=True)
         for address in lan_addresses():

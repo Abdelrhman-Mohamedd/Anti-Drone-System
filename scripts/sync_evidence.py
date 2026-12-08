@@ -91,9 +91,9 @@ def evidence_section(payload: dict) -> str:
         'This geometric metric is not progress or time delay: interpret it together with mission completion and duration.', '',
         '**Three different intervals:** threat identification to effect launch; effect launch to verified inconsistency; '
         'and first observed monitoring anomaly to recorded defensive decision. The last interval is the PDF section 8 decision-delay measure. '
-        'A rule-based assessment is recorded in the same simulation tick as detection, so eligible samples are 0.00 s. '
+        f"{payload['experiment']['decision_timing_note']} "
         'This is simulation time at 0.1 s steps, not measured CPU, human-reaction, or network latency. '
-        'Trials without an eligible observation/decision pair remain null (n/a), not zero. n gives the eligible sample count.', '',
+        'n gives the eligible sample count.', '',
     ]
 
     # Representative single-trial case-study timeline (seed = base_seed) for PDF section 6

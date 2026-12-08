@@ -1,0 +1,22 @@
+{
+  "include": [
+    "anti_drone",
+    "tests",
+    "scripts",
+    "run_gui.py",
+    "run_experiments.py"
+  ],
+  "exclude": [
+    "**/__pycache__",
+    ".runtime",
+    ".venv"
+  ],
+  "extraPaths": [
+    "."
+  ],
+  "executionEnvironments": [
+    {
+      "root": "."
+    }
+  ]
+}
