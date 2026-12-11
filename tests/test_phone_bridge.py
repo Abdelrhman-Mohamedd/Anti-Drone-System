@@ -407,6 +407,22 @@ class TestPhonePilotAndReplayChannel(unittest.TestCase):
         self.assertFalse(out3.armed)
         self.assertEqual(out3.fwd_mps, 0.0)
 
+        # Handheld -52 deg reading posture: turning body 45 deg left must NOT leak fake roll/pitch!
+        p2 = PhonePilot(deadzone_deg=5.0, full_tilt_deg=30.0, max_speed_mps=9.5)
+        hold_neutral = self._sample(10, 1.0, az=15.0, pitch=-52.0, roll=0.0, btn=BTN_ARM)
+        p2.update(sample=hold_neutral, seq_anomaly=False, now_s=1.0, current_uav_yaw_deg=36.0)
+        hold_turn = self._sample(11, 1.1, az=60.0, pitch=-52.0, roll=0.0)
+        out_turn = p2.update(sample=hold_turn, seq_anomaly=False, now_s=1.1, current_uav_yaw_deg=36.0)
+        self.assertAlmostEqual(out_turn.fwd_mps, 0.0, places=3)
+        self.assertAlmostEqual(out_turn.right_mps, 0.0, places=3)
+        self.assertGreater(out_turn.yaw_rate_dps, 10.0)
+
+        # Tilting top of phone down (+20 deg relative from -52 -> -32) at new heading flies pure forward
+        hold_fwd = self._sample(12, 1.2, az=60.0, pitch=-32.0, roll=0.0)
+        out_fwd = p2.update(sample=hold_fwd, seq_anomaly=False, now_s=1.2, current_uav_yaw_deg=81.0)
+        self.assertGreater(out_fwd.fwd_mps, 5.0)
+        self.assertAlmostEqual(out_fwd.right_mps, 0.0, places=3)
+
     def test_phone_sensors_replay_preserves_old_seq_and_timestamp(self) -> None:
         hook = PhoneSensorReplayHook(record_start_s=1.0, record_end_s=3.0)
         ch = PhoneSensorChannel(replay_hook=hook)
@@ -653,6 +669,72 @@ class TestEndToEndEmulatorActs(unittest.TestCase):
         r_fast = PhoneLiveRunner(transport=t_fast, act="replay", seed=1000, realtime=False)
         res_fast = r_fast.run(max_steps=250)
         self.assertLess(res_fast.wall_elapsed_s, 1.0)
+
+    def test_standby_pauses_clock_and_rotates_arrow_before_arm(self) -> None:
+        # Custom burst transport: first 3 frames disarmed rotating 45 deg, then 2 frames in one tick
+        # where ONLY the first carries BTN_ARM (verifying burst button_flags OR merge!).
+        from anti_drone.phone_bridge.transports.base import PhoneTransport, TransportStats
+
+        class _StandbyBurstTransport(PhoneTransport):
+            name = "burst_test"
+
+            def __init__(self) -> None:
+                self.batches = [
+                    [SensorFrame(1, 0, (0, 0, 9.81), (0, 0, 0), quat_from_euler_deg(10.0, -50.0, 0.0), button_flags=0)],
+                    [SensorFrame(2, 120, (0, 0, 9.81), (0, 0, 0), quat_from_euler_deg(55.0, -50.0, 0.0), button_flags=0)],
+                    [
+                        SensorFrame(3, 240, (0, 0, 9.81), (0, 0, 0), quat_from_euler_deg(55.0, -50.0, 0.0), button_flags=BTN_ARM),
+                        SensorFrame(4, 280, (0, 0, 9.81), (0, 0, 0), quat_from_euler_deg(55.0, -50.0, 0.0), button_flags=0),
+                    ],
+                ]
+                self.current: list[SensorFrame] = []
+                self.batch_idx = 0
+                self._delivered_in_tick = False
+                self.displays: list[DisplayFrame] = []
+
+            def start(self) -> None:
+                pass
+
+            def stop(self) -> None:
+                pass
+
+            def poll_sensor(self, sim_time_s: float):
+                del sim_time_s
+                if self.current:
+                    return self.current.pop(0)
+                if self._delivered_in_tick:
+                    self._delivered_in_tick = False
+                    return None
+                if self.batch_idx < len(self.batches):
+                    self.current = list(self.batches[self.batch_idx])
+                    self.batch_idx += 1
+                    self._delivered_in_tick = True
+                    return self.current.pop(0)
+                return None
+
+            def send_display(self, frame: DisplayFrame) -> bool:
+                self.displays.append(frame)
+                return True
+
+            def stats(self) -> TransportStats:
+                return TransportStats(transport_name="burst_test", connected=True)
+
+        tr = _StandbyBurstTransport()
+        runner = PhoneLiveRunner(
+            transport=tr,
+            act="unauth_off",
+            seed=1000,
+            realtime=False,
+            display_hz=50.0,
+            wait_for_arm=True,
+            print_status=False,
+        )
+        res = runner.run(max_steps=5)
+        self.assertTrue(runner.pilot.armed, "BTN_ARM inside a multi-frame burst must never be dropped")
+        self.assertEqual(res.steps, 5)
+        # Arrow must have rotated to ~+45 deg when user rotated 45 deg CCW before ARM!
+        standby_arrows = [d.arrow_bearing_deg for d in tr.displays if d.sim_t_ms == 0]
+        self.assertTrue(any(abs(a - 45.0) < 3.0 for a in standby_arrows), f"Expected ~+45 deg arrow in standby, got {standby_arrows}")
 
 
 class TestComplianceAndModuleSeparation(unittest.TestCase):

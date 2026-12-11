@@ -30,6 +30,7 @@ class MainActivity : Activity() {
 
     private var activeMode = Mode.BLE
     private var armedUi = false
+    private var lastArmTapMs = 0L
     private var lastRawSample: SensorSample? = null
     private var lastDisplay: DisplayFrameData? = null
     private var currentMtu = 23
@@ -216,6 +217,7 @@ class MainActivity : Activity() {
 
     private fun toggleArm() {
         armedUi = !armedUi
+        lastArmTapMs = android.os.SystemClock.elapsedRealtime()
         sensorStreamer.triggerButton(if (armedUi) Protocol.BTN_ARM else Protocol.BTN_DISARM)
         updateArmButton()
     }
@@ -353,7 +355,8 @@ class MainActivity : Activity() {
 
     private fun renderDisplayUi(d: DisplayFrameData) {
         val armedFromLap = (d.bannerFlags and Protocol.BANNER_ARMED) != 0
-        if (armedFromLap != armedUi) {
+        val sinceTapMs = android.os.SystemClock.elapsedRealtime() - lastArmTapMs
+        if (armedFromLap != armedUi && sinceTapMs > 700L) {
             armedUi = armedFromLap
             updateArmButton()
         }
@@ -453,12 +456,21 @@ class MainActivity : Activity() {
             d.defenseState == Protocol.DEF_THREAT_ID -> Triple(
                 "THREAT_ID RAISED [SIMULATED]",
                 "#A78BFA",
-                "Virtual UAV entered site engagement radius; gate evaluating."
+                String.format(Locale.US, "Dist: %.0f m — UAV inside zone; defense checking gate.", d.deltaS)
+            )
+            d.instructionCode == 2 -> Triple(
+                "BANK LEFT TO RECORD [SIMULATED]",
+                "#38BDF8",
+                String.format(Locale.US, "Recording left bank: %.1f / 3.5 s — tilt LEFT and hold!", d.deltaS)
             )
             else -> Triple(
                 if (armedFromLap) "FLYING — ${Protocol.actName(d.actCode)} [SIM]" else "STANDBY [SIMULATED]",
                 if (armedFromLap) "#38BDF8" else "#22C55E",
-                String.format(Locale.US, "t=%.1f s | rx=%d | tx=%d | %s", d.simTMs / 1000.0, rxDisplayCount, txCount, activeMode.name)
+                if (armedFromLap) {
+                    String.format(Locale.US, "Dist: %.0f m to facility | t=%.1f s | follow arrow", d.deltaS, d.simTMs / 1000.0)
+                } else {
+                    String.format(Locale.US, "Dist: %.0f m | Tap ARM when holding comfortably (%s)", d.deltaS, activeMode.name)
+                }
             )
         }
         tvAttackBanner.text = bannerText

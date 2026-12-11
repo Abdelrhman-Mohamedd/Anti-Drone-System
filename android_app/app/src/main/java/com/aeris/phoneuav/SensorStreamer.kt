@@ -56,7 +56,8 @@ class SensorStreamer(
     private var seq = 0
     private var startElapsedMs = 0L
     private var running = false
-    private var pendingOneShotButtons = 0
+    private var heldButtonFlag = 0
+    private var heldButtonFramesLeft = 0
     @Volatile var heldClimb = false
     @Volatile var heldDescend = false
     var rotationSensorLabel: String = "NONE"
@@ -104,9 +105,11 @@ class SensorStreamer(
         sensorManager.unregisterListener(this)
     }
 
-    fun triggerButton(flag: Int) {
+    /** Hold ARM / DISARM / RESET flag for 5 consecutive frames (~200 ms) so BLE never drops a tap. */
+    fun triggerButton(flag: Int, repeatFrames: Int = 5) {
         synchronized(this) {
-            pendingOneShotButtons = pendingOneShotButtons or flag
+            heldButtonFlag = flag
+            heldButtonFramesLeft = repeatFrames.coerceAtLeast(1)
         }
     }
 
@@ -152,9 +155,14 @@ class SensorStreamer(
         seq += 1
         val tMs = (SystemClock.elapsedRealtime() - startElapsedMs).coerceAtLeast(0L).toInt()
         val oneShot = synchronized(this) {
-            val f = pendingOneShotButtons
-            pendingOneShotButtons = 0
-            f
+            if (heldButtonFramesLeft > 0) {
+                heldButtonFramesLeft -= 1
+                val f = heldButtonFlag
+                if (heldButtonFramesLeft == 0) heldButtonFlag = 0
+                f
+            } else {
+                0
+            }
         }
         var btn = oneShot
         if (heldClimb) btn = btn or Protocol.BTN_CLIMB

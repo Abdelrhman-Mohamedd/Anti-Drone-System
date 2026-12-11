@@ -44,19 +44,33 @@ class PhoneDemoSpec:
     initial_yaw_deg: float = DEMO_INITIAL_YAW_DEG
     replay_record_start_s: float = 2.5
     replay_record_end_s: float = 9.5
+    replay_bank_target_s: float = 3.5
     max_duration_s: float = 75.0
 
 
-def build_phone_demo_spec(act: str, *, seed: int = 1000, dt: float = 0.04) -> PhoneDemoSpec:
-    """Build a stage-sized ScenarioConfig for `replay`, `unauth_off`, or `unauth_on`."""
+def build_phone_demo_spec(
+    act: str,
+    *,
+    seed: int = 1000,
+    dt: float = 0.04,
+    live_session: bool = False,
+) -> PhoneDemoSpec:
+    """Build a stage-sized ScenarioConfig for `replay`, `unauth_off`, or `unauth_on`.
+
+    In live BLE/WS sessions (`live_session=True`), the flight deadline is extended to
+    300 s post-ARM and attacks are triggered purely by actual flight proximity / user actions
+    rather than a short wall-clock timer.
+    """
     if act not in VALID_ACTS:
         raise ValueError(f"Unknown act {act!r}; choose from {VALID_ACTS}")
+
+    deadline_s = 300.0 if live_session else 75.0
 
     if act == "replay":
         attack = AttackConfig(
             attack_type="replay",
-            start_time_s=12.0,
-            duration_s=50.0,
+            start_time_s=9999.0,  # Armed dynamically by PhoneLiveRunner on THREAT_ID + recorded maneuver
+            duration_s=60.0 if live_session else 50.0,
             replay_window_s=7.0,
             replay_channel="phone_sensors",
             auto_safety_abort=True,
@@ -64,8 +78,8 @@ def build_phone_demo_spec(act: str, *, seed: int = 1000, dt: float = 0.04) -> Ph
     elif act == "unauth_off":
         attack = AttackConfig(
             attack_type="unauthorized_cmd",
-            start_time_s=12.0,
-            duration_s=45.0,
+            start_time_s=9999.0,  # Armed dynamically by PhoneLiveRunner on THREAT_ID
+            duration_s=60.0 if live_session else 45.0,
             unauth_command="DIVERT",
             unauth_divert_target=DEMO_SAFE_DIVERT_XYZ,
             target_requires_auth=False,
@@ -74,8 +88,8 @@ def build_phone_demo_spec(act: str, *, seed: int = 1000, dt: float = 0.04) -> Ph
     else:  # unauth_on
         attack = AttackConfig(
             attack_type="unauthorized_cmd",
-            start_time_s=12.0,
-            duration_s=45.0,
+            start_time_s=9999.0,  # Armed dynamically by PhoneLiveRunner on THREAT_ID
+            duration_s=60.0 if live_session else 45.0,
             unauth_command="DIVERT",
             unauth_divert_target=DEMO_SAFE_DIVERT_XYZ,
             target_requires_auth=True,
@@ -91,13 +105,13 @@ def build_phone_demo_spec(act: str, *, seed: int = 1000, dt: float = 0.04) -> Ph
         DEMO_TARGET_XYZ,
     ]
     cfg.site.threat_detection_radius = DEMO_THREAT_RADIUS_M
-    # Stage-sized deadline (still shorter than 120 s main mission, clearly demo-only)
-    cfg.safety.mission_deadline_s = 75.0
+    cfg.safety.mission_deadline_s = deadline_s
     return PhoneDemoSpec(
         act=act,
         config=cfg,
         initial_yaw_deg=DEMO_INITIAL_YAW_DEG,
         replay_record_start_s=2.5,
         replay_record_end_s=9.5,
-        max_duration_s=75.0,
+        replay_bank_target_s=3.5,
+        max_duration_s=deadline_s,
     )

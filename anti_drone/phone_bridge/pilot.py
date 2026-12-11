@@ -137,14 +137,28 @@ class PhonePilot:
         )
 
     def relative_orientation_deg(self, sample: PhoneSensorSample) -> Tuple[float, float, float]:
-        """Return (rel_yaw_deg, rel_pitch_deg, rel_roll_deg) relative to armed neutral pose."""
-        q_cur = quat_normalize(sample.quat_wxyz)
+        """Return (rel_yaw_deg, rel_pitch_deg, rel_roll_deg) relative to armed neutral pose.
+
+        Uses gravity-aligned intrinsic ZYX Euler differences rather than raw q_neutral^-1 * q_cur
+        so turning around vertical gravity while holding the phone tilted comfortably at e.g. -50 deg
+        pitch does NOT couple yaw into spurious roll/pitch commands.
+        """
+        cur_az, cur_pitch, cur_roll = quat_to_euler_deg(quat_normalize(sample.quat_wxyz))
         if self._neutral_quat is None:
-            az, pi, ro = quat_to_euler_deg(q_cur)
-            return (_wrap_deg(az), pi, ro)
-        q_rel = quat_multiply(quat_conjugate(self._neutral_quat), q_cur)
-        rel_az, rel_pitch, rel_roll = quat_to_euler_deg(q_rel)
-        return (_wrap_deg(rel_az), rel_pitch, rel_roll)
+            return (_wrap_deg(cur_az), cur_pitch, cur_roll)
+        n_az, n_pitch, n_roll = quat_to_euler_deg(self._neutral_quat)
+        rel_yaw = _wrap_deg(cur_az - n_az)
+        rel_pitch = cur_pitch - n_pitch
+        rel_roll = _wrap_deg(cur_roll - n_roll)
+        return (rel_yaw, rel_pitch, rel_roll)
+
+    @property
+    def neutral_phone_heading_deg(self) -> float:
+        return self._neutral_phone_heading_deg
+
+    @property
+    def neutral_uav_yaw_deg(self) -> float:
+        return self._neutral_uav_yaw_deg
 
     def update(
         self,

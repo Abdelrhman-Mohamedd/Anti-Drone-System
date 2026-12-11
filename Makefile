@@ -34,18 +34,18 @@ app-wrapper:
 	fi
 
 app: app-wrapper
-	@if [ -z "$$ANDROID_HOME" ] && [ -z "$$ANDROID_SDK_ROOT" ]; then \
-		if [ -d "$$HOME/Android/Sdk" ]; then \
-			export ANDROID_HOME="$$HOME/Android/Sdk"; \
-			export ANDROID_SDK_ROOT="$$HOME/Android/Sdk"; \
-			echo "Using ANDROID_HOME=$$ANDROID_HOME"; \
+	@SDK_DIR="$${ANDROID_HOME:-$$ANDROID_SDK_ROOT}"; \
+	if [ -z "$$SDK_DIR" ] || [ ! -d "$$SDK_DIR" ]; then \
+		if [ -d "$$HOME/Android/Sdk" ]; then SDK_DIR="$$HOME/Android/Sdk"; \
+		elif [ -d "/opt/android-sdk" ]; then SDK_DIR="/opt/android-sdk"; \
 		else \
-			echo "ERROR: Set ANDROID_HOME (e.g. export ANDROID_HOME=$$HOME/Android/Sdk)" >&2; exit 1; \
+			echo "ERROR: Android SDK directory not found (checked ANDROID_HOME, $$HOME/Android/Sdk, /opt/android-sdk)." >&2; \
+			echo "Install Android SDK command-line tools into $$HOME/Android/Sdk (see docs/bonus_phone.md)." >&2; \
+			exit 1; \
 		fi; \
-		cd "$(APP_DIR)" && ./gradlew assembleDebug; \
-	else \
-		cd "$(APP_DIR)" && ./gradlew assembleDebug; \
-	fi
+	fi; \
+	echo "Using ANDROID_HOME=$$SDK_DIR"; \
+	ANDROID_HOME="$$SDK_DIR" ANDROID_SDK_ROOT="$$SDK_DIR" sh -c 'cd "$(APP_DIR)" && ./gradlew assembleDebug'
 	@echo "Built APK: $(APK_DEBUG)"
 
 app-install:

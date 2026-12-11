@@ -132,8 +132,9 @@ class PhoneSensorSample:
 class PhoneSensorReplayHook:
     """Pure in-memory replay transform on the `phone_sensors` channel (Act 1).
 
-    Records clean RAW samples in a rolling history (or explicit record window) and,
-    when active, re-delivers the recorded samples preserving their original `seq`
+    Records clean RAW samples in a rolling history — and optionally captures an
+    action-driven bank-left clip when the user actually banks left (`record_sample_if_tagged`) —
+    and when active re-delivers the recorded samples preserving original `seq`
     and `t_measured_s` so perceived(t) = raw(t - delta).
     """
 
@@ -148,6 +149,7 @@ class PhoneSensorReplayHook:
         self.record_end_s = record_end_s
         self.fallback_window_s = max(1.0, fallback_window_s)
         self._history: Deque[PhoneSensorSample] = deque(maxlen=max_history)
+        self._tagged_clip: List[PhoneSensorSample] = []
         self._clip: List[PhoneSensorSample] = []
         self._clip_idx: int = 0
         self.active: bool = False
@@ -155,17 +157,29 @@ class PhoneSensorReplayHook:
 
     def reset(self) -> None:
         self._history.clear()
+        self._tagged_clip.clear()
         self._clip.clear()
         self._clip_idx = 0
         self.active = False
         self.delta_s = 0.0
+
+    def record_tagged_sample(self, sample: PhoneSensorSample) -> None:
+        """Capture a genuine user maneuver sample (e.g. left bank) for action-driven replay."""
+        if not self.active:
+            self._tagged_clip.append(sample)
+
+    @property
+    def tagged_count(self) -> int:
+        return len(self._tagged_clip)
 
     def activate(self, now_s: float) -> None:
         """Freeze the recorded clip from clean pre-attack history and start replaying."""
         if self.active:
             return
         clip: List[PhoneSensorSample] = []
-        if self.record_start_s is not None and self.record_end_s is not None:
+        if len(self._tagged_clip) >= 10:
+            clip = list(self._tagged_clip)
+        if not clip and self.record_start_s is not None and self.record_end_s is not None:
             clip = [
                 s for s in self._history
                 if self.record_start_s <= s.t_measured_s <= self.record_end_s

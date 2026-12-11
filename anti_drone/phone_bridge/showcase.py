@@ -162,8 +162,12 @@ class ShowcaseController:
         equiv_tilt_pr_deg: Tuple[float, float],
         unauth_rejected: bool,
         unauth_accepted: bool,
+        recorded_bank_s: float = 0.0,
+        bank_target_s: float = 3.5,
     ) -> ShowcaseState:
+        del time_s
         arrow_deg = self.goal_arrow_bearing_deg(uav_pos, self.target_pos, uav_heading_deg)
+        dist_m = math.hypot(self.target_pos.x - uav_pos.x, self.target_pos.y - uav_pos.y)
         out_code = outcome_to_code(outcome)
         safe_code = SAFETY_BREACH if safety_breach else SAFETY_SAFE
 
@@ -201,7 +205,7 @@ class ShowcaseController:
         vx, vy, vz = accepted_vel_xyz
         tp, tr = equiv_tilt_pr_deg
 
-        # Stage selection
+        # Action-driven stage selection (no blind timers!)
         if finished:
             stage = "OUTCOME"
             if safety_breach:
@@ -223,7 +227,7 @@ class ShowcaseController:
             stage = "ARM"
             instr = INSTR_CONNECT_AND_ARM
             banner = "STANDBY [SIMULATED]"
-            caption = "Press ARM on phone to capture neutral tilt and heading."
+            caption = f"Press ARM to calibrate neutral pose (target {dist_m:.0f} m ahead)."
         elif attack_active:
             if self.act == "replay":
                 stage = "REPLAY_CONFIRMED" if effect_confirmed else "REPLAY_ACTIVE"
@@ -250,27 +254,27 @@ class ShowcaseController:
             stage = "EFFECT_CONFIRMED"
             instr = INSTR_EFFECT_CONFIRMED
             banner = "EFFECT CONFIRMED [SIMULATED]"
-            caption = "Site monitor verified post-intervention inconsistency."
+            caption = f"Site monitor verified inconsistency (dist {dist_m:.0f} m)."
         elif threat_detected:
             stage = "THREAT_ID"
             instr = INSTR_THREAT_DETECTED
             banner = "THREAT_ID — DEFENSE ENGAGING [SIMULATED]"
-            caption = "Unauthorized UAV inside engagement radius; checking gate."
-        elif self.act == "replay" and self.record_start_s <= time_s <= self.record_end_s:
+            caption = f"Inside 210 m zone (dist {dist_m:.0f} m) — defense checking gate."
+        elif self.act == "replay" and recorded_bank_s < bank_target_s:
             stage = "RECORD_MANEUVER"
             instr = INSTR_BANK_LEFT_RECORD
-            banner = "RECORDING CLEAN MANEUVER [SIMULATED]"
-            caption = f"Clean phone_sensors history window ({self.record_start_s:.0f}-{self.record_end_s:.0f} s)"
-        elif self.act == "replay" and time_s > self.record_end_s:
+            banner = "BANK LEFT TO RECORD [SIMULATED]"
+            caption = f"Bank LEFT: {recorded_bank_s:.1f} / {bank_target_s:.1f} s recorded (dist {dist_m:.0f} m)"
+        elif self.act == "replay":
             stage = "APPROACH_AFTER_RECORD"
             instr = INSTR_LEVEL_AND_APPROACH
-            banner = "APPROACHING FACILITY [SIMULATED]"
-            caption = "Keep flying toward facility; watch for THREAT_ID."
+            banner = "LEFT BANK RECORDED — FLY TO FACILITY"
+            caption = f"Tilt FORWARD toward arrow ({dist_m:.0f} m to target; zone at 210 m)"
         else:
             stage = "APPROACH"
             instr = INSTR_FLY_TO_FACILITY
             banner = "APPROACHING FACILITY [SIMULATED]"
-            caption = "Follow arrow toward the simulated refinery objective."
+            caption = f"Tilt FORWARD toward arrow ({dist_m:.0f} m to target; zone at 210 m)"
 
         return ShowcaseState(
             stage=stage,
