@@ -57,6 +57,10 @@ class UAVNavigationAndGuidance:
         self._hover_logged: bool = False
         self._rth_logged: bool = False
         self._was_gnss_spoofing: bool = False
+        self._pilot_source_seq_anomaly: bool = False
+        self._pilot_source_timestamp_s: Optional[float] = None
+        self.pilot_link_lost: bool = False
+        self.last_vel_cmd: Vec3 = Vec3(0.0, 0.0, 0.0)
 
     def reset(self, config: Optional[ScenarioConfig] = None, keep_pilot_mode: bool = False) -> None:
         if config is not None:
@@ -90,6 +94,10 @@ class UAVNavigationAndGuidance:
         self._hover_logged = False
         self._rth_logged = False
         self._was_gnss_spoofing = False
+        self._pilot_source_seq_anomaly = False
+        self._pilot_source_timestamp_s = None
+        self.pilot_link_lost = False
+        self.last_vel_cmd = Vec3(0.0, 0.0, 0.0)
 
     def set_waypoints(self, waypoints: List[Tuple[float, float, float]]) -> None:
         if waypoints:
@@ -111,14 +119,26 @@ class UAVNavigationAndGuidance:
             if mode == "PILOT" and current_pos is not None:
                 self._pilot_hold_anchor = current_pos
 
-    def set_pilot_input(self, fwd: float, right: float, up: float, yaw_rate_dps: float = 0.0) -> None:
-        """Set live game controller / WASD + mouse inputs in drone body frame."""
+    def set_pilot_input(
+        self,
+        fwd: float,
+        right: float,
+        up: float,
+        yaw_rate_dps: float = 0.0,
+        *,
+        source_seq_anomaly: bool = False,
+        source_timestamp_s: Optional[float] = None,
+    ) -> None:
+        """Set live game controller / WASD + mouse / phone inputs in drone body frame."""
         self.pilot_body_vel = Vec3(
             clamp(fwd, -9.5, 9.5),
             clamp(right, -9.5, 9.5),
             clamp(up, -4.0, 4.0),
         )
         self.pilot_yaw_rate_dps = clamp(yaw_rate_dps, -120.0, 120.0)
+        self._pilot_source_seq_anomaly = bool(source_seq_anomaly)
+        self._pilot_source_timestamp_s = source_timestamp_s
+        self.pilot_link_lost = False
         if not self.pilot_session and self.flight_mode not in ("CONTINGENCY_HOVER", "CONTINGENCY_RTH"):
             self.flight_mode = "PILOT"
             self.pilot_session = True
@@ -138,6 +158,9 @@ class UAVNavigationAndGuidance:
         self._unauth_event_logged = None
         self.last_command_response = None
         self._was_gnss_spoofing = False
+        self._pilot_source_seq_anomaly = False
+        self._pilot_source_timestamp_s = None
+        self.pilot_link_lost = False
         if time_s is not None:
             self.last_c2_rx_time_s = time_s
         if current_pos is not None:
@@ -211,9 +234,11 @@ class UAVNavigationAndGuidance:
             vx_w = self.pilot_body_vel.x * cy + self.pilot_body_vel.y * sy
             vy_w = self.pilot_body_vel.x * sy - self.pilot_body_vel.y * cy
             vz_w = self.pilot_body_vel.z
+            pkt_ts = self._pilot_source_timestamp_s if self._pilot_source_timestamp_s is not None else t
+            upstream_seq_anomaly = self._pilot_source_seq_anomaly
             nominal_pkt = CommandPacket(
                 seq=self._seq,
-                timestamp_s=t,
+                timestamp_s=pkt_ts,
                 command_type="PILOT_VEL",
                 target_pos=self._pilot_hold_anchor,
                 authenticated=True,
@@ -221,6 +246,7 @@ class UAVNavigationAndGuidance:
                 yaw_rate_dps=self.pilot_yaw_rate_dps,
             )
         else:
+            upstream_seq_anomaly = False
             active_wp = self.waypoints[min(self.waypoint_index, len(self.waypoints) - 1)]
             nominal_pkt = CommandPacket(
                 seq=self._seq,
@@ -231,15 +257,18 @@ class UAVNavigationAndGuidance:
             )
 
         # Pass packet through CyberattackEffectSimulator (DoS drop/delay, Replay, Unauthorized Cmd)
-        rx_pkt, dropped_or_altered = attack_sim.transform_c2_command(
-            nominal_pkt,
-            t,
-            rng,
-            safe_divert=self.pilot_session or allow_guided_recovery,
-            current_pos=truth.position,
-        )
+        if self.pilot_session and self.pilot_link_lost:
+            rx_pkt, dropped_or_altered = None, True
+        else:
+            rx_pkt, dropped_or_altered = attack_sim.transform_c2_command(
+                nominal_pkt,
+                t,
+                rng,
+                safe_divert=self.pilot_session or allow_guided_recovery,
+                current_pos=truth.position,
+            )
 
-        seq_anomaly = False
+        seq_anomaly = upstream_seq_anomaly
         if rx_pkt is not None:
             if not rx_pkt.authenticated:
                 if self.cfg.attack.target_requires_auth:
@@ -345,7 +374,9 @@ class UAVNavigationAndGuidance:
             self._rth_latched = True
             self.flight_mode = "CONTINGENCY_RTH"
             home = Vec3(*self.cfg.site.default_start)
-            return self._p_control_to(home, max_speed=7.5), self.last_yaw_deg, rx_pkt, dropped_or_altered, seq_anomaly
+            vel_out = self._p_control_to(home, max_speed=7.5)
+            self.last_vel_cmd = vel_out
+            return vel_out, self.last_yaw_deg, rx_pkt, dropped_or_altered, seq_anomaly
 
         if link_silence >= 2.0:
             if not self._hover_logged:
@@ -358,7 +389,8 @@ class UAVNavigationAndGuidance:
                     f"Link loss {link_silence:.1f}s >= 2.0s; holding position",
                 )
             self.flight_mode = "CONTINGENCY_HOVER"
-            return Vec3(0.0, 0.0, 0.0), self.last_yaw_deg, rx_pkt, dropped_or_altered, seq_anomaly
+            self.last_vel_cmd = Vec3(0.0, 0.0, 0.0)
+            return self.last_vel_cmd, self.last_yaw_deg, rx_pkt, dropped_or_altered, seq_anomaly
 
         # Reset unauth log deduplication once attack window ends
         if not attack_sim.is_effect_window(t):
@@ -368,9 +400,12 @@ class UAVNavigationAndGuidance:
         if self._unauth_override_target is not None:
             if self._unauth_override_mode == "HOVER":
                 self.flight_mode = "CONTINGENCY_HOVER"
-                return Vec3(0.0, 0.0, 0.0), self.last_yaw_deg, rx_pkt, dropped_or_altered, seq_anomaly
+                self.last_vel_cmd = Vec3(0.0, 0.0, 0.0)
+                return self.last_vel_cmd, self.last_yaw_deg, rx_pkt, dropped_or_altered, seq_anomaly
             self.flight_mode = "CONTINGENCY_RTH" if self._unauth_override_mode == "RTH" else "UNAUTH_DIVERT"
-            return self._p_control_to(self._unauth_override_target, max_speed=8.0), self.last_yaw_deg, rx_pkt, dropped_or_altered, seq_anomaly
+            vel_out = self._p_control_to(self._unauth_override_target, max_speed=8.0)
+            self.last_vel_cmd = vel_out
+            return vel_out, self.last_yaw_deg, rx_pkt, dropped_or_altered, seq_anomaly
 
         self._hover_logged = False
 
@@ -435,6 +470,7 @@ class UAVNavigationAndGuidance:
             vz_corr = clamp(err_anchor.z * 0.9, -2.5, 2.5)
 
             total_vel = Vec3(cmd_v.x + vx_corr, cmd_v.y + vy_corr, cmd_v.z + vz_corr)
+            self.last_vel_cmd = total_vel
 
             return total_vel, self.last_yaw_deg, rx_pkt, dropped_or_altered, seq_anomaly
 
@@ -460,6 +496,7 @@ class UAVNavigationAndGuidance:
             )
 
         vel_cmd = self._p_control_to(guided_target, max_speed=8.5)
+        self.last_vel_cmd = vel_cmd
         return vel_cmd, self.last_yaw_deg, rx_pkt, dropped_or_altered, seq_anomaly
 
     def _p_control_to(self, target: Vec3, max_speed: float) -> Vec3:

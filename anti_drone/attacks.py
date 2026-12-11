@@ -233,6 +233,10 @@ class CyberattackEffectSimulator:
             return ready, (dropped_in or ready is None)
 
         if self.atk.attack_type == "replay":
+            if self.atk.replay_channel == "phone_sensors":
+                # Replay runs upstream on the in-memory phone_sensors channel;
+                # pass the resulting C2 packet through without double-replaying.
+                return packet, False
             # Replay captured old C2 packets recorded prior to attack launch.
             # Packets ARE delivered (not dropped — loss_rate stays 0%); freshness/sequence anomaly flags STALE_MESSAGE.
             if not self._replay_clip:

@@ -104,6 +104,7 @@ class AttackConfig:
     dos_latency_s: float = 1.2
     dos_blackout: bool = True
     replay_window_s: float = 10.0
+    replay_channel: str = "c2"  # c2 | phone_sensors
     unauth_command: str = "RTH"  # RTH | HOVER | DIVERT
     unauth_divert_target: Optional[Tuple[float, float, float]] = None
     target_requires_auth: bool = False
