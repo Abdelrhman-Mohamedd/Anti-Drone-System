@@ -51,11 +51,15 @@ def select_allowlisted_device(
     discovered: List[DiscoveredBleDevice],
     allowlist: DeviceAllowlist,
 ) -> Optional[DiscoveredBleDevice]:
-    """Return the first discovered device matching SERVICE_UUID and DeviceAllowlist, else None."""
+    """Return the first discovered device advertising SERVICE_UUID and matching allowlist.
+
+    Strictly requires SERVICE_UUID in the advertisement so random nearby devices are
+    ignored even if their name were similar. MAC address is optional (Android rotates RPAs).
+    """
     target_uuid = SERVICE_UUID.lower()
     for dev in discovered:
         uuids = {u.lower() for u in dev.service_uuids}
-        if uuids and target_uuid not in uuids:
+        if target_uuid not in uuids:
             continue
         if allowlist.matches_ble_device(address=dev.address, name=dev.name):
             return dev
@@ -78,7 +82,7 @@ class BlePhoneTransport(PhoneTransport):
     ) -> None:
         if not allowlist.is_configured():
             raise ValueError(
-                "BLE transport requires an explicit allowlist (allowed BLE name and/or MAC address). "
+                "BLE transport requires an explicit allowlist (--allow-name, plus optional --allow-addr). "
                 "Scanning and connecting to arbitrary devices is forbidden."
             )
         self.allowlist = allowlist
@@ -178,7 +182,13 @@ class BlePhoneTransport(PhoneTransport):
         self._reassembler = FrameReassembler()
 
         async with bleak.BleakClient(device.handle or device.address) as client:
-            mtu = int(getattr(client, "mtu_size", 247) or 247)
+            acquire_mtu = getattr(client, "_acquire_mtu", None)
+            if callable(acquire_mtu):
+                try:
+                    await acquire_mtu()
+                except Exception:
+                    pass
+            mtu = int(getattr(client, "mtu_size", 23) or 23)
             att_max = max(20, mtu - 3)
             with self._lock:
                 if self._has_connected_once:

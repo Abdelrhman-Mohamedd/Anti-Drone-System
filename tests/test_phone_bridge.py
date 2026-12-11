@@ -214,6 +214,17 @@ class TestPhoneProtocolAndAllowlist(unittest.TestCase):
         self.assertEqual(chosen.address, "AA:BB:CC:DD:EE:FF")
         self.assertEqual(chosen.rssi, -52)
 
+        # Android RPA MAC rotation: name + SERVICE_UUID + HELLO token works across arbitrary MACs
+        name_only_al = DeviceAllowlist.from_config(names=["Galaxy S21"], shared_token="stage42")
+        rpa1 = DiscoveredBleDevice(address="4E:12:9A:00:11:22", name="galaxy s21", service_uuids=(SERVICE_UUID,))
+        rpa2 = DiscoveredBleDevice(address="7A:88:CC:33:44:55", name="Galaxy S21", service_uuids=(SERVICE_UUID,))
+        no_svc = DiscoveredBleDevice(address="7A:88:CC:33:44:55", name="Galaxy S21", service_uuids=())
+        self.assertIsNone(select_allowlisted_device([no_svc], name_only_al))
+        self.assertEqual(select_allowlisted_device([rpa1], name_only_al), rpa1)
+        self.assertEqual(select_allowlisted_device([rpa2], name_only_al), rpa2)
+        ok_rot, _ = name_only_al.verify_hello(device_name="Galaxy S21", token="stage42", address=rpa2.address)
+        self.assertTrue(ok_rot)
+
     def test_ble_transport_mock_session_and_arrow_bearing(self) -> None:
         # Verify ShowcaseController rotating arrow math
         # Facing East (0 deg): goal directly North (90 deg ENU) is 90 deg to the LEFT (-90 deg screen clockwise)
@@ -721,6 +732,48 @@ class TestComplianceAndModuleSeparation(unittest.TestCase):
                     src,
                     f"Compliance violation: real transport {fpath.name} mentions forbidden keyword {kw!r}",
                 )
+
+    def test_android_app_compliance_and_protocol_parity(self) -> None:
+        app_root = REPO_ROOT / "android_app" / "app" / "src" / "main"
+        manifest = (app_root / "AndroidManifest.xml").read_text(encoding="utf-8")
+        # Compliance: Android 12+ BLE permissions present; NO location/GNSS permissions
+        self.assertIn("android.permission.BLUETOOTH_ADVERTISE", manifest)
+        self.assertIn("android.permission.BLUETOOTH_CONNECT", manifest)
+        self.assertNotIn("ACCESS_FINE_LOCATION", manifest)
+        self.assertNotIn("ACCESS_COARSE_LOCATION", manifest)
+
+        proto_kt = (app_root / "java" / "com" / "aeris" / "phoneuav" / "Protocol.kt").read_text(encoding="utf-8")
+        self.assertIn(SERVICE_UUID, proto_kt)
+        self.assertIn(CHAR_SENSORS_UUID, proto_kt)
+        self.assertIn(CHAR_DISPLAY_UUID, proto_kt)
+
+        ble_kt = (app_root / "java" / "com" / "aeris" / "phoneuav" / "BleGattServerTransport.kt").read_text(encoding="utf-8")
+        self.assertIn("setIncludeDeviceName(true)", ble_kt)
+        self.assertIn("CCCD_UUID", ble_kt)
+        self.assertIn("onMtuChanged", ble_kt)
+
+        main_kt = (app_root / "java" / "com" / "aeris" / "phoneuav" / "MainActivity.kt").read_text(encoding="utf-8")
+        self.assertIn("FLAG_KEEP_SCREEN_ON", main_kt)
+        self.assertNotIn("LocationManager", main_kt)
+
+        # Verify every R.id.* referenced in MainActivity.kt exists in activity_main.xml
+        import re
+        xml_layout = (app_root / "res" / "layout" / "activity_main.xml").read_text(encoding="utf-8")
+        xml_ids = set(re.findall(r'@\+id/([A-Za-z0-9_]+)', xml_layout))
+        used_ids = set(re.findall(r'R\.id\.([A-Za-z0-9_]+)', main_kt))
+        self.assertTrue(used_ids, "Expected R.id references in MainActivity.kt")
+        self.assertEqual(used_ids - xml_ids, set(), f"Missing XML IDs: {used_ids - xml_ids}")
+
+        # Verify every R.drawable.* referenced in MainActivity.kt exists in res/drawable
+        drawable_names = {p.stem for p in (app_root / "res" / "drawable").glob("*.xml")}
+        used_drawables = set(re.findall(r'R\.drawable\.([A-Za-z0-9_]+)', main_kt))
+        self.assertEqual(used_drawables - drawable_names, set(), f"Missing drawables: {used_drawables - drawable_names}")
+
+        # Verify Android transports contain zero radio-attack/tamper logic
+        for kt_name in ("BleGattServerTransport.kt", "UsbWsTransport.kt", "SensorStreamer.kt"):
+            src = (app_root / "java" / "com" / "aeris" / "phoneuav" / kt_name).read_text(encoding="utf-8").lower()
+            for bad in ("spoof", "jam", "deauth", "flood", "locationmanager"):
+                self.assertNotIn(bad, src, f"Compliance violation in {kt_name}: {bad!r}")
 
 
 if __name__ == "__main__":

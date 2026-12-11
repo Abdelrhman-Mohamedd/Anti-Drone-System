@@ -1,6 +1,6 @@
 # Bonus Hardware-in-the-Loop Demo — Phone-as-UAV over Bluetooth LE (`[SIMULATED]`)
 
-> **Scope & Status:** This bonus feature extends **AERIS (`Anti-Drone-System`, New York I-95)** with an optional hardware-in-the-loop (HIL) stage demo in which a Samsung Android phone streams real IMU/orientation samples to the laptop over Bluetooth Low Energy (BLE) — or USB WebSocket (`adb reverse`) backup, or a deterministic software emulator — to fly the **virtual UAV** in real time. All existing AERIS scenarios, 180-trial benchmarks (`results/summary.json`), and unit tests remain **unchanged**.
+> **Scope & Status:** This bonus feature extends **AERIS (`Anti-Drone-System`, New York I-95)** with an optional hardware-in-the-loop (HIL) stage demo in which a Samsung Android phone (tested target: **Samsung Galaxy S21**) streams real IMU/orientation samples to the laptop over Bluetooth Low Energy (BLE) — or USB WebSocket (`adb reverse`) backup, or a deterministic software emulator — to fly the **virtual UAV** in real time. All existing AERIS scenarios, 180-trial benchmarks (`results/summary.json`), and unit tests remain **unchanged**.
 
 ---
 
@@ -9,67 +9,39 @@
 1. **Plain data transport only:** Bluetooth LE (and USB WebSocket backup) is used **solely** as a plain data transport between **our own phone** and **our own laptop**. No attack, effect, test, or helper may jam, flood, deauthenticate, disconnect, delay, drop, or tamper with the BLE link or any other radio.
 2. **In-memory transforms only:** All cyberattack effects are pure in-memory Python transforms inside the laptop process, applied to data *after* it is received (`phone -> laptop`) or *before* display frames are sent (`laptop -> phone`).
 3. **Hardware untouched:** The phone's real hardware sensors are never modified. `RAW` is always the true hardware sensor value; `PERCEIVED` is the computed post-attack value actually consumed by the virtual UAV.
-4. **No real GNSS:** GNSS coordinates displayed on the phone are generated strictly by the laptop simulator (`to_geographic(p_reported)`) and explicitly labeled **`[SIMULATED]`**.
-5. **Allowlist only:** The laptop bridge connects **only** to an explicitly allowlisted BLE device name/address and requires a matching short shared session token in the initial `HELLO` frame. Arbitrary devices are ignored.
-6. **No rooting or system tampering:** Never root the phone, modify Android system components, or interact with third-party apps or devices.
+4. **No real GNSS:** GNSS coordinates displayed on the phone are generated strictly by the laptop simulator (`to_geographic(p_reported)`) and explicitly labeled **`[SIMULATED]`**. The Android app does **not** request `ACCESS_FINE_LOCATION` or touch `LocationManager`.
+5. **Allowlist only (Android MAC-rotation safe):** Android rotates BLE Random Private Addresses (RPA), so the laptop connects **only** to a device matching:
+   - Custom advertised 128-bit **`SERVICE_UUID`** (`7b9a0001-4a45-5249-5342-4c4550484f4e`),
+   - Explicitly allowlisted **BLE device name** (advertised in the BLE Scan Response, matched case-insensitively), and
+   - Matching **shared session token** verified in the initial `HELLO` frame.
+   Optional `--allow-addr` MAC filtering is supported for fixed-address test devices, but is **not** required on Android. Arbitrary devices are always ignored.
+6. **No rooting or system tampering:** Never root the phone, modify Android system components, use hidden Samsung service menus, or interact with third-party apps/devices.
 7. **Strict module separation (verified by AST tests):**
-   - Core attack and defense modules (`anti_drone/attacks.py`, `anti_drone/decision.py`, `anti_drone/monitoring.py`, `anti_drone/safety.py`) must **never** import `anti_drone.phone_bridge` or `bleak`.
-   - The transport package (`anti_drone/phone_bridge/transports/`) must **never** contain any attack, drop, delay, replay, or tamper logic.
+   - Core attack and defense modules (`anti_drone/attacks.py`, `anti_drone/decision.py`, `anti_drone/monitoring.py`, `anti_drone/safety.py`, `anti_drone/controller.py`, `anti_drone/physics.py`) must **never** import `anti_drone.phone_bridge` or `bleak`.
+   - The transport package (`anti_drone/phone_bridge/transports/`) and Android app (`android_app/`) must **never** contain any attack, drop, delay, replay, or tamper logic.
 8. **Honest labeling:** Every output, log record, and UI banner is labeled **`[SIMULATED]`**. No numbers are invented.
 
 ---
 
-## 2. B0 Feasibility Check (Host Machine Audit)
-
-Checked on host Linux (Arch/Omarchy):
-
-| Component | Status | Notes / Action Needed Before B2/B3 |
-|---|---|---|
-| Python runtime | **Ready** (`Python 3.14.8`) | Core, emulator, and pure-stdlib RFC 6455 USB WebSocket backup require **zero** external packages. |
-| Bluetooth adapter | **Present & unblocked** (`hci0`, `rfkill` soft/hard blocked = `no`) | Ensure BlueZ service is running (`bluetoothctl power on`) when testing on-device in B3. |
-| `bleak` (Python BLE central) | **Not installed yet** | Needed only for `--transport ble` on host: install inside a project venv (`python3 -m venv .venv-phone && .venv-phone/bin/pip install bleak`). `BleTransport` imports `bleak` lazily so core/emulator/WS tests run cleanly without it. |
-| Android toolchain (`java` JDK 17, `adb`, Android SDK cmdline-tools, `gradle`) | **Not installed yet** | Required for **B2** APK compilation & USB install. See Arch/Omarchy install steps below (do **not** run `sudo` without user confirmation). |
-| Existing AERIS baseline tests | **Passing** (`92` Python unit tests + `9` JS minimap tests) | Zero regressions allowed. |
-
-### Arch / Omarchy Toolchain Setup (for B2/B3 — Run Only with User Approval)
-```bash
-# 1. Install JDK 17 and Android platform-tools (adb) via pacman (requires sudo):
-sudo pacman -S --needed jdk17-openjdk android-tools bluez bluez-utils
-
-# 2. Ensure BlueZ adapter is powered on:
-sudo systemctl enable --now bluetooth
-bluetoothctl power on
-
-# 3. Install bleak in an isolated venv for BLE transport:
-python3 -m venv .venv-phone
-.venv-phone/bin/pip install bleak
-
-# 4. Install Android SDK command-line tools under ~/Android/Sdk (no sudo required):
-# Download commandlinetools-linux-*.zip into ~/Android/Sdk/cmdline-tools/latest
-# then run:
-#   sdkmanager --licenses
-#   sdkmanager "platforms;android-34" "build-tools;34.0.0"
-```
-
----
-
-## 3. Architecture & Minimal AERIS Integration
+## 2. Architecture & Minimal AERIS Integration
 
 ```text
-Samsung Android App (BLE GATT server or USB WS client)
+Samsung Galaxy S21 App (android_app/, native Kotlin + plain Android Views)
+   |  BLE GATT Server (SERVICE_UUID in adv + Name in scanResponse, CCCD 0x2902, onMtuChanged)
+   |  OR USB Backup (RFC 6455 WS client -> 127.0.0.1:8766 via `adb reverse`)
    |                                                ^
-   |  Plain transport (BLE bleak / USB adb+WS /     |  DISPLAY_FRAME (~10 Hz, 101 B)
-   |  Deterministic Emulator) — ZERO attack logic   |  (PERCEIVED sensors/cmd, [SIMULATED] GNSS,
-   v                                                |   arrow bearing, instruction, attack banner)
+   |  SENSOR_SAMPLE (~25 Hz, 71 B, chunked if       |  DISPLAY_FRAME (~10 Hz, 101 B)
+   |  MTU < 74) — ZERO attack logic                 |  (PERCEIVED sensors/cmd, [SIMULATED] GNSS,
+   v                                                |   rotating arrow, instruction, math caption)
 Laptop Bridge (anti_drone/phone_bridge/)
-   |-- allowlist.py (allowlisted name/MAC + shared session token)
-   |-- protocol.py  (compact binary frames + CRC-16 + MTU chunking)
+   |-- allowlist.py (SERVICE_UUID + Device Name + HELLO token; MAC optional)
+   |-- protocol.py  (compact binary frames + CRC-16/CCITT + MTU chunker/reassembler)
    |-- channel.py   (channel `phone_sensors` + pure in-memory PhoneSensorReplayHook [Act 1])
    |-- pilot.py     (ARM neutral pose, 5 deg deadzone, g*tan(theta) tilt->vel, stale failsafe)
-   |-- showcase.py  (stage state machine: guidance arrow + instruction codes + math captions)
+   |-- showcase.py  (stage state machine: rotating arrow + instruction codes + math captions)
    v
 Existing AERIS Closed-Loop Simulator (anti_drone/simulation.py, PILOT mode)
-   |-- controller.py (optional source_seq/timestamp passthrough + pilot_link_lost flag)
+   |-- controller.py (optional source_seq_anomaly/timestamp passthrough + pilot_link_lost flag)
    |-- attacks.py    (Act 1: replay_channel="phone_sensors" bypasses double C2 replay;
    |                  Act 2: existing unauthorized_cmd DIVERT with target_requires_auth=False/True)
    |-- monitoring.py (unchanged: STALE_MESSAGE, UNAUTH_COMMAND)
@@ -77,48 +49,165 @@ Existing AERIS Closed-Loop Simulator (anti_drone/simulation.py, PILOT mode)
    |                  EFFECT_VERIFIED / UNAUTH_ATTEMPT_OBSERVED -> SAFETY_AUTO_ABORT -> FINAL_OUTCOME)
    |-- safety.py     (unchanged: independent physical safety envelope on true state p_reference)
    v
-JSONL Run Log (runs/) + Optional Live WebSocket Stream (for 3D WebGL 2 Viewer in B4)
+JSONL Run Log (runs/) + Optional Local WebSocket Stream (for 3D WebGL 2 Viewer in B4)
 ```
 
-### Compact Binary Protocol (`anti_drone/phone_bridge/protocol.py`)
+### Compact Binary Protocol (`protocol.py` <-> `Protocol.kt`)
 - **Custom 128-bit GATT Service UUID:** `7b9a0001-4a45-5249-5342-4c4550484f4e`
-  - `SENSORS` (Notify, phone -> laptop, ~25 Hz): `7b9a0002-4a45-5249-5342-4c4550484f4e`
-  - `DISPLAY` (Write-Without-Response, laptop -> phone, ~10 Hz): `7b9a0003-4a45-5249-5342-4c4550484f4e`
-- **Frame header (7 B) + CRC-16/CCITT tail (2 B) = 9 B overhead:**
-  - `HELLO` (`0x01`, phone -> laptop): allowlist device name + short shared session token (~20–75 B).
-  - `SENSOR_SAMPLE` (`0x02`, phone -> laptop, ~25 Hz): `seq (u32)`, `t_ms (u32)`, `accel_xyz (3×f32)`, `gyro_xyz (3×f32)`, `quat_wxyz (4×f32)`, `mag_xyz (3×f32)`, `battery_pct (u8)`, `button_flags (u8)` → **62 B payload, 71 B total**.
-  - `DISPLAY_FRAME` (`0x03`, laptop -> phone, ~10 Hz): `seq (u32)`, `sim_t_ms (u32)`, `perceived_accel (3×f32)`, `perceived_gyro (3×f32)`, `perceived_euler_deg (3×f32)`, `perceived_cmd_vel (3×f32)`, `perceived_cmd_tilt_pr_deg (2×f32)`, `sim_gnss_lat_lon_alt (3×f32)`, `arrow_bearing_deg (f32)`, `delta_s (f32)`, 8 status/code bytes (`link_state`, `defense_state`, `act_code`, `banner_flags`, `instruction_code`, `outcome_code`, `safety_code`, `reserved`) → **92 B payload, 101 B total**.
-  - `HELLO_ACK` (`0x04`, laptop -> phone): `accepted (u8)`, `reason_code (u8)`, `act_code (u8)` → **3 B payload, 12 B total**.
-- **MTU & Chunking:** Negotiates MTU `>= 247` so both `SENSOR_SAMPLE` (71 B) and `DISPLAY_FRAME` (101 B) fit inside a **single** ATT packet. If an adapter negotiates a smaller MTU (e.g., 23 B), a lightweight 4-byte chunk envelope (`0xAE 0xCF msg_id idx_total`) transparently fragments and reassembles frames.
+  - `SENSORS` (Notify + CCCD `0x2902`, phone -> laptop, ~25 Hz): `7b9a0002-4a45-5249-5342-4c4550484f4e`
+  - `DISPLAY` (Write / Write-Without-Response, laptop -> phone, ~10 Hz): `7b9a0003-4a45-5249-5342-4c4550484f4e`
+- **Frame sizes (little-endian, 7 B header + payload + 2 B CRC-16/CCITT):**
+  - `HELLO` (`0x01`): device name + shared session token (~20–75 B)
+  - `SENSOR_SAMPLE` (`0x02`, ~25 Hz): **62 B payload -> 71 B total** (fits in 1 BLE packet when MTU >= 74; auto-chunked if MTU == 23)
+  - `DISPLAY_FRAME` (`0x03`, ~10 Hz): **92 B payload -> 101 B total** (fits in 1 BLE packet when MTU >= 104; auto-chunked if MTU == 23)
+  - `HELLO_ACK` (`0x04`): **3 B payload -> 12 B total**
 
 ---
 
-## 4. Control Mapping & Physical Rationale
+## 3. Control Mapping & Physical Rationale
 
-- **Neutral pose calibration (`ARM`):** Captures the comfortable held quaternion `q_neutral` and heading `heading_neutral_deg`. Subsequent tilts are measured relative to `q_neutral`: `q_rel = q_neutral⁻¹ * q_cur`.
-- **Tilt-to-velocity rationale:** A quadrotor tilted by angle $\theta$ produces horizontal acceleration $a \approx g \tan(\theta)$. `PhonePilot` applies a first-order mapping from relative pitch (forward/back) and relative roll (left/right) with a **5° dead zone**, saturating smoothly at AERIS's horizontal cruise limit (`±9.5 m/s` at `±30°` tilt, matching `physics.py` `max_horiz_speed = 9.5 m/s` and `safety.max_tilt_deg = 35°`).
-- **Inverse mapping (for `PERCEIVED CMD` display in Act 2):** Accepted velocity setpoints `(v_fwd, v_right)` map back to an equivalent tilt angle via the inverse `atan` curve so the phone shows the exact equivalent tilt commanded by a forged setpoint.
-- **No IMU position integration:** Double-integrating smartphone accelerometer readings drifts by metres within seconds; UAV position always comes from the simulator, never from walking with the phone.
-- **Yaw & altitude:** UAV heading tracks relative phone heading via rate-limited yaw (`±90 deg/s`); altitude holds by default (optional bounded climb/descend button flags).
-- **Stale-stream failsafe:** If the phone stream stops (`> 0.6 s` releases sticks; `> 2.0 s` triggers AERIS's native `CONTINGENCY_HOVER`, and `> 5.0 s` triggers `CONTINGENCY_RTH`), preventing runaway motion cleanly.
-
----
-
-## 5. Two Showcase Acts & Stage Demo Scenario
-
-- **Demo scenario (`anti_drone/phone_bridge/demo_scenario.py`):** Derived from `ny_i95` without altering the baseline `SiteGeometry` or quantitative benchmark results (`results/summary.json`). Starts at `(-450, -775, 96)` (~254 m SW of the refinery objective `(-245, -625, 92)`, `33.1 m` obstacle clearance) with `threat_detection_radius = 210 m` so a complete stage act runs smoothly in ~45–90 s. **Used only for live demos — never mixed into quantitative benchmark tables.**
-- **Act 1 — `replay` (`phone_sensors` channel):** Early scripted prompt asks the user to bank LEFT for ~8 s (recorded cleanly into the in-memory `phone_sensors` history buffer) before approaching the facility. Once `THREAT_IDENTIFIED` passes the authorization/safety gate, `PhoneSensorReplayHook` loops the recorded left-bank samples (`perceived(t) = raw(t - delta)`). Even as the user tilts FORWARD, the UAV banks left toward open airspace and AERIS raises `STALE_MESSAGE` → `EFFECT_VERIFIED`.
-- **Act 2 — `unauth_off` & `unauth_on` (`cmd_uplink` channel):** Reuses AERIS's `unauthorized_cmd` (`DIVERT` toward safe open corridor `(-520, -520, 98)`, `45.3 m` clearance, `authenticated=False`).
-  - `unauth_off` (`target_requires_auth=False`): Forged command accepted (`UNAUTH_CMD_ACCEPTED`), UAV diverts safely, phone displays forged velocity & equivalent tilt (`Your controls are being overridden`).
-  - `unauth_on` (`target_requires_auth=True`): Forged command rejected (`UNAUTH_CMD_REJECTED`, `UNAUTH_ATTEMPT_OBSERVED`), phone's `PERCEIVED` command matches genuine tilt, and UAV continues obeying the user.
+- **Neutral pose calibration (`ARM`):** Captures the comfortable held quaternion `q_neutral` and neutral heading `heading_neutral_deg`. Subsequent tilts are measured relative to `q_neutral`: `q_rel = q_neutral⁻¹ * q_cur`.
+- **Body-axis quaternion alignment (`SensorStreamer.kt`):** Android portrait device coordinates (`+X` right, `+Y` top, `+Z` out of screen) are mapped into AERIS aerospace body coordinates (`+x` forward = `+Y_and`, `+y` left = `-X_and`, `+z` up = `+Z_and`) via `q_body = (w, y_and, -x_and, z_and)`. Tilting the top of the phone down flies forward (`+pitch`), banking left banks left (`-roll`), and turning CCW yaws CCW (`+azimuth`).
+- **Tilt-to-velocity rationale:** A quadrotor tilted by angle $\theta$ accelerates horizontally by $a \approx g \tan(\theta)$. `PhonePilot` applies a first-order mapping with a **5° dead zone**, saturating smoothly at AERIS's horizontal cruise limit (`±9.5 m/s` at `±30°` tilt, matching `physics.py` `max_horiz_speed = 9.5 m/s`).
+- **Inverse mapping (for `PERCEIVED CMD` in Act 2):** Accepted velocity setpoints `(v_fwd, v_right)` invert via `atan` back to equivalent `(pitch_deg, roll_deg)` so forged setpoints display cleanly as an equivalent tilt on the phone.
+- **No IMU position integration:** Double-integrating smartphone accelerations drifts by metres within seconds; position comes solely from the simulator.
+- **Stale-stream failsafe:** Stopping the phone stream neutralizes sticks after `0.6 s`, triggers AERIS's `CONTINGENCY_HOVER` at `2.0 s`, and `CONTINGENCY_RTH` at `5.0 s`.
 
 ---
 
-## 6. Milestone Roadmap
+## 4. Build, Install & Run Commands (Samsung Galaxy S21)
 
-- **B0 (Done):** Feasibility audit, protocol sizing, non-invasive AERIS design, `docs/bonus_phone.md` skeleton.
-- **B1 (Next — Checkpoint 1):** Headless core (`protocol`, `allowlist`, `transports/{base,ws_rfc6455,ws_transport,ble_transport,emulator}`, `channel`, `pilot`, `demo_scenario`, `showcase`, `runner`, `run_phone_live.py`) + unit, AST separation, determinism, and end-to-end emulator tests.
-- **B2 (Checkpoint 2):** Native Kotlin Android app + Gradle CLI build + APK + on-device checklist.
-- **B3:** On-device BLE + USB (`adb reverse` + WS) integration fixes.
-- **B4:** WebGL 2 live phone panel & live viewer sync.
-- **B5:** Final documentation, Mermaid flowcharts, and report limitations paragraph.
+### Prerequisites (Installed by User — No `sudo` Run by Agent)
+- **JDK 17** (`java -version` -> OpenJDK 17)
+- **Android SDK** (`ANDROID_HOME=~/Android/Sdk`, with `platforms;android-34` and `build-tools;34.0.0`)
+- **`adb`** (`android-tools`), with USB Debugging enabled on the Samsung S21 and RSA debugging prompt accepted on the phone screen
+- **BLE Python environment:** `bleak` installed inside your `uv`-managed Python 3.12 virtualenv (e.g. `uv run --with bleak python ...` or `.venv/bin/python`)
+
+### Build & Install APK (`make app` / `make app-install`)
+Run from the repo root (`/home/fsociety/sem 7/CPS/proj/proj2/Anti-Drone-System`):
+```bash
+# 1. Verify Android SDK & connected Samsung S21
+export ANDROID_HOME="$HOME/Android/Sdk"
+adb devices   # should show your S21 as "device" (not "unauthorized")
+
+# 2. Build debug APK (first run automatically fetches pinned Gradle 8.7 gradle-wrapper.jar)
+make app
+# Equivalent direct command (once gradle-wrapper.jar is present):
+#   cd android_app && ./gradlew assembleDebug
+
+# 3. Install APK onto the Samsung S21 over USB
+make app-install
+# Equivalent direct command:
+#   adb install -r android_app/app/build/outputs/apk/debug/app-debug.apk
+```
+
+### Run Laptop Bridge — Primary BLE Mode (with `uv` Python 3.12 + `bleak`)
+1. Open **AERIS Phone UAV [SIM]** on the Samsung S21, grant **Nearby Devices** (`BLUETOOTH_ADVERTISE`, `BLUETOOTH_CONNECT`), leave mode on **BLE**, and read the exact **`BLE Name:`** shown in the app header (for example `Galaxy S21`).
+2. Start the laptop bridge using the exact BLE Name and Token (`demo123` default):
+```bash
+# Act 1: Replay on phone_sensors
+uv run python run_phone_live.py --transport ble --act replay --allow-name "Galaxy S21" --token demo123 --seed 1000
+
+# Act 2a: Unauthorized Command (auth OFF -> hijacked safely)
+uv run python run_phone_live.py --transport ble --act unauth_off --allow-name "Galaxy S21" --token demo123 --seed 1000
+
+# Act 2b: Unauthorized Command (auth ON -> rejected, obeys phone)
+uv run python run_phone_live.py --transport ble --act unauth_on --allow-name "Galaxy S21" --token demo123 --seed 1000
+```
+
+### Run Laptop Bridge — USB WebSocket Backup (`adb reverse`, Zero External Python Deps)
+```bash
+# 1. Forward phone loopback port 8766 -> laptop loopback port 8766 over USB cable
+make usb-reverse
+# (equivalent: adb reverse tcp:8766 tcp:8766)
+
+# 2. Tap "USB WS" -> "START" on the phone app, then run on laptop (pure stdlib python3 works):
+python3 run_phone_live.py --transport ws --act replay --allow-name "Galaxy S21" --token demo123 --seed 1000
+```
+
+### Run Without Phone (Deterministic Software Emulator)
+```bash
+python3 run_phone_live.py --transport emulator --act replay --seed 1000 --fast
+python3 run_phone_live.py --transport emulator --act unauth_off --seed 1000 --fast
+python3 run_phone_live.py --transport emulator --act unauth_on --seed 1000 --fast
+```
+
+---
+
+## 5. On-Device Checklist (Checkpoint 2 — Samsung Galaxy S21)
+
+Fill this out after running `make app` and `make app-install`:
+
+```text
+[ ] `make app` compiles `android_app/app/build/outputs/apk/debug/app-debug.apk` cleanly
+[ ] `adb devices` shows S21 authorized and `make app-install` succeeds
+[ ] App launches, stays awake (screen does not dim/sleep), asks for Android 12+ Nearby Devices permissions
+[ ] Live RAW Accelerometer, Gyroscope, Rotation (Az/Pi/Ro), and Magnetometer tiles update smoothly
+[ ] BLE advertising starts; header displays BLE Name (and `GAME_ROTATION_VECTOR` or `ROTATION_VECTOR`)
+[ ] Laptop bridge connects over BLE using `--allow-name "<BLE Name>" --token demo123` (no MAC required)
+[ ] Rotating/reconnecting BLE (new Android RPA MAC) still connects cleanly via SERVICE_UUID + Name + Token
+[ ] Non-allowlisted nearby devices are ignored; wrong `--token` shows "ALLOWLIST / TOKEN REJECTED" on phone
+[ ] MTU negotiates >= 247 (shown in header `MTU: 247` or `517`); sensor stream rate is steady (~25 Hz)
+[ ] Pressing ARM calibrates neutral pose; tilting forward/left/right and turning yaw drives the virtual UAV
+[ ] DISPLAY frames update the phone (~10 Hz): PERCEIVED tiles, [SIMULATED] GNSS, rotating arrow, instruction text
+[ ] Act 1 (replay): early left bank is recorded; when replay fires, RAW and PERCEIVED diverge & banner shows `perceived(t) = raw(t - delta), delta = ... s`
+[ ] Act 2 (unauth_off): banner shows `forged setpoint accepted`, PERCEIVED cmd flips to forged velocity/tilt, UAV diverts safely
+[ ] Act 2 (unauth_on): banner shows `FORGED CMD REJECTED (auth=ON)`, PERCEIVED cmd matches genuine phone tilt
+[ ] Unplug/stop test: stopping app or turning off transport triggers CONTINGENCY_HOVER (2 s) -> CONTINGENCY_RTH (5 s) cleanly without crashing laptop
+[ ] USB backup transport (`make usb-reverse` + phone `USB WS` mode + `--transport ws`) works end-to-end
+```
+
+---
+
+## 6. Troubleshooting (BlueZ Cache, Android 12+ Permissions, MTU, USB)
+
+### 1. BlueZ GATT Cache & Stale Service Discovery (Linux / Arch / Omarchy)
+BlueZ caches GATT attribute tables aggressively per address and can sometimes keep stale characteristics or fail to see a newly advertised service:
+- Verify the adapter is powered and BlueZ is healthy:
+  ```bash
+  bluetoothctl show
+  bluetoothctl power on
+  ```
+- If `bleak` connects once and then fails with `Characteristic ... not found` or `org.bluez.Error.Failed` after reinstalling the APK:
+  1. Toggle **BLE -> USB WS -> BLE** (or force-stop & reopen the phone app) so Android rotates its RPA and restarts the GATT server.
+  2. Remove cached device entries in BlueZ:
+     ```bash
+     bluetoothctl devices
+     bluetoothctl remove <OLD_MAC>
+     ```
+  3. If BlueZ itself gets wedged after repeated GATT server restarts, restart the BlueZ daemon (`sudo systemctl restart bluetooth` — run manually when needed).
+- **Name mismatch:** Android's `scanResponse` advertises the phone's **system Bluetooth name** (shown right next to `BLE Name:` in the app header). Always pass that exact string to `--allow-name "..."` (case-insensitive, spaces preserved in quotes).
+
+### 2. Android 12+ (One UI / Samsung S21) Permissions & Background Throttling
+- **Permissions denied or silent advertising failure (`code=1` / `code=3`):**
+  - Go to **Settings -> Apps -> AERIS Phone UAV [SIM] -> Permissions -> Nearby devices -> Allow**.
+  - Make sure Bluetooth is turned **ON** in Quick Settings.
+  - Note: Location permission is intentionally **NOT** requested or required (`minSdk 26`, Android 12+ uses `BLUETOOTH_ADVERTISE` + `BLUETOOTH_CONNECT`).
+- **Samsung One UI battery throttling:** Keep the app in the foreground (the app sets `FLAG_KEEP_SCREEN_ON` automatically). If sensors pause when dim, set **Settings -> Apps -> AERIS Phone UAV [SIM] -> Battery -> Unrestricted**.
+- **Duplicate/stale BLE advertiser:** If you get `BLE Advertise failed (code=3)` (`ADVERTISE_FAILED_ALREADY_STARTED`), tap **START** or restart the app cleanly.
+
+### 3. BLE MTU Negotiation & Automatic Chunking Fallback
+- **Expected:** Linux BlueZ + Samsung S21 typically negotiate **MTU 247–517** automatically on connect (`MTU: 247` or `517` shown in the app header). At MTU >= 104, every `SENSOR_SAMPLE` (71 B) and `DISPLAY_FRAME` (101 B) fits in a **single** ATT packet with zero chunking overhead.
+- **If MTU stays at 23:** Both `BleGattServerTransport.kt` (`onMtuChanged`) and `ble_transport.py` (`FrameChunker` / `FrameReassembler`) automatically chunk frames into 20-byte ATT payloads (`0xAE 0xCF` header). Throughput is still functional (~10–15 Hz), though slightly higher latency. Reconnecting or keeping the S21 within 2–3 m usually restores MTU 247+.
+- **If BLE congestion occurs on stage:** Flip immediately to the **USB WebSocket backup** (`make usb-reverse`, tap **USB WS -> START**, run `--transport ws`) — same binary protocol, zero radio contention, sub-millisecond latency.
+
+### 4. USB `adb` & `adb reverse` Checks
+- If `adb devices` shows `unauthorized`: unlock the S21 screen and accept **"Allow USB debugging"** (check *Always allow from this computer*).
+- If `adb devices` shows nothing: switch USB mode to **Transferring files (MTP)** and use a data-capable USB-C cable (some charging-only cables lack data pins).
+- Verify forwarding is active before starting `--transport ws`:
+  ```bash
+  make usb-reverse
+  # Expected output: UsbFfs tcp:8766 tcp:8766
+  ```
+- Note: unplugging and re-plugging the USB cable clears `adb reverse`; re-run `make usb-reverse` after reconnecting.
+
+---
+
+## 7. Milestone Roadmap
+
+- **B0 (Done):** Feasibility audit, protocol sizing, non-invasive AERIS design, `docs/bonus_phone.md`.
+- **B1 (Done — Checkpoint 1):** Headless core (`protocol`, `allowlist`, `transports/{ble,ws,emulator}`, `channel`, `pilot`, `demo_scenario`, `showcase`, `runner`, `run_phone_live.py`) + 17 tests (`109/109` Python + `9/9` JS + 180-trial benchmark reproduction passing).
+- **B2 (Done — Checkpoint 2):** Native Kotlin Android app (`android_app/`, plain Views, AGP 8.5.2, compileSdk 34, minSdk 26, Gradle 8.7 wrapper, BLE GATT server + USB WS client) + `Makefile` + on-device checklist & troubleshooting.
+- **B3 (Next after on-device test):** Integration fixes from Samsung S21 on-device testing; end-to-end verification over BLE and USB WS.
+- **B4:** AERIS WebGL 2 live phone mode + RAW vs. PERCEIVED panel.
+- **B5:** Final docs, Mermaid flowcharts, and report limitations paragraph.

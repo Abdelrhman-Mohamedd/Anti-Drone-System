@@ -43,8 +43,18 @@ def main(argv: Optional[list[str]] = None) -> int:
         help="Showcase act to run (replay | unauth_off | unauth_on)",
     )
     parser.add_argument("--seed", type=int, default=1000, help="Deterministic simulation seed (default: 1000)")
-    parser.add_argument("--allow-name", action="append", default=[], help="Allowlisted phone BLE/WS device name")
-    parser.add_argument("--allow-addr", action="append", default=[], help="Allowlisted phone BLE MAC address")
+    parser.add_argument(
+        "--allow-name",
+        action="append",
+        default=[],
+        help="Allowlisted phone BLE/WS device name (primary for Android; MAC rotates)",
+    )
+    parser.add_argument(
+        "--allow-addr",
+        action="append",
+        default=[],
+        help="Optional allowlisted BLE MAC address (not recommended on Android due to RPA rotation)",
+    )
     parser.add_argument("--token", default="", help="Shared session token verified in HELLO frame")
     parser.add_argument("--ws-port", type=int, default=8766, help="Loopback port for USB adb-reverse WS transport")
     parser.add_argument("--viewer-ws-port", type=int, default=0, help="Optional loopback WS port for 3D viewer live feed")
