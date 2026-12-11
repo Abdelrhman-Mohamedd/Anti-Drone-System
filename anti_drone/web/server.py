@@ -387,8 +387,10 @@ class SimulationControllerState:
         start_live_pilot: bool = False,
         default_world: str = "ny_i95",
         clear_photos_on_start: bool = False,
+        phone_bridge: Any = None,
     ) -> None:
         self.lock = threading.RLock()
+        self.phone_bridge = phone_bridge
         self.results_dir = results_dir or Path("results")
         self.photos_dir = self.results_dir / "mission-photos"
         self.photo_name = re.compile(r"mission-[a-z_]+-[0-9]+(?:[.][0-9]+)?s-[a-f0-9]{32}[.]png")
@@ -425,6 +427,8 @@ class SimulationControllerState:
         self.pilot_input_timeout_s = 0.6
         self.evaluation_lock = threading.Lock()
         self._stop_event = threading.Event()
+        if self.phone_bridge is not None:
+            self.phone_bridge.start(self)
         self._thread = threading.Thread(target=self._loop, daemon=True)
         self._thread.start()
 
@@ -492,20 +496,28 @@ class SimulationControllerState:
     def shutdown(self) -> None:
         self._stop_event.set()
         self._thread.join(timeout=2.0)
+        if self.phone_bridge is not None:
+            self.phone_bridge.stop()
 
     def _loop(self) -> None:
         while not self._stop_event.is_set():
             with self.lock:
                 dt_sleep = self.engine.cfg.dt
-                self._expire_pilot_input_locked()
-                if self.running and not self.engine.finished:
-                    steps = max(1, int(round(self.sim_speed)))
-                    for _ in range(steps):
-                        if not self.engine.finished:
-                            self.engine.step()
-                    if self.engine.finished:
-                        self.running = False
-                        self._record_finished_run_locked()
+                if self.phone_bridge is not None:
+                    should_step = self.phone_bridge.pre_step_locked(self)
+                    if should_step and not self.engine.finished:
+                        self.engine.step()
+                        self.phone_bridge.post_step_locked(self)
+                else:
+                    self._expire_pilot_input_locked()
+                    if self.running and not self.engine.finished:
+                        steps = max(1, int(round(self.sim_speed)))
+                        for _ in range(steps):
+                            if not self.engine.finished:
+                                self.engine.step()
+                        if self.engine.finished:
+                            self.running = False
+                            self._record_finished_run_locked()
             time.sleep(max(0.02, min(0.1, dt_sleep)))
 
     def _expire_pilot_input_locked(self) -> None:
@@ -544,7 +556,18 @@ class SimulationControllerState:
             state["armed_attack"] = copy.deepcopy(self._armed_attack_snapshot) if is_armed else None
             state["run_history"] = self.run_history[:15]
             state["last_eval_summary"] = self.last_eval["summary"] if self.last_eval else None
+            state["phone_hil"] = self.phone_bridge.get_state(self) if self.phone_bridge is not None else None
             return state
+
+    def handle_phone(self, body: Dict[str, Any]) -> Dict[str, Any]:
+        if self.phone_bridge is None:
+            raise ValueError("Phone HIL bridge is not enabled (start run_gui.py with --phone-transport)")
+        action = str(body.get("action", ""))
+        if action == "set_act":
+            return self.phone_bridge.set_act(self, str(body.get("act", "")))
+        if action == "reset":
+            return self.phone_bridge.reset_act(self)
+        raise ValueError("Unknown phone action (use set_act or reset)")
 
     def handle_control(self, body: Dict[str, Any]) -> Dict[str, Any]:
         _validate_control(body)
@@ -1294,6 +1317,8 @@ def _make_handler(ctrl: SimulationControllerState, lab: LabAccess | None = None)
                     self._send_json(ctrl.handle_attack(body))
                 elif path == "/api/evaluate":
                     self._send_json(ctrl.handle_evaluate(body))
+                elif path == "/api/phone":
+                    self._send_json(ctrl.handle_phone(body))
                 else:
                     self._send_json({"error": "Unknown endpoint"}, HTTPStatus.NOT_FOUND)
             except RequestBodyTooLarge as exc:
@@ -1314,12 +1339,14 @@ def create_server(
     lan_enabled: bool = False,
     default_world: str = "ny_i95",
     clear_photos_on_start: bool = False,
+    phone_bridge: Any = None,
 ) -> Tuple[ThreadingHTTPServer, SimulationControllerState]:
     ctrl = SimulationControllerState(
         results_dir=results_dir,
         start_live_pilot=start_live_pilot,
         default_world=default_world,
         clear_photos_on_start=clear_photos_on_start,
+        phone_bridge=phone_bridge,
     )
     lab = LabAccess(enabled=lan_enabled)
     try:

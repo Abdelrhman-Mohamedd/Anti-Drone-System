@@ -43,7 +43,66 @@ def main() -> None:
         default="ny_i95",
         help="Initial 3D geographic environment (default: ny_i95)",
     )
+    parser.add_argument(
+        "--phone-transport",
+        choices=("ble", "ws", "emulator"),
+        default=None,
+        help="Optional Phone-as-UAV HIL transport linked live to the 3D Web UI",
+    )
+    parser.add_argument(
+        "--phone-act",
+        choices=("replay", "unauth_off", "unauth_on"),
+        default="replay",
+        help="Initial Phone-as-UAV showcase act (default: replay)",
+    )
+    parser.add_argument(
+        "--phone-allow-name",
+        action="append",
+        default=[],
+        help="Allowlisted phone BLE/WS device name (primary for Android; MAC rotates)",
+    )
+    parser.add_argument(
+        "--phone-allow-addr",
+        action="append",
+        default=[],
+        help="Optional allowlisted phone BLE MAC address",
+    )
+    parser.add_argument(
+        "--phone-token",
+        default="demo123",
+        help="Shared session token verified in HELLO frame (default: demo123)",
+    )
+    parser.add_argument(
+        "--phone-ws-port",
+        type=int,
+        default=8766,
+        help="Loopback port for USB adb-reverse WS transport (default: 8766)",
+    )
+    parser.add_argument(
+        "--phone-seed",
+        type=int,
+        default=1000,
+        help="Deterministic seed for Phone-as-UAV demo session (default: 1000)",
+    )
     args = parser.parse_args()
+
+    phone_bridge = None
+    if args.phone_transport is not None:
+        from anti_drone.phone_bridge.allowlist import DeviceAllowlist
+        from anti_drone.phone_bridge.web_bridge import PhoneWebBridge
+
+        allowlist = DeviceAllowlist.from_config(
+            addresses=args.phone_allow_addr,
+            names=args.phone_allow_name,
+            shared_token=args.phone_token,
+        )
+        phone_bridge = PhoneWebBridge(
+            transport_name=args.phone_transport,
+            act=args.phone_act,
+            seed=args.phone_seed,
+            allowlist=allowlist,
+            ws_port=args.phone_ws_port,
+        )
 
     try:
         bind_host = "0.0.0.0" if args.lan else args.host
@@ -54,8 +113,9 @@ def main() -> None:
             lan_enabled=args.lan,
             default_world=args.world,
             clear_photos_on_start=True,
+            phone_bridge=phone_bridge,
         )
-    except OSError as error:
+    except (OSError, ValueError, RuntimeError) as error:
         parser.exit(1, f"Could not start the server: {error}\nTry --port 0 to use an available port.\n")
     port = server.server_address[1]
     browser_host = "127.0.0.1" if bind_host in ("0.0.0.0", "") else bind_host
@@ -63,6 +123,12 @@ def main() -> None:
     stop = threading.Event()
     readiness = threading.Thread(target=announce_ready, args=(url, not args.no_browser, stop), daemon=True)
     print(f"Starting simulator at {url} [SIMULATION ONLY]", flush=True)
+    if args.phone_transport is not None:
+        print(
+            f"Phone HIL active: transport={args.phone_transport} act={args.phone_act} "
+            f"allow_names={args.phone_allow_name or '(any)'} [SIMULATED]",
+            flush=True,
+        )
     if args.lan:
         print("Paired lab mode: use the host screen to create a temporary pairing code.", flush=True)
         for address in lan_addresses():

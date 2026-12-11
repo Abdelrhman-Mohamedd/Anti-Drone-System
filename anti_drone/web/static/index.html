@@ -194,6 +194,44 @@
                 </div>
               </details>
             </div>
+
+            <!-- Phone-as-UAV Live HIL Panel (only shown when run_gui.py starts with --phone-transport) -->
+            <div class="card phone-hil-card" id="phone-hil-card" hidden>
+              <div class="card-head">
+                <div class="phone-hil-title">
+                  <h2>Phone-as-UAV Live Bridge</h2>
+                  <span class="tag" id="phone-hil-link">WAITING</span>
+                </div>
+                <div class="phone-hil-acts" role="group" aria-label="Phone HIL showcase acts">
+                  <button type="button" class="btn-xs phone-act-btn" data-phone-act="replay">Act 1 · Replay</button>
+                  <button type="button" class="btn-xs phone-act-btn" data-phone-act="unauth_off">Act 2 · Auth OFF</button>
+                  <button type="button" class="btn-xs phone-act-btn" data-phone-act="unauth_on">Act 2 · Auth ON</button>
+                  <button type="button" class="btn-xs" id="btn-phone-reset">Reset</button>
+                </div>
+              </div>
+
+              <div class="phone-hil-body">
+                <div class="phone-hil-reticle-wrap">
+                  <canvas id="phone-hil-reticle" width="136" height="136" aria-label="Hand tilt versus UAV perceived tilt"></canvas>
+                  <div class="phone-hil-legend">
+                    <span><i class="dot-hand"></i>Hand (RAW)</span>
+                    <span><i class="dot-uav"></i>UAV (Perceived)</span>
+                  </div>
+                </div>
+
+                <div class="phone-hil-info">
+                  <div class="phone-hil-banner" id="phone-hil-banner">STANDBY [SIMULATED]</div>
+                  <div class="phone-hil-instruction" id="phone-hil-instruction">Connect phone and press ARM to begin.</div>
+                  <div class="phone-hil-caption mono" id="phone-hil-caption">—</div>
+                  <div class="phone-hil-grid">
+                    <div class="kv"><div class="k">RAW Tilt (P / R)</div><div class="v mono" id="phone-hil-raw-tilt">—</div></div>
+                    <div class="kv"><div class="k">UAV Perceived (P / R)</div><div class="v mono" id="phone-hil-perc-tilt">—</div></div>
+                    <div class="kv"><div class="k">Accepted Cmd (m/s)</div><div class="v mono" id="phone-hil-cmd">—</div></div>
+                    <div class="kv"><div class="k">Hand vs. UAV Ghost</div><div class="v mono" id="phone-hil-div">—</div></div>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
 
           <!-- Right column: 3D Tracking Map & Launch Point + Pilot & Controller -->

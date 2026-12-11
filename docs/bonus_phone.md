@@ -101,7 +101,24 @@ make app-install
 #   adb install -r android_app/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-### Run Laptop Bridge — Primary BLE Mode (with `uv` Python 3.12 + `bleak`)
+### Run Linked Live to the 3D WebGL 2 UI (Recommended for Stage Demo!)
+Launch AERIS's full 3D New York I-95 Flight Studio linked directly to your Samsung S21 — shows the real 3D UAV, holographic hand-intended ghost drone during attacks, live 2D/3D street map, RAW vs. PERCEIVED reticle panel, Live Monitor timeline, and 1-click Act switching (`Act 1 Replay` / `Act 2 Auth OFF` / `Act 2 Auth ON`):
+
+```bash
+# Primary BLE + 3D Web UI (http://127.0.0.1:8765):
+uv run --with bleak python run_gui.py --port 8765 \
+  --phone-transport ble --phone-act replay --phone-allow-name "Mustafa's S21" --phone-token demo123
+
+# Wired USB WebSocket backup + 3D Web UI:
+make usb-reverse
+python3 run_gui.py --port 8765 \
+  --phone-transport ws --phone-act replay --phone-allow-name "Mustafa's S21" --phone-token demo123
+
+# Phone-less emulator + 3D Web UI (rehearsal):
+python3 run_gui.py --port 8765 --phone-transport emulator --phone-act replay
+```
+
+### Run Headless Laptop Bridge — Primary BLE Mode (with `uv` Python 3.12 + `bleak`)
 1. Open **AERIS Phone UAV [SIM]** on the Samsung S21, grant **Nearby Devices** (`BLUETOOTH_ADVERTISE`, `BLUETOOTH_CONNECT`), leave mode on **BLE**, and read the exact **`BLE Name:`** shown in the app header (for example `Galaxy S21`).
 2. Start the laptop bridge using the exact BLE Name and Token (`demo123` default):
 ```bash

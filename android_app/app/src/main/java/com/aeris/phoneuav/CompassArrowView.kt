@@ -10,8 +10,8 @@ import android.view.View
 import kotlin.math.min
 
 /**
- * Custom Canvas compass/guidance arrow rotating to `bearingDeg`
- * (0 deg = straight ahead toward facility, +90 = right, -90 = left).
+ * Clean avionics target-bearing dial rotating to `bearingDeg`
+ * (0 deg = facility straight ahead, +90 = turn right, -90 = turn left).
  */
 class CompassArrowView @JvmOverloads constructor(
     context: Context,
@@ -28,21 +28,30 @@ class CompassArrowView @JvmOverloads constructor(
         set(value) {
             field = value
             arrowPaint.color = value
-            ringPaint.color = value
             invalidate()
         }
 
-    private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = 4f
-        color = Color.parseColor("#38BDF8")
-        alpha = 180
+    private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = Color.parseColor("#0C1016")
     }
 
-    private val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 3f
-        color = Color.parseColor("#64748B")
+        strokeWidth = 2.5f
+        color = Color.parseColor("#26303E")
+    }
+
+    private val tickMajorPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 2.5f
+        color = Color.parseColor("#475569")
+    }
+
+    private val tickMinorPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.5f
+        color = Color.parseColor("#25303F")
     }
 
     private val arrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -50,9 +59,9 @@ class CompassArrowView @JvmOverloads constructor(
         color = Color.parseColor("#38BDF8")
     }
 
-    private val centerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val pivotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
-        color = Color.parseColor("#0A0E14")
+        color = Color.parseColor("#0C1016")
     }
 
     private val arrowPath = Path()
@@ -61,29 +70,38 @@ class CompassArrowView @JvmOverloads constructor(
         super.onDraw(canvas)
         val cx = width * 0.5f
         val cy = height * 0.5f
-        val r = min(cx, cy) - 10f
-        if (r <= 8f) return
+        val r = min(cx, cy) - 14f
+        if (r <= 12f) return
 
-        // Outer compass ring and N/E/S/W cardinal ticks
+        canvas.drawCircle(cx, cy, r, bgPaint)
         canvas.drawCircle(cx, cy, r, ringPaint)
-        for (i in 0 until 4) {
+
+        // 12 bezel ticks (every 30 deg)
+        for (i in 0 until 12) {
             canvas.save()
-            canvas.rotate(i * 90f, cx, cy)
-            canvas.drawLine(cx, cy - r, cx, cy - r + 10f, tickPaint)
+            canvas.rotate(i * 30f, cx, cy)
+            val major = (i % 3 == 0)
+            canvas.drawLine(
+                cx,
+                cy - r + 2f,
+                cx,
+                cy - r + (if (major) 12f else 7f),
+                if (major) tickMajorPaint else tickMinorPaint
+            )
             canvas.restore()
         }
 
-        // Rotating guidance arrow
+        // Sharp aircraft chevron pointer
         canvas.save()
         canvas.rotate(bearingDeg, cx, cy)
         arrowPath.reset()
-        arrowPath.moveTo(cx, cy - r * 0.78f)
-        arrowPath.lineTo(cx + r * 0.34f, cy + r * 0.48f)
-        arrowPath.lineTo(cx, cy + r * 0.22f)
-        arrowPath.lineTo(cx - r * 0.34f, cy + r * 0.48f)
+        arrowPath.moveTo(cx, cy - r * 0.68f)
+        arrowPath.lineTo(cx + r * 0.30f, cy + r * 0.38f)
+        arrowPath.lineTo(cx, cy + r * 0.16f)
+        arrowPath.lineTo(cx - r * 0.30f, cy + r * 0.38f)
         arrowPath.close()
         canvas.drawPath(arrowPath, arrowPaint)
-        canvas.drawCircle(cx, cy, r * 0.11f, centerPaint)
+        canvas.drawCircle(cx, cy + r * 0.04f, r * 0.08f, pivotPaint)
         canvas.restore()
     }
 }

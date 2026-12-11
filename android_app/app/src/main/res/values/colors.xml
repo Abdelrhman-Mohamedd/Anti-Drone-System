@@ -1,15 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bg_root">#0A0E14</color>
-    <color name="bg_tile">#131A24</color>
-    <color name="bg_tile_attack">#2B1910</color>
-    <color name="border_tile">#283548</color>
+    <color name="bg_root">#090B0E</color>
+    <color name="bg_tile">#12161C</color>
+    <color name="bg_recessed">#0C1016</color>
+    <color name="bg_tile_attack">#241709</color>
+    <color name="bg_tile_danger">#260F12</color>
+    <color name="bg_tile_ok">#0D2118</color>
+    <color name="border_tile">#202733</color>
     <color name="border_attack">#F59E0B</color>
-    <color name="text_primary">#E6EDF7</color>
-    <color name="text_muted">#8DA0B8</color>
+    <color name="border_danger">#EF4444</color>
+    <color name="border_ok">#10B981</color>
+    <color name="divider">#1B222C</color>
+    <color name="text_primary">#F1F5F9</color>
+    <color name="text_secondary">#CBD5E1</color>
+    <color name="text_muted">#7C8B9E</color>
     <color name="accent_cyan">#38BDF8</color>
-    <color name="accent_green">#22C55E</color>
+    <color name="accent_green">#10B981</color>
     <color name="accent_amber">#F59E0B</color>
     <color name="accent_red">#EF4444</color>
-    <color name="accent_purple">#A78BFA</color>
 </resources>

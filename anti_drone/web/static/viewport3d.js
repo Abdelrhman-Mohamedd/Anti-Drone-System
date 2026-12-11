@@ -3323,6 +3323,24 @@
         this._drawDronePBR(repDraw, attDraw, gScale, vp, lightVP, eye, sunDir, shadowRadius, true);
       }
 
+      // Phone HIL: render holographic ghost drone at the user's hand-intended position
+      // whenever Replay or Unauthorized Command diverges the actual UAV from hand input.
+      const phoneHil = this.state && this.state.phone_hil;
+      if (
+        !awaitingStart &&
+        !spoofVisualActive &&
+        phoneHil &&
+        phoneHil.enabled &&
+        phoneHil.intended_pos &&
+        phoneHil.intended_divergence_m > 1.8
+      ) {
+        const iPos = phoneHil.intended_pos;
+        const attDraw = this._smoothAtt || (l && l.attitude) || { roll_deg: 0, pitch_deg: 0, yaw_deg: 0 };
+        const dGhost = Math.hypot(eye.x - iPos.x, eye.y - iPos.y, eye.z - iPos.z);
+        const gScale = dGhost <= 14.0 ? 1.0 : clamp(1.0 + (dGhost - 14.0) * 0.025, 1.0, 5.2);
+        this._drawDronePBR(iPos, attDraw, gScale, vp, lightVP, eye, sunDir, shadowRadius, true);
+      }
+
       if (this.geofenceMesh && this.showGeofence) {
         gl.useProgram(this.worldProg);
         this._drawWorldMesh(this.geofenceMesh, ident);

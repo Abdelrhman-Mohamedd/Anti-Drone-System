@@ -1179,6 +1179,7 @@
     updateKeycapVisuals();
 
     if (!latestState || pilotRequestInFlight) return;
+    if (latestState.phone_hil && latestState.phone_hil.enabled) return;
     const sessionStarted = latestState.session_started !== false;
     const inFlightTab = $("tab1").classList.contains("active") && !document.hidden && inputWindowActive;
     const isPilot = latestState.pilot_session && $("t1-mode").value === "PILOT";
@@ -1732,6 +1733,7 @@
     updateHud(state, l);
     updateMissionPhoto(state);
     renderAttackLab(state);
+    renderPhoneHil(state);
 
     if (l) {
       const refGeo = l.p_reference_geo || toGeographic(l.p_reference.x, l.p_reference.y);
@@ -2249,6 +2251,129 @@
     });
 
     refreshLabStatus();
+
+    document.querySelectorAll(".phone-act-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const act = btn.getAttribute("data-phone-act");
+        if (!act) return;
+        try {
+          renderState(await api("/api/phone", "POST", { action: "set_act", act }));
+        } catch (_) {}
+      });
+    });
+    const btnPhoneReset = $("btn-phone-reset");
+    if (btnPhoneReset) {
+      btnPhoneReset.addEventListener("click", async () => {
+        try {
+          renderState(await api("/api/phone", "POST", { action: "reset" }));
+        } catch (_) {}
+      });
+    }
+  }
+
+  function drawPhoneReticle(canvas, rawPR, uavPR, tone) {
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const w = canvas.width, h = canvas.height, cx = w / 2, cy = h / 2, r = w * 0.42;
+    ctx.clearRect(0, 0, w, h);
+
+    // Subtle instrument grid + 5 deg deadzone + 30 deg limit
+    ctx.strokeStyle = "#243040";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.moveTo(cx - r, cy); ctx.lineTo(cx + r, cy);
+    ctx.moveTo(cx, cy - r); ctx.lineTo(cx, cy + r);
+    ctx.stroke();
+
+    ctx.strokeStyle = "#334155";
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * (5 / 30), 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    const clamp30 = (v) => Math.max(-30, Math.min(30, Number(v) || 0));
+    // Roll -> +X right; Pitch -> -Y up (forward = up on screen)
+    const hx = cx + (clamp30(rawPR[1]) / 30) * r;
+    const hy = cy - (clamp30(rawPR[0]) / 30) * r;
+    const ux = cx + (clamp30(uavPR[1]) / 30) * r;
+    const uy = cy - (clamp30(uavPR[0]) / 30) * r;
+
+    const diverged = Math.hypot(hx - ux, hy - uy) > 8;
+    const uavColor = tone === "danger" ? "#ef4444" : (diverged || tone === "attack" ? "#f59e0b" : "#38bdf8");
+
+    if (diverged) {
+      ctx.strokeStyle = uavColor;
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.moveTo(hx, hy);
+      ctx.lineTo(ux, uy);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // UAV perceived ring
+    ctx.strokeStyle = uavColor;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.arc(ux, uy, 8, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Hand RAW solid emerald dot
+    ctx.fillStyle = "#10b981";
+    ctx.beginPath();
+    ctx.arc(hx, hy, 5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function renderPhoneHil(state) {
+    const card = $("phone-hil-card");
+    if (!card) return;
+    const ph = state && state.phone_hil;
+    if (!ph || !ph.enabled) {
+      card.hidden = true;
+      return;
+    }
+    card.hidden = false;
+
+    const tr = ph.transport || {};
+    const linkEl = $("phone-hil-link");
+    const mtuPart = tr.transport_name === "ble" ? ` · MTU ${tr.mtu}` : "";
+    const ratePart = tr.rx_rate_hz ? ` · ${tr.rx_rate_hz.toFixed(0)} Hz` : "";
+    linkEl.textContent = tr.connected
+      ? `${(tr.transport_name || "").toUpperCase()} · ${tr.peer_name || "Phone"}${mtuPart}${ratePart}`
+      : `${(tr.transport_name || "").toUpperCase()} · WAITING`;
+
+    document.querySelectorAll(".phone-act-btn").forEach((btn) => {
+      btn.classList.toggle("active", btn.getAttribute("data-phone-act") === ph.act);
+    });
+
+    const sh = ph.showcase || {};
+    const bannerEl = $("phone-hil-banner");
+    const cmd = ph.perceived_cmd || {};
+    const isAttack = Boolean(state.latest && state.latest.attack_active);
+    const tone = cmd.unauth_accepted
+      ? "danger"
+      : (isAttack && !cmd.unauth_rejected ? "attack" : "ok");
+    bannerEl.textContent = sh.banner_title || "PHONE HIL [SIMULATED]";
+    bannerEl.dataset.tone = tone;
+    $("phone-hil-instruction").textContent = sh.instruction_text || "Hold phone comfortably and press ARM.";
+    $("phone-hil-caption").textContent = sh.math_caption || `Dist to facility: ${ph.dist_to_target_m} m`;
+
+    const rawPR = ph.raw_rel_tilt_pr_deg || [0, 0];
+    const uavPR = cmd.unauth_accepted
+      ? (cmd.equiv_tilt_pr_deg || [0, 0])
+      : (ph.perceived_rel_tilt_pr_deg || [0, 0]);
+    $("phone-hil-raw-tilt").textContent = `${rawPR[0] >= 0 ? "+" : ""}${rawPR[0].toFixed(1)}° / ${rawPR[1] >= 0 ? "+" : ""}${rawPR[1].toFixed(1)}°`;
+    $("phone-hil-perc-tilt").textContent = `${uavPR[0] >= 0 ? "+" : ""}${uavPR[0].toFixed(1)}° / ${uavPR[1] >= 0 ? "+" : ""}${uavPR[1].toFixed(1)}°`;
+    const v = cmd.vel_world_mps || [0, 0, 0];
+    $("phone-hil-cmd").textContent = `(${v[0].toFixed(1)}, ${v[1].toFixed(1)}, ${v[2].toFixed(1)})`;
+    $("phone-hil-div").textContent = `${(ph.intended_divergence_m || 0).toFixed(1)} m · Target ${(ph.dist_to_target_m || 0).toFixed(0)} m`;
+
+    drawPhoneReticle($("phone-hil-reticle"), rawPR, uavPR, tone);
   }
 
   /* ════════════════════════════════════════════════════════════════════════

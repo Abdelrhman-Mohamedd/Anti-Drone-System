@@ -858,5 +858,57 @@ class TestComplianceAndModuleSeparation(unittest.TestCase):
                 self.assertNotIn(bad, src, f"Compliance violation in {kt_name}: {bad!r}")
 
 
+class TestWebUiPhoneHilIntegration(unittest.TestCase):
+    def test_web_server_phone_hil_bridge_and_act_switching(self) -> None:
+        from urllib.request import Request, urlopen
+        from anti_drone.phone_bridge.web_bridge import PhoneWebBridge
+        from anti_drone.web.server import create_server
+
+        bridge = PhoneWebBridge(transport_name="emulator", act="replay", seed=1000)
+        server, ctrl = create_server(host="127.0.0.1", port=0, start_live_pilot=True, phone_bridge=bridge)
+        t = threading.Thread(target=server.serve_forever, daemon=True)
+        t.start()
+        base = f"http://127.0.0.1:{server.server_address[1]}"
+        try:
+            # Wait briefly for a few 25 Hz ticks so emulator arms and streams state
+            time.sleep(0.25)
+            with urlopen(f"{base}/api/state", timeout=2.0) as resp:
+                st = json.loads(resp.read().decode("utf-8"))
+            self.assertIsNotNone(st.get("phone_hil"))
+            ph = st["phone_hil"]
+            self.assertTrue(ph["enabled"])
+            self.assertTrue(ph["simulated"])
+            self.assertEqual(ph["act"], "replay")
+            self.assertTrue(ph["armed"])
+            self.assertIsNotNone(ph["raw_phone"])
+            self.assertIsNotNone(ph["intended_pos"])
+
+            # Switch act live via POST /api/phone -> unauth_off
+            req = Request(
+                f"{base}/api/phone",
+                data=json.dumps({"action": "set_act", "act": "unauth_off"}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urlopen(req, timeout=2.0) as resp:
+                st2 = json.loads(resp.read().decode("utf-8"))
+            self.assertEqual(st2["phone_hil"]["act"], "unauth_off")
+
+            # Reset live via POST /api/phone -> reset
+            req_r = Request(
+                f"{base}/api/phone",
+                data=json.dumps({"action": "reset"}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urlopen(req_r, timeout=2.0) as resp:
+                st3 = json.loads(resp.read().decode("utf-8"))
+            self.assertEqual(st3["phone_hil"]["act"], "unauth_off")
+        finally:
+            server.shutdown()
+            ctrl.shutdown()
+            server.server_close()
+
+
 if __name__ == "__main__":
     unittest.main()
