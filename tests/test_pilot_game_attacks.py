@@ -14,10 +14,10 @@ class TestPilotGameAttacks(unittest.TestCase):
         eng_clean = SimulationEngine(cfg_clean, auto_decision=False)
         eng_clean.reset(cfg_clean, auto_decision=False, pilot_mode=True)
         eng_clean.controller.set_pilot_input(fwd=8.0, right=0.0, up=0.0, yaw_rate_dps=0.0)
-        for _ in range(160):  # 8 seconds
+        for _ in range(200):  # 10 seconds
             eng_clean.step()
 
-        # Attacked pilot flight holding identical W, with GNSS spoofing launched mid-flight at t=2s
+        # Attacked pilot flight holding identical W, with stealthy GNSS ramp launched mid-flight at t=2s
         cfg_spoof = ScenarioConfig(
             dt=0.05,
             seed=42,
@@ -26,13 +26,13 @@ class TestPilotGameAttacks(unittest.TestCase):
                 duration_s=40.0,
                 spoof_bias_xyz=(45.0, -35.0, 0.0),
                 spoof_mode="ramp",
-                spoof_ramp_s=3.0,
+                spoof_ramp_s=5.0,
             ),
         )
         eng_spoof = SimulationEngine(cfg_spoof, auto_decision=False)
         eng_spoof.reset(cfg_spoof, auto_decision=False, pilot_mode=True)
         eng_spoof.controller.set_pilot_input(fwd=8.0, right=0.0, up=0.0, yaw_rate_dps=0.0)
-        for i in range(160):
+        for i in range(200):
             if i == 40:  # t = 2.0s mid-flight!
                 eng_spoof.attack_sim.launch(eng_spoof.backend.get_ground_truth().time_s)
             eng_spoof.step()
@@ -158,10 +158,13 @@ class TestPilotGameAttacks(unittest.TestCase):
         alert_codes = {a.code for a in eng.bus.alerts}
         self.assertIn("STALE_MESSAGE", alert_codes)
         self.assertNotIn("LINK_DEGRADATION", alert_codes)
-        self.assertEqual(eng.bus.latest().packet_loss_rate, 0.0)
+        latest = eng.bus.latest()
+        assert latest is not None
+        self.assertEqual(latest.packet_loss_rate, 0.0)
 
-    def test_pilot_replay_after_hover_pause_replays_prior_motion(self) -> None:
-        # Simulates real UX: player flies forward, then pauses hovering for 5 s to click Arm & Apply on Tab 2.
+    def test_pilot_replay_honestly_replays_exact_capture_window(self) -> None:
+        # 1. Hovering idle longer than replay_window_s fills the RF capture buffer with hover commands,
+        # so an honest C2 replayer replays hover (no non-physical rewind past the capture window).
         cfg = ScenarioConfig(
             dt=0.1,
             seed=42,
@@ -169,20 +172,34 @@ class TestPilotGameAttacks(unittest.TestCase):
         )
         eng = SimulationEngine(cfg, auto_decision=False)
         eng.reset(cfg, auto_decision=False, pilot_mode=True)
-        # Fly climbing + forward for 3 s
         eng.controller.set_pilot_input(fwd=6.0, right=0.0, up=2.5, yaw_rate_dps=0.0)
         for _ in range(30):
             eng.step()
-        # Hover stationary for 5 s (longer than 4 s replay_window_s)
         eng.controller.set_pilot_input(fwd=0.0, right=0.0, up=0.0, yaw_rate_dps=0.0)
-        for _ in range(50):
+        for _ in range(50):  # 5.0 s idle > 4.0 s window
             eng.step()
-        p_before = eng.backend.get_ground_truth().position
-        # Launch replay -> must rewind past the idle hover gap and replay the earlier climb/forward clip!
+        p_idle_before = eng.backend.get_ground_truth().position
         eng.attack_sim.launch(eng.backend.get_ground_truth().time_s)
         for _ in range(25):
             eng.step()
-        p_after = eng.backend.get_ground_truth().position
+        p_idle_after = eng.backend.get_ground_truth().position
+        self.assertLess(vec_dist(p_idle_before, p_idle_after), 1.5)
+
+        # 2. When replay launches while prior climb/forward frames are still inside the 4.0 s window,
+        # those recorded RF frames authentically drive the UAV forward and upward.
+        eng2 = SimulationEngine(cfg, auto_decision=False)
+        eng2.reset(cfg, auto_decision=False, pilot_mode=True)
+        eng2.controller.set_pilot_input(fwd=6.0, right=0.0, up=2.5, yaw_rate_dps=0.0)
+        for _ in range(30):
+            eng2.step()
+        eng2.controller.set_pilot_input(fwd=0.0, right=0.0, up=0.0, yaw_rate_dps=0.0)
+        for _ in range(10):  # 1.0 s pause (climb frames still inside 4.0 s window)
+            eng2.step()
+        p_before = eng2.backend.get_ground_truth().position
+        eng2.attack_sim.launch(eng2.backend.get_ground_truth().time_s)
+        for _ in range(25):
+            eng2.step()
+        p_after = eng2.backend.get_ground_truth().position
         self.assertGreater(vec_dist(p_before, p_after), 4.0)
         self.assertGreater(p_after.z, p_before.z + 2.0)
 

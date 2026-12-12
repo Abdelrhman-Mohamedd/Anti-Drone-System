@@ -57,10 +57,10 @@ def default_act_script(act: str) -> List[ScriptSegment]:
     if act in ("unauth_off", "unauth_on"):
         return [
             ScriptSegment(0.0, 1.0, azimuth_deg=0.0, pitch_deg=0.0, roll_deg=0.0, button_flags=BTN_ARM),
-            # Steady forward approach toward the refinery (~254 m at ~6.4 m/s -> arrives ~41 s)
-            ScriptSegment(1.0, 41.0, azimuth_deg=0.0, pitch_deg=23.5, roll_deg=0.0),
+            # Steady forward approach toward the refinery (~254 m -> arrives dead-center at ~38.5 s under V2 6-DoF physics)
+            ScriptSegment(1.0, 38.5, azimuth_deg=0.0, pitch_deg=23.5, roll_deg=0.0),
             # Level out to hover over the target compound for the 5 s exposure hold
-            ScriptSegment(41.0, 125.0, azimuth_deg=0.0, pitch_deg=0.0, roll_deg=0.0),
+            ScriptSegment(38.5, 125.0, azimuth_deg=0.0, pitch_deg=0.0, roll_deg=0.0),
         ]
     # Generic manual cruise
     return [

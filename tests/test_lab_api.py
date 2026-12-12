@@ -276,6 +276,21 @@ class TestPairedLabAPI(unittest.TestCase):
         self.ctrl.handle_control({'action': 'set_mode', 'mode': 'PILOT'})
         self.assertEqual(self.ctrl.engine.controller.pilot_body_vel.x, 0)
 
+    def test_remote_blocked_from_benchmark_exports_and_early_post_rejects_drain_body(self):
+        token = self.pair()
+        for path in ('/api/export/trials.csv', '/api/export/summary.json'):
+            self.assertEqual(self.request('GET', path, token=token, remote=True)[0], 403)
+
+        # BUG-08: Repeated early-rejected POSTs with non-empty bodies must never reset Windows sockets.
+        pad = {'action': 'stop', 'pad': 'x' * 4096}
+        for _ in range(12):
+            status, body = self.request('POST', '/api/lab/attack', pad, remote=True)
+            self.assertEqual(status, 401)
+            self.assertIn('error', body)
+            status, body = self.request('POST', '/api/control', pad, token=token, remote=True)
+            self.assertEqual(status, 403)
+            self.assertIn('error', body)
+
 
 if __name__ == '__main__':
     unittest.main()

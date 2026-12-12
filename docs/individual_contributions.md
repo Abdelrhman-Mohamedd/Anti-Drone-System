@@ -13,14 +13,14 @@
 
 | # | Student Full Name | Student ID | Primary Module / Deliverable Ownership | Key Files & Artifacts | Signature / Confirmation |
 |---|---|---|---|---|---|
-| 1 | *(Enter Name)* | *(Enter ID)* | Target UAV 6-DoF Physics, Airborne Imagery Mission & Navigation Estimator | `anti_drone/physics.py`, `anti_drone/controller.py` | |
-| 2 | *(Enter Name)* | *(Enter ID)* | Cyberattack-Effect Simulator (GNSS Spoofing, DoS/Burst Jamming, Replay, Unauthorized Command) | `anti_drone/attacks.py` | |
-| 3 | *(Enter Name)* | *(Enter ID)* | Monitoring Module (`e(k)`, Link Health, Freshness Alerts) & Counter-UAV Decision Workflow | `anti_drone/monitoring.py`, `anti_drone/decision.py`, `anti_drone/event_bus.py` | |
+| 1 | *(Enter Name)* | *(Enter ID)* | Target UAV 6-DoF Physics, 4S LiPo Battery, Onboard Sensors & Joseph-Form EKF | `anti_drone/physics.py`, `anti_drone/sensors.py`, `anti_drone/estimator.py`, `anti_drone/controller.py` | |
+| 2 | *(Enter Name)* | *(Enter ID)* | 2.45 GHz RF Propagation & Cyberattack-Effect Simulator (GNSS Spoofing, DoS/Jamming, Replay/Meaconing, Unauthorized Command) | `anti_drone/rf_channel.py`, `anti_drone/attacks.py` | |
+| 3 | *(Enter Name)* | *(Enter ID)* | Defender C-UAS Radar/Remote-ID Tracker, Monitoring, Decision Workflow & Black-Box Session Logger | `anti_drone/tracker.py`, `anti_drone/monitoring.py`, `anti_drone/decision.py`, `anti_drone/event_bus.py`, `anti_drone/logger.py` | |
 | 4 | *(Enter Name)* | *(Enter ID)* | Safety & Evaluation Module, Protected vs. Safety Envelopes & Monte Carlo Experiments | `anti_drone/safety.py`, `anti_drone/experiments.py`, `anti_drone/charts.py`, `run_experiments.py` | |
 | 5 | *(Enter Name)* | *(Enter ID)* | Offline 3D WebGL2 Environment (New York I-95 Geographic Twin) & 3D Tracking Map | `anti_drone/geography.py`, `anti_drone/web/static/viewport3d.js`, `anti_drone/web/static/map3d.js` | |
 | 6 | *(Enter Name)* | *(Enter ID)* | 5-Workspace Ground Control Station GUI, Guided Attack Lab & Paired Second-Device Lab | `anti_drone/web/server.py`, `anti_drone/web/static/index.html`, `app.js`, `lab.html`, `lab.js` | |
-| 7 | *(Enter Name)* | *(Enter ID)* | Automated Verification Test Suite, Reproducibility & Launchers | `tests/*.py`, `run_gui.py`, `Start-Anti-Drone.cmd`, `Start-Paired-Lab.cmd` | |
-| 8 | *(Enter Name)* | *(Enter ID)* | Technical Report, Architecture Diagrams, Flowcharts & Presentation / Live Demo | `docs/technical_report.md`, `docs/diagrams.md`, `docs/presentation_and_demo.md` | |
+| 7 | *(Enter Name)* | *(Enter ID)* | Automated Verification Test Suite (120 Python + 9 Node Tests), Static Typing & Launchers | `tests/*.py`, `tests/test_minimap.cjs`, `pyrightconfig.json`, `run_gui.py`, `Start-Anti-Drone.cmd`, `Start-Paired-Lab.cmd` | |
+| 8 | *(Enter Name)* | *(Enter ID)* | Technical Report, Engineering Changelog, Architecture Diagrams, Flowcharts & Presentation / Live Demo | `docs/technical_report.md`, `docs/ENGINEERING_CHANGELOG_AND_REALISM_REPORT.md`, `docs/diagrams.md`, `docs/presentation_and_demo.md` | |
 
 ---
 

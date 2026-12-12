@@ -2,6 +2,7 @@ __pycache__/
 *.py[cod]
 .runtime/
 results/mission-photos/
+results/logs/
 work/
 .venv/
 .env

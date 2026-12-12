@@ -67,7 +67,9 @@ local UI verification, but they always require a valid key.
 
 - `GET /api/lab/state`: returns the same simulated state shape as host `GET /api/state`
   (including `session_started`, `start_location_selected`, `start_location`, `armed_attack`,
-  and geographic coordinates `p_reference_geo` / `p_reported_geo`).
+  geographic coordinates `p_reference_geo` / `p_reported_geo`, and realistic `ekf`, `rf`,
+  `tracker`, and 4S LiPo battery telemetry). Paired actions are recorded in the host's
+  black-box session logs (`results/logs/`) with pairing tokens automatically redacted.
 - `POST /api/lab/attack`: `{action, attack_type, ...parameters}`. Actions are `configure`,
   `authorize_arm`, `launch`, and `stop`. Only `gnss_spoofing`, `comms_dos`, and `replay` are
   supported. A successful response is `{ok, state}`, with `reason` when a decision is blocked.

@@ -60,22 +60,32 @@ class MonitoringModule:
         dt: float,
         unauth_rejected: bool = False,
         attack_active: bool = False,
+        gnss_meacon_age_s: float = 0.0,
+        radar_quality: str = "LOCKED",
+        remote_id_available: bool = True,
     ) -> dict:
-        e_k = vec_dist(p_reported, p_reference)
-        self.max_ek_m = max(self.max_ek_m, e_k)
-        self._ek_sum += e_k
-        self._ek_count += 1
+        track_comparable = (radar_quality != "COASTING") and remote_id_available
+        if track_comparable:
+            e_k = vec_dist(p_reported, p_reference)
+            self.max_ek_m = max(self.max_ek_m, e_k)
+            self._ek_sum += e_k
+            self._ek_count += 1
+        else:
+            e_k = 0.0
 
         self._drop_window.append(1 if (rx_packet is None or packet_dropped) else 0)
         loss_rate = sum(self._drop_window) / max(1, len(self._drop_window))
         link_silence = max(0.0, time_s - last_rx_time_s)
-        msg_age = max(0.0, time_s - rx_packet.timestamp_s) if rx_packet is not None else link_silence
+        c2_age = max(0.0, time_s - rx_packet.timestamp_s) if rx_packet is not None else link_silence
+        msg_age = max(c2_age, max(0.0, gnss_meacon_age_s))
         latency_penalty = clamp((msg_age - 0.4) * 0.16, 0.0, 0.55)
         link_health = clamp(1.0 - 0.65 * loss_rate - 0.12 * link_silence - latency_penalty, 0.0, 1.0)
 
         # Navigation consistency check (sustained e(k) > 4.5 m avoids benign 1-step jitter spikes)
-        if e_k > 4.5:
+        if track_comparable and e_k > 4.5:
             self._ek_sustained_s += dt
+        elif not track_comparable:
+            self._ek_sustained_s = max(0.0, self._ek_sustained_s - dt)
         else:
             self._ek_sustained_s = max(0.0, self._ek_sustained_s - dt * 2.0)
 
@@ -159,7 +169,9 @@ class MonitoringModule:
         if safety_breach:
             self.security_status = "SAFETY_ALERT"
         elif step_anomaly or unauth_recent:
-            self.security_status = "SUSPICIOUS" if unauth_only_rejected else "EFFECT_VERIFIED"
+            self.security_status = (
+                "EFFECT_VERIFIED" if (attack_active and not unauth_only_rejected) else "SUSPICIOUS"
+            )
         elif e_k > 3.0 or loss_rate > 0.15:
             self.security_status = "SUSPICIOUS"
         else:

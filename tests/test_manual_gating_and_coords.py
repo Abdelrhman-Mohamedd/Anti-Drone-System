@@ -413,7 +413,7 @@ class TestManualFlightPhysicsAndCoords(unittest.TestCase):
 
         prev_true = eng.backend.get_ground_truth().position
         max_step_disp = 0.0
-        for _ in range(80):  # 4 seconds under step spoofing
+        for _ in range(120):  # 6 seconds (2 s EKF step-spoof gate + 4 s captured drift)
             snap = eng.step()
             step_disp = vec_dist(snap.p_reference, prev_true)
             max_step_disp = max(max_step_disp, step_disp)
@@ -447,7 +447,8 @@ class TestManualFlightPhysicsAndCoords(unittest.TestCase):
         )
 
     def test_comms_dos_rth_returns_toward_custom_start_location_and_stop_restores_pilot(self) -> None:
-        custom_start = (-30.0, -5.0, 22.0)
+        # Custom non-default start inside NY I-95 RF corridor (distinct from default_start (-370, -715, 96))
+        custom_start = (-310.0, -660.0, 96.0)
         cfg = ScenarioConfig(
             dt=0.1,
             seed=42,

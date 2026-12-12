@@ -28,6 +28,7 @@ from urllib.parse import urlparse
 from ..config import AttackConfig, ScenarioConfig, SiteGeometry, apply_world_profile
 from ..experiments import run_monte_carlo_suite
 from ..geography import WORLDS, distance_to_footprint, load_world, terrain_height, to_geographic, to_local
+from ..logger import SimulationSessionLogger
 from ..models import Vec3
 from ..simulation import SimulationEngine
 
@@ -192,7 +193,28 @@ def _parse_and_validate_start_location(raw: Any, cfg: ScenarioConfig) -> Tuple[f
     if isinstance(raw, dict) and raw.get("surface_pick") is True:
         # A click requests open air above the selected surface. Explicit ENU
         # altitude from the form/API retains its absolute meaning.
-        roof = floor
+        # If the coarse terrain triangle extract has a gap at (x, y) on the
+        # elevated NY plateau (e.g., streets where mesh ground sits at ~44 m),
+        # sample nearby terrain points so a 2D map click never spawns underground.
+        effective_floor = floor
+        if effective_floor <= 0.1 and world_id == "ny_i95":
+            nearby_h: List[float] = []
+            for radius in (35.0, 75.0, 140.0):
+                for angle_i in range(8):
+                    ang = angle_i * (math.pi / 4.0)
+                    h = terrain_height(x + radius * math.cos(ang), y + radius * math.sin(ang), world_id)
+                    if h > 1.0:
+                        nearby_h.append(h)
+                if nearby_h:
+                    break
+            if nearby_h:
+                effective_floor = max(nearby_h)
+            else:
+                ts = load_world(world_id).get("training_site") or {}
+                tc = ts.get("center")
+                if tc and math.hypot(x - float(tc[0]), y - float(tc[1])) <= 420.0:
+                    effective_floor = float(ts.get("ground_z", 45.0))
+        roof = effective_floor
         for building, xmin, xmax, ymin, ymax in _all_world_collision_buildings(world_id):
             margin = cfg.safety.min_clearance
             if xmin-margin <= x <= xmax+margin and ymin-margin <= y <= ymax+margin:
@@ -392,15 +414,17 @@ class SimulationControllerState:
         self.lock = threading.RLock()
         self.phone_bridge = phone_bridge
         self.results_dir = results_dir or Path("results")
+        self.logs_dir = self.results_dir / "logs"
+        self.logger = SimulationSessionLogger(self.logs_dir)
         self.photos_dir = self.results_dir / "mission-photos"
         self.photo_name = re.compile(r"mission-[a-z_]+-[0-9]+(?:[.][0-9]+)?s-[a-f0-9]{32}[.]png")
         self.pending_photos = {}
         if clear_photos_on_start:
             self.clear_photos()
         cfg = apply_world_profile(ScenarioConfig(dt=0.04 if start_live_pilot else 0.1), default_world)
-        self.engine = SimulationEngine(cfg, auto_decision=not start_live_pilot)
+        self.engine = SimulationEngine(cfg, auto_decision=not start_live_pilot, session_logger=self.logger)
         if start_live_pilot:
-            self.engine.reset(cfg, auto_decision=False, pilot_mode=True)
+            self.engine.reset(cfg, auto_decision=False, pilot_mode=True, log_reason="SERVER_STARTUP_STANDBY")
             self.running: bool = False
             self.session_started: bool = False
             self.start_location_selected: bool = False
@@ -470,6 +494,7 @@ class SimulationControllerState:
                 raise ValueError("Expected a 1280 by 800 PNG photograph")
             offset = 8
             has_pixels = False
+            kind = b""
             while offset + 12 <= len(data):
                 size, kind = struct.unpack_from(">I4s", data, offset)
                 end = offset + 8 + size
@@ -498,6 +523,15 @@ class SimulationControllerState:
         self._thread.join(timeout=2.0)
         if self.phone_bridge is not None:
             self.phone_bridge.stop()
+        with self.lock:
+            t_now = self.engine.backend.get_ground_truth().time_s
+            self.logger.log_session_end(
+                end_time_s=t_now,
+                stop_reason="SERVER_SHUTDOWN",
+                outcome=self.engine.outcome,
+                success=self.engine.success,
+            )
+            self.logger.close()
 
     def _loop(self) -> None:
         while not self._stop_event.is_set():
@@ -569,10 +603,11 @@ class SimulationControllerState:
             return self.phone_bridge.reset_act(self)
         raise ValueError("Unknown phone action (use set_act or reset)")
 
-    def handle_control(self, body: Dict[str, Any]) -> Dict[str, Any]:
+    def handle_control(self, body: Dict[str, Any], source: str = "host") -> Dict[str, Any]:
         _validate_control(body)
         action = str(body.get("action", ""))
         with self.lock:
+            t_before = self.engine.backend.get_ground_truth().time_s
             self.register_photo()
             if action in {
                 "reset", "set_seed", "set_scenario", "set_mode", "hold", "abort_mission",
@@ -581,6 +616,15 @@ class SimulationControllerState:
                 self._pilot_input_at = None
                 self.engine.controller.pilot_body_vel = Vec3()
                 self.engine.controller.pilot_yaw_rate_dps = 0.0
+            try:
+                return self._handle_control_locked(action, body, source, t_before)
+            except Exception as exc:
+                self.logger.log_action(source, f"control:{action}", body, sim_time_s=t_before, ok=False, detail=str(exc))
+                raise
+
+    def _handle_control_locked(
+        self, action: str, body: Dict[str, Any], source: str, t_before: float
+    ) -> Dict[str, Any]:
             if action == "set_world":
                 world_id = str(body.get("world_id", "ny_i95"))
                 self.running = False
@@ -749,6 +793,8 @@ class SimulationControllerState:
                     use_auto = bool(body.get("auto_decision", False))
                     self.engine.auto_decision = use_auto
                     self.engine.decision.auto_mode = use_auto
+                    if not self.engine.finished:
+                        self.running = bool(self.session_started)
             elif action == "pilot_input":
                 if not self.session_started:
                     self._pilot_input_at = None
@@ -782,7 +828,7 @@ class SimulationControllerState:
                 self.engine.controller.hold()
             elif action == "abort_mission":
                 self.engine.controller.set_mode("ABORTED")
-                self.engine._finalize(self.engine.backend.get_ground_truth().time_s)
+                self.engine._finalize(self.engine.backend.get_ground_truth().time_s, reason="MANUAL_ABORT")
                 self._record_finished_run_locked()
                 self.running = False
             elif action == "manual_input":
@@ -807,16 +853,40 @@ class SimulationControllerState:
                     if any(max(abs(x), abs(y)) > cfg.site.outer_half_size for x, y, _ in parsed):
                         raise ValueError("Waypoint is outside the flight envelope")
                 cfg.site.default_waypoints = parsed
-                self.engine.controller.set_waypoints(parsed)
+                self.engine.controller.set_waypoints(parsed, preserve_progress=(action == "set_waypoints"))
                 self.engine.safety.update_route(cfg)
+            self.logger.log_action(
+                source,
+                f"control:{action}",
+                body,
+                sim_time_s=self.engine.backend.get_ground_truth().time_s,
+                ok=True,
+                detail=f"mode={self.engine.controller.flight_mode} running={self.running}",
+            )
             return self.get_state()
 
-    def handle_attack(self, body: Dict[str, Any]) -> Dict[str, Any]:
+    def handle_attack(self, body: Dict[str, Any], source: str = "host") -> Dict[str, Any]:
         """Configure, arm, launch, or stop cyberattacks LIVE in mid-flight without resetting!"""
         _validate_attack(body)
         action = str(body.get("action", "configure"))
         with self.lock:
             t_now = self.engine.backend.get_ground_truth().time_s
+            try:
+                res = self._handle_attack_locked(action, body, t_now)
+            except Exception as exc:
+                self.logger.log_action(source, f"attack:{action}", body, sim_time_s=t_now, ok=False, detail=str(exc))
+                raise
+            self.logger.log_action(
+                source,
+                f"attack:{action}",
+                body,
+                sim_time_s=t_now,
+                ok=bool(res.get("ok", True)),
+                detail=str(res.get("reason") or f"gate={self.engine.decision.gate_state}"),
+            )
+            return res
+
+    def _handle_attack_locked(self, action: str, body: Dict[str, Any], t_now: float) -> Dict[str, Any]:
             truth_pos = self.engine.backend.get_ground_truth().position
             # Ensure expired effects clear active state before gating checks
             self.engine.attack_sim.is_effect_window(t_now)
@@ -832,6 +902,8 @@ class SimulationControllerState:
                 self.engine.decision.authorized = False
                 self.engine.decision.gate_state = "IDLE"
                 self._armed_attack_snapshot = None
+                truth_state = self.engine.backend.get_ground_truth()
+                self.engine.estimator.sync_state(truth_state.position, truth_state.velocity, truth_state.attitude)
                 self.engine.controller.clear_attack_latches_for_pilot(truth_pos, time_s=t_now)
                 self.engine.bus.record_event(
                     t_now,
@@ -1103,21 +1175,50 @@ def _make_handler(ctrl: SimulationControllerState, lab: LabAccess | None = None)
             self.end_headers()
             self.wfile.write(data)
 
+        def _drain_request_body(self) -> None:
+            """Drain a bounded incoming body before early rejection on Windows sockets."""
+            if self.headers.get("Transfer-Encoding"):
+                self.close_connection = True
+                return
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                self.close_connection = True
+                return
+            if length <= 0:
+                return
+            cap = MAX_REQUEST_BYTES * 2
+            remaining = min(length, cap)
+            if length > cap:
+                self.close_connection = True
+            try:
+                while remaining > 0:
+                    chunk = self.rfile.read(min(8192, remaining))
+                    if not chunk:
+                        break
+                    remaining -= len(chunk)
+            except OSError:
+                self.close_connection = True
+
         def _guard(self, mutation: bool = False) -> bool:
             # Trust neither forwarded IP headers nor arbitrary DNS hostnames.
             raw_host = self.headers.get("Host", "")
             try:
                 host = urlparse("//" + raw_host)
-                valid = host.hostname in lab.hosts and host.port == self.server.server_address[1]
+                server_port = self.server.server_port if isinstance(self.server, ThreadingHTTPServer) else lab.port
+                valid = host.hostname is not None and host.hostname in lab.hosts and host.port == server_port
             except ValueError:
                 valid = False
             if not valid:
+                if mutation:
+                    self._drain_request_body()
                 self._send_json({"error": "Use the local simulator address"}, HTTPStatus.FORBIDDEN)
                 return False
             origin = self.headers.get("Origin")
             if mutation and origin:
                 parsed = urlparse(origin)
                 if parsed.scheme != "http" or parsed.netloc.lower() != raw_host.lower():
+                    self._drain_request_body()
                     self._send_json({"error": "Cross-origin simulator requests are not allowed"}, HTTPStatus.FORBIDDEN)
                     return False
             return True
@@ -1129,6 +1230,8 @@ def _make_handler(ctrl: SimulationControllerState, lab: LabAccess | None = None)
                 token = auth[7:]
             status = lab.authorize(token, self.client_address[0], mutation)
             if status != HTTPStatus.OK:
+                if mutation:
+                    self._drain_request_body()
                 reason = "Too many lab requests; retry shortly" if status == HTTPStatus.TOO_MANY_REQUESTS else "Pairing required or expired"
                 self._send_json({"error": reason}, status)
                 return False
@@ -1146,12 +1249,7 @@ def _make_handler(ctrl: SimulationControllerState, lab: LabAccess | None = None)
                 # excess without ever parsing it or allocating an oversized body.
                 # Large/slow senders remain capped by this allowance and the
                 # connection's five-second timeout.
-                remaining = min(length, MAX_REQUEST_BYTES * 2)
-                while remaining:
-                    chunk = self.rfile.read(min(8192, remaining))
-                    if not chunk:
-                        break
-                    remaining -= len(chunk)
+                self._drain_request_body()
                 raise RequestBodyTooLarge("Request body exceeds the 64 KiB limit")
             raw = self.rfile.read(length) if length else b"{}"
             def reject_constant(value: str) -> None:
@@ -1204,6 +1302,38 @@ def _make_handler(ctrl: SimulationControllerState, lab: LabAccess | None = None)
                 self.send_header("Content-Type", "text/csv; charset=utf-8")
                 self.send_header("Content-Disposition", 'attachment; filename="telemetry_log.csv"')
                 self.send_header("Content-Length", str(len(raw)))
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.end_headers()
+                self.wfile.write(raw)
+                return
+            if path in ("/api/export/log", "/api/export/blackbox.jsonl"):
+                is_jsonl = path.endswith(".jsonl")
+                raw = (ctrl.logger.read_jsonl_log() if is_jsonl else ctrl.logger.read_text_log()).encode("utf-8")
+                fname = "session_blackbox.jsonl" if is_jsonl else "session_flight.log"
+                mime = "application/x-ndjson; charset=utf-8" if is_jsonl else "text/plain; charset=utf-8"
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", mime)
+                self.send_header("Content-Disposition", f'attachment; filename="{fname}"')
+                self.send_header("Content-Length", str(len(raw)))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.end_headers()
+                self.wfile.write(raw)
+                return
+            if path in ("/api/export/trials.csv", "/api/export/summary.json"):
+                fname = "trials.csv" if path.endswith("trials.csv") else "summary.json"
+                mime = "text/csv; charset=utf-8" if fname.endswith(".csv") else "application/json; charset=utf-8"
+                export_file = ctrl.results_dir / fname
+                if not export_file.is_file():
+                    self._send_json({"error": f"Benchmark {fname} not generated yet"}, HTTPStatus.NOT_FOUND)
+                    return
+                raw = export_file.read_bytes()
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", mime)
+                self.send_header("Content-Disposition", f'attachment; filename="{fname}"')
+                self.send_header("Content-Length", str(len(raw)))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Content-Type-Options", "nosniff")
                 self.end_headers()
                 self.wfile.write(raw)
                 return
@@ -1264,7 +1394,7 @@ def _make_handler(ctrl: SimulationControllerState, lab: LabAccess | None = None)
                 selected = body.get("attack_type", ctrl.engine.cfg.attack.attack_type)
                 if action != "stop" and selected not in CORE_ATTACKS:
                     raise ValueError("Select one of the three core effects first")
-                result = ctrl.handle_attack(body)
+                result = ctrl.handle_attack(body, source="paired_lab")
                 if action in {"configure", "stop"}:
                     ctrl.engine.attack_sim.armed = False
                     ctrl.engine.decision.authorized = False
@@ -1291,25 +1421,31 @@ def _make_handler(ctrl: SimulationControllerState, lab: LabAccess | None = None)
                         self._send_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
                 return
             if not self._local():
+                self._drain_request_body()
                 self._send_json({"error": "Host-only endpoint; use the paired lab"}, HTTPStatus.FORBIDDEN)
                 return
             try:
                 if path.startswith("/api/photos/"):
                     length = int(self.headers.get("Content-Length", "0"))
                     if self.headers.get("Transfer-Encoding") or not 0 < length <= 5*1024*1024:
+                        self._drain_request_body()
                         raise RequestBodyTooLarge("Invalid photograph size")
                     if self.headers.get_content_type() != "image/png":
+                        self._drain_request_body()
                         raise ValueError("Expected image/png")
                     ctrl.save_photo(path.removeprefix("/api/photos/"), self.rfile.read(length))
                     self._send_json({"saved": True})
                     return
                 body = self._read_json()
                 if path == "/api/lab/pair":
-                    self._send_json(lab.pair())
+                    paired = lab.pair()
+                    ctrl.logger.log_action("host", "lab:pair", {}, ok=True, detail="temporary pairing key issued")
+                    self._send_json(paired)
                 elif path == "/api/lab/disable":
                     with lab.lock:
                         lab.disable()
                         ctrl.handle_attack({"action": "stop"})
+                    ctrl.logger.log_action("host", "lab:disable", {}, ok=True, detail="paired lab disabled")
                     self._send_json({"ok": True, **lab.status()})
                 elif path == "/api/control":
                     self._send_json(ctrl.handle_control(body))
@@ -1331,6 +1467,12 @@ def _make_handler(ctrl: SimulationControllerState, lab: LabAccess | None = None)
     return Handler
 
 
+class AerisHTTPServer(ThreadingHTTPServer):
+    """ThreadingHTTPServer carrying paired-lab access state."""
+
+    lab_access: LabAccess
+
+
 def create_server(
     host: str = "127.0.0.1",
     port: int = 8765,
@@ -1340,7 +1482,7 @@ def create_server(
     default_world: str = "ny_i95",
     clear_photos_on_start: bool = False,
     phone_bridge: Any = None,
-) -> Tuple[ThreadingHTTPServer, SimulationControllerState]:
+) -> Tuple[AerisHTTPServer, SimulationControllerState]:
     ctrl = SimulationControllerState(
         results_dir=results_dir,
         start_live_pilot=start_live_pilot,
@@ -1350,12 +1492,12 @@ def create_server(
     )
     lab = LabAccess(enabled=lan_enabled)
     try:
-        server = ThreadingHTTPServer((host, port), _make_handler(ctrl, lab))
+        server = AerisHTTPServer((host, port), _make_handler(ctrl, lab))
     except Exception:
         ctrl.shutdown()
         raise
     server.daemon_threads = True
-    lab.port = server.server_address[1]
+    lab.port = server.server_port
     if host not in ("", "0.0.0.0", "::"):
         lab.hosts.add(host)
     server.lab_access = lab

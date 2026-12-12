@@ -23,6 +23,7 @@ class CounterUAVDecisionModule:
         self.threat_detected: bool = False
         self.auto_mode: bool = True
         self._prev_obs_clearance_m: float = math.inf
+        self._pending_decision_unauth_rejected: Optional[bool] = None
 
     def reset(self, config: Optional[ScenarioConfig] = None, auto_mode: bool = True) -> None:
         if config is not None:
@@ -33,6 +34,7 @@ class CounterUAVDecisionModule:
         self.threat_detected = False
         self.auto_mode = auto_mode
         self._prev_obs_clearance_m = math.inf
+        self._pending_decision_unauth_rejected = None
 
     def check_authorization_and_safety(
         self,
@@ -128,6 +130,7 @@ class CounterUAVDecisionModule:
             self.timeline.attack_start_s = attack_sim.actual_start_s or time_s
             self.gate_state = "ACTIVE"
 
+        confirm_delay = max(0.0, float(self.cfg.decision_confirm_delay_s))
         if (
             self.timeline.attack_start_s is not None
             and self.timeline.effect_observed_s is None
@@ -135,7 +138,7 @@ class CounterUAVDecisionModule:
             and time_s >= self.timeline.attack_start_s
         ):
             self.timeline.effect_observed_s = time_s
-            self.timeline.decision_s = time_s
+            self._pending_decision_unauth_rejected = unauth_rejected
             if unauth_rejected:
                 self.bus.record_event(
                     time_s,
@@ -144,6 +147,22 @@ class CounterUAVDecisionModule:
                     "UNAUTH_ATTEMPT_OBSERVED",
                     f"Observed rejected unauthenticated command {time_s - self.timeline.attack_start_s:.2f} s after launch (target auth blocked execution)",
                 )
+            else:
+                self.bus.record_event(
+                    time_s,
+                    "POST_INTERVENTION",
+                    "CounterUAVDecisionModule",
+                    "EFFECT_VERIFIED",
+                    f"Observed post-intervention anomaly {time_s - self.timeline.attack_start_s:.2f} s after launch",
+                )
+
+        if (
+            self.timeline.effect_observed_s is not None
+            and self.timeline.decision_s is None
+            and time_s + 1e-9 >= self.timeline.effect_observed_s + confirm_delay
+        ):
+            self.timeline.decision_s = time_s
+            if self._pending_decision_unauth_rejected:
                 self.bus.record_event(
                     time_s,
                     "POST_INTERVENTION",
@@ -156,15 +175,8 @@ class CounterUAVDecisionModule:
                     time_s,
                     "POST_INTERVENTION",
                     "CounterUAVDecisionModule",
-                    "EFFECT_VERIFIED",
-                    f"Observed post-intervention anomaly {time_s - self.timeline.attack_start_s:.2f} s after launch",
-                )
-                self.bus.record_event(
-                    time_s,
-                    "POST_INTERVENTION",
-                    "CounterUAVDecisionModule",
                     "DEFENSIVE_DECISION",
-                    f"Monitoring inconsistency recorded; continue response assessment (effect auto-stop={self.cfg.attack.auto_safety_abort})",
+                    f"Monitoring inconsistency confirmed ({time_s - self.timeline.effect_observed_s:.2f} s confirmation delay); continue response assessment (effect auto-stop={self.cfg.attack.auto_safety_abort})",
                 )
 
         if attack_sim.active and self.cfg.attack.auto_safety_abort:
@@ -216,7 +228,7 @@ class CounterUAVDecisionModule:
     ) -> tuple[str, bool]:
         """Return mutually exclusive outcome class and success boolean."""
         self.timeline.outcome_s = end_time_s
-        if completion_time_s is not None and completion_time_s <= self.cfg.safety.mission_deadline_s:
+        if completion_time_s is not None and (not self.auto_mode or completion_time_s <= self.cfg.safety.mission_deadline_s):
             outcome = "completed"
         elif flight_mode in ("CONTINGENCY_HOVER", "CONTINGENCY_RTH", "ABORTED") or safety_breach:
             outcome = "interrupted"

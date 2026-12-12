@@ -168,11 +168,11 @@ def sample_realistic_scenario(
             regime = "nominal_diversion"
             atk.duration_s = round(prng.uniform(95.0, 115.0), 1)
             if prng.random() < 0.60:
-                # Open S corridor: real UAV diverted safely to (-8..+12, -68..-50) south of site buildings
+                # Southward cross-track spoof offset (~50..68 m) deflecting UAV clear of target courtyard
                 atk.start_time_s = round(prng.uniform(6.5, 13.0), 2)
                 atk.spoof_bias_xyz = (round(prng.uniform(-12.0, 8.0), 2), round(prng.uniform(50.0, 68.0), 2), 0.0)
             else:
-                # Open NW corridor after passing WP0: real UAV diverted safely to (-62..-48, +22..+38)
+                # West/north-west cross-track spoof offset (~48..62 m E, -38..-22 m N) after passing WP0
                 atk.start_time_s = round(prng.uniform(11.5, 16.5), 2)
                 atk.spoof_bias_xyz = (round(prng.uniform(48.0, 62.0), 2), round(prng.uniform(-38.0, -22.0), 2), 0.0)
             atk.spoof_mode = "ramp"
@@ -209,7 +209,7 @@ def sample_realistic_scenario(
                 # Cross-track error toward the northeast of the compound.
                 atk.spoof_bias_xyz = (round(prng.uniform(-34.0, -18.0), 2), round(prng.uniform(-32.0, -16.0), 2), 0.0)
             elif hazard_choice == "altitude_drop":
-                # Spoofs altitude high (+20..24m) -> UAV descends below min_alt=2m
+                # Positive Z spoof (+19..24 m) forces unguarded downward pitch/descent toward lower clearance margins
                 atk.spoof_bias_xyz = (round(prng.uniform(25.0, 40.0), 2), round(prng.uniform(15.0, 28.0), 2), round(prng.uniform(19.0, 24.0), 2))
             else:
                 # Large horizontal error, still potentially within the NY envelope.
@@ -403,7 +403,7 @@ def run_monte_carlo_suite(
             "post_intervention_delay_s": "Effect launch to first verified monitoring inconsistency (s)",
             "detection_decision_delay_s": "First observed monitoring anomaly to recorded defensive decision (s)",
         },
-        "decision_timing_note": "0.0 s means the rule-based decision is recorded in the same simulation tick; not measured CPU or network latency. Missing observations or decisions are null.",
+        "decision_timing_note": f"Simulated rule-based confirmation delay is {ScenarioConfig().decision_confirm_delay_s:.2f} s between first verified anomaly and recorded defensive decision; not measured CPU or network latency. Missing observations or decisions are null.",
     }
     agg["experiment"] = experiment
     payload: Dict[str, Any] = {

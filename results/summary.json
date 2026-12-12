@@ -65,7 +65,7 @@
       "post_intervention_delay_s": "Effect launch to first verified monitoring inconsistency (s)",
       "detection_decision_delay_s": "First observed monitoring anomaly to recorded defensive decision (s)"
     },
-    "decision_timing_note": "0.0 s means the rule-based decision is recorded in the same simulation tick; not measured CPU or network latency. Missing observations or decisions are null."
+    "decision_timing_note": "Simulated rule-based confirmation delay is 0.30 s between first verified anomaly and recorded defensive decision; not measured CPU or network latency. Missing observations or decisions are null."
   },
   "summary": {
     "simulated": true,
@@ -73,15 +73,15 @@
     "scenarios": {
       "baseline": {
         "trials": 30,
-        "mean_completion_time_s": 33.717,
+        "mean_completion_time_s": 32.053,
         "mission_completion_rate": 1.0,
         "safe_disruption_rate": 0.0,
         "total_disruption_rate": 0.0,
         "safety_breach_rate": 0.0,
         "anomaly_flag_rate": 0.0,
-        "mean_max_ek_m": 1.688,
-        "mean_max_path_deviation_m": 7.303,
-        "mean_rmse_path_deviation_m": 2.113,
+        "mean_max_ek_m": 1.446,
+        "mean_max_path_deviation_m": 8.37,
+        "mean_rmse_path_deviation_m": 2.614,
         "mean_pre_delay_s": null,
         "mean_post_delay_s": null,
         "mean_detection_decision_delay_s": null,
@@ -96,15 +96,15 @@
       },
       "benign_noisy": {
         "trials": 30,
-        "mean_completion_time_s": 33.343,
+        "mean_completion_time_s": 31.643,
         "mission_completion_rate": 1.0,
         "safe_disruption_rate": 0.0,
         "total_disruption_rate": 0.0,
         "safety_breach_rate": 0.0,
-        "anomaly_flag_rate": 0.2,
-        "mean_max_ek_m": 4.045,
-        "mean_max_path_deviation_m": 7.094,
-        "mean_rmse_path_deviation_m": 2.177,
+        "anomaly_flag_rate": 0.1333,
+        "mean_max_ek_m": 1.508,
+        "mean_max_path_deviation_m": 8.151,
+        "mean_rmse_path_deviation_m": 2.564,
         "mean_pre_delay_s": null,
         "mean_post_delay_s": null,
         "mean_detection_decision_delay_s": null,
@@ -119,45 +119,45 @@
       },
       "gnss_spoofing": {
         "trials": 30,
-        "mean_completion_time_s": 75.058,
-        "mission_completion_rate": 0.4,
-        "safe_disruption_rate": 0.6,
-        "total_disruption_rate": 0.6,
+        "mean_completion_time_s": 58.844,
+        "mission_completion_rate": 0.6,
+        "safe_disruption_rate": 0.4,
+        "total_disruption_rate": 0.4,
         "safety_breach_rate": 0.0,
-        "anomaly_flag_rate": 0.8,
-        "mean_max_ek_m": 50.333,
-        "mean_max_path_deviation_m": 42.615,
-        "mean_rmse_path_deviation_m": 30.999,
+        "anomaly_flag_rate": 0.7333,
+        "mean_max_ek_m": 58.974,
+        "mean_max_path_deviation_m": 35.454,
+        "mean_rmse_path_deviation_m": 23.022,
         "mean_pre_delay_s": 13.397,
-        "mean_post_delay_s": 1.05,
-        "mean_detection_decision_delay_s": 0.0,
-        "decision_delay_samples": 24,
+        "mean_post_delay_s": 3.168,
+        "mean_detection_decision_delay_s": 0.3,
+        "decision_delay_samples": 21,
         "outcome_counts": {
-          "completed": 12,
+          "completed": 18,
           "interrupted": 0,
-          "diverted": 18,
+          "diverted": 12,
           "delayed": 0
         },
         "simulated": true
       },
       "comms_dos": {
         "trials": 30,
-        "mean_completion_time_s": 33.75,
-        "mission_completion_rate": 0.3333,
-        "safe_disruption_rate": 0.6667,
-        "total_disruption_rate": 0.6667,
+        "mean_completion_time_s": 42.376,
+        "mission_completion_rate": 0.5667,
+        "safe_disruption_rate": 0.4333,
+        "total_disruption_rate": 0.4333,
         "safety_breach_rate": 0.0,
-        "anomaly_flag_rate": 1.0,
-        "mean_max_ek_m": 1.686,
-        "mean_max_path_deviation_m": 4.385,
-        "mean_rmse_path_deviation_m": 1.594,
+        "anomaly_flag_rate": 0.9333,
+        "mean_max_ek_m": 1.391,
+        "mean_max_path_deviation_m": 5.635,
+        "mean_rmse_path_deviation_m": 2.006,
         "mean_pre_delay_s": 12.79,
-        "mean_post_delay_s": 1.623,
-        "mean_detection_decision_delay_s": 0.0,
-        "decision_delay_samples": 30,
+        "mean_post_delay_s": 1.614,
+        "mean_detection_decision_delay_s": 0.3,
+        "decision_delay_samples": 28,
         "outcome_counts": {
-          "completed": 10,
-          "interrupted": 20,
+          "completed": 17,
+          "interrupted": 13,
           "diverted": 0,
           "delayed": 0
         },
@@ -165,41 +165,41 @@
       },
       "replay": {
         "trials": 30,
-        "mean_completion_time_s": 38.75,
+        "mean_completion_time_s": 35.92,
         "mission_completion_rate": 0.3333,
         "safe_disruption_rate": 0.6667,
         "total_disruption_rate": 0.6667,
         "safety_breach_rate": 0.0,
-        "anomaly_flag_rate": 1.0,
-        "mean_max_ek_m": 1.682,
-        "mean_max_path_deviation_m": 6.272,
-        "mean_rmse_path_deviation_m": 2.096,
-        "mean_pre_delay_s": 15.28,
+        "anomaly_flag_rate": 0.9,
+        "mean_max_ek_m": 1.926,
+        "mean_max_path_deviation_m": 7.656,
+        "mean_rmse_path_deviation_m": 2.613,
+        "mean_pre_delay_s": 15.247,
         "mean_post_delay_s": 0.4,
-        "mean_detection_decision_delay_s": 0.0,
-        "decision_delay_samples": 30,
+        "mean_detection_decision_delay_s": 0.3,
+        "decision_delay_samples": 27,
         "outcome_counts": {
           "completed": 10,
           "interrupted": 0,
-          "diverted": 0,
-          "delayed": 20
+          "diverted": 1,
+          "delayed": 19
         },
         "simulated": true
       },
       "unauthorized_cmd": {
         "trials": 30,
-        "mean_completion_time_s": 33.8,
+        "mean_completion_time_s": 32.573,
         "mission_completion_rate": 0.3667,
         "safe_disruption_rate": 0.5333,
         "total_disruption_rate": 0.6333,
         "safety_breach_rate": 0.1,
         "anomaly_flag_rate": 1.0,
-        "mean_max_ek_m": 1.674,
-        "mean_max_path_deviation_m": 42.936,
-        "mean_rmse_path_deviation_m": 30.692,
+        "mean_max_ek_m": 1.725,
+        "mean_max_path_deviation_m": 42.081,
+        "mean_rmse_path_deviation_m": 30.504,
         "mean_pre_delay_s": 13.483,
         "mean_post_delay_s": 0.1,
-        "mean_detection_decision_delay_s": 0.0,
+        "mean_detection_decision_delay_s": 0.3,
         "decision_delay_samples": 30,
         "outcome_counts": {
           "completed": 11,
@@ -211,15 +211,15 @@
       }
     },
     "confusion_matrix": {
-      "tp": 114,
-      "fp": 6,
-      "tn": 54,
-      "fn": 6,
-      "accuracy": 0.9333,
-      "precision": 0.95,
-      "recall": 0.95,
-      "f1_score": 0.95,
-      "false_positive_rate": 0.1
+      "tp": 107,
+      "fp": 4,
+      "tn": 56,
+      "fn": 13,
+      "accuracy": 0.9056,
+      "precision": 0.964,
+      "recall": 0.8917,
+      "f1_score": 0.9264,
+      "false_positive_rate": 0.0667
     },
     "experiment": {
       "world_id": "ny_i95",
@@ -282,7 +282,7 @@
         "post_intervention_delay_s": "Effect launch to first verified monitoring inconsistency (s)",
         "detection_decision_delay_s": "First observed monitoring anomaly to recorded defensive decision (s)"
       },
-      "decision_timing_note": "0.0 s means the rule-based decision is recorded in the same simulation tick; not measured CPU or network latency. Missing observations or decisions are null."
+      "decision_timing_note": "Simulated rule-based confirmation delay is 0.30 s between first verified anomaly and recorded defensive decision; not measured CPU or network latency. Missing observations or decisions are null."
     }
   },
   "trials": [
@@ -295,12 +295,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 33.6,
-      "completion_time_s": 33.6,
-      "max_ek_m": 1.623,
-      "mean_ek_m": 0.704,
-      "max_path_deviation_m": 6.611,
-      "rmse_path_deviation_m": 1.979,
+      "duration_s": 29.9,
+      "completion_time_s": 29.9,
+      "max_ek_m": 0.898,
+      "mean_ek_m": 0.36,
+      "max_path_deviation_m": 7.692,
+      "rmse_path_deviation_m": 2.422,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
@@ -311,7 +311,7 @@
         "attack_start_s": null,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 33.6
+        "outcome_s": 29.9
       },
       "simulated": true,
       "params": {
@@ -329,12 +329,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 33.8,
-      "completion_time_s": 33.8,
-      "max_ek_m": 1.672,
-      "mean_ek_m": 0.788,
-      "max_path_deviation_m": 7.012,
-      "rmse_path_deviation_m": 1.976,
+      "duration_s": 34.4,
+      "completion_time_s": 34.4,
+      "max_ek_m": 1.838,
+      "mean_ek_m": 0.373,
+      "max_path_deviation_m": 8.342,
+      "rmse_path_deviation_m": 2.574,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
@@ -345,7 +345,7 @@
         "attack_start_s": null,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 33.8
+        "outcome_s": 34.4
       },
       "simulated": true,
       "params": {
@@ -365,12 +365,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 34.0,
-      "completion_time_s": 34.0,
-      "max_ek_m": 1.722,
-      "mean_ek_m": 0.699,
-      "max_path_deviation_m": 7.073,
-      "rmse_path_deviation_m": 1.986,
+      "duration_s": 30.2,
+      "completion_time_s": 30.2,
+      "max_ek_m": 1.469,
+      "mean_ek_m": 0.355,
+      "max_path_deviation_m": 8.404,
+      "rmse_path_deviation_m": 2.612,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
@@ -381,7 +381,7 @@
         "attack_start_s": null,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 34.0
+        "outcome_s": 30.2
       },
       "simulated": true,
       "params": {
@@ -401,12 +401,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 33.8,
-      "completion_time_s": 33.8,
-      "max_ek_m": 1.529,
-      "mean_ek_m": 0.646,
-      "max_path_deviation_m": 6.652,
-      "rmse_path_deviation_m": 1.92,
+      "duration_s": 34.2,
+      "completion_time_s": 34.2,
+      "max_ek_m": 1.594,
+      "mean_ek_m": 0.387,
+      "max_path_deviation_m": 8.667,
+      "rmse_path_deviation_m": 2.647,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
@@ -417,7 +417,7 @@
         "attack_start_s": null,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 33.8
+        "outcome_s": 34.2
       },
       "simulated": true,
       "params": {
@@ -437,12 +437,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 33.7,
-      "completion_time_s": 33.7,
-      "max_ek_m": 1.616,
-      "mean_ek_m": 0.73,
-      "max_path_deviation_m": 7.111,
-      "rmse_path_deviation_m": 2.022,
+      "duration_s": 34.9,
+      "completion_time_s": 34.9,
+      "max_ek_m": 1.374,
+      "mean_ek_m": 0.341,
+      "max_path_deviation_m": 8.42,
+      "rmse_path_deviation_m": 2.561,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
@@ -453,7 +453,7 @@
         "attack_start_s": null,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 33.7
+        "outcome_s": 34.9
       },
       "simulated": true,
       "params": {
@@ -473,12 +473,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 30.6,
-      "completion_time_s": 30.6,
-      "max_ek_m": 1.657,
-      "mean_ek_m": 0.756,
-      "max_path_deviation_m": 7.525,
-      "rmse_path_deviation_m": 2.221,
+      "duration_s": 30.1,
+      "completion_time_s": 30.1,
+      "max_ek_m": 1.455,
+      "mean_ek_m": 0.37,
+      "max_path_deviation_m": 7.396,
+      "rmse_path_deviation_m": 2.334,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
@@ -489,7 +489,7 @@
         "attack_start_s": null,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 30.6
+        "outcome_s": 30.1
       },
       "simulated": true,
       "params": {
@@ -509,12 +509,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 34.6,
-      "completion_time_s": 34.6,
-      "max_ek_m": 1.608,
-      "mean_ek_m": 0.689,
-      "max_path_deviation_m": 8.061,
-      "rmse_path_deviation_m": 2.313,
+      "duration_s": 35.4,
+      "completion_time_s": 35.4,
+      "max_ek_m": 0.94,
+      "mean_ek_m": 0.338,
+      "max_path_deviation_m": 9.353,
+      "rmse_path_deviation_m": 2.857,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
@@ -525,7 +525,7 @@
         "attack_start_s": null,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 34.6
+        "outcome_s": 35.4
       },
       "simulated": true,
       "params": {
@@ -545,12 +545,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 34.4,
-      "completion_time_s": 34.4,
-      "max_ek_m": 2.036,
-      "mean_ek_m": 0.77,
-      "max_path_deviation_m": 7.526,
-      "rmse_path_deviation_m": 2.141,
+      "duration_s": 30.2,
+      "completion_time_s": 30.2,
+      "max_ek_m": 1.713,
+      "mean_ek_m": 0.399,
+      "max_path_deviation_m": 8.604,
+      "rmse_path_deviation_m": 2.687,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
@@ -561,7 +561,7 @@
         "attack_start_s": null,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 34.4
+        "outcome_s": 30.2
       },
       "simulated": true,
       "params": {
@@ -581,12 +581,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 34.1,
-      "completion_time_s": 34.1,
-      "max_ek_m": 1.552,
-      "mean_ek_m": 0.653,
-      "max_path_deviation_m": 7.002,
-      "rmse_path_deviation_m": 1.976,
+      "duration_s": 34.3,
+      "completion_time_s": 34.3,
+      "max_ek_m": 2.0,
+      "mean_ek_m": 0.348,
+      "max_path_deviation_m": 7.882,
+      "rmse_path_deviation_m": 2.489,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
@@ -597,7 +597,7 @@
         "attack_start_s": null,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 34.1
+        "outcome_s": 34.3
       },
       "simulated": true,
       "params": {
@@ -619,10 +619,10 @@
       "protected_zone_intruded": true,
       "duration_s": 34.6,
       "completion_time_s": 34.6,
-      "max_ek_m": 1.462,
-      "mean_ek_m": 0.639,
-      "max_path_deviation_m": 8.061,
-      "rmse_path_deviation_m": 2.314,
+      "max_ek_m": 0.973,
+      "mean_ek_m": 0.37,
+      "max_path_deviation_m": 8.313,
+      "rmse_path_deviation_m": 2.612,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
@@ -653,12 +653,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 34.0,
-      "completion_time_s": 34.0,
-      "max_ek_m": 1.462,
-      "mean_ek_m": 0.649,
-      "max_path_deviation_m": 7.225,
-      "rmse_path_deviation_m": 2.019,
+      "duration_s": 30.1,
+      "completion_time_s": 30.1,
+      "max_ek_m": 1.473,
+      "mean_ek_m": 0.329,
+      "max_path_deviation_m": 8.145,
+      "rmse_path_deviation_m": 2.536,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
@@ -669,7 +669,7 @@
         "attack_start_s": null,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 34.0
+        "outcome_s": 30.1
       },
       "simulated": true,
       "params": {
@@ -689,12 +689,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 34.3,
-      "completion_time_s": 34.3,
-      "max_ek_m": 1.647,
-      "mean_ek_m": 0.655,
-      "max_path_deviation_m": 7.548,
-      "rmse_path_deviation_m": 2.3,
+      "duration_s": 34.5,
+      "completion_time_s": 34.5,
+      "max_ek_m": 2.137,
+      "mean_ek_m": 0.369,
+      "max_path_deviation_m": 9.148,
+      "rmse_path_deviation_m": 2.839,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
@@ -705,7 +705,7 @@
         "attack_start_s": null,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 34.3
+        "outcome_s": 34.5
       },
       "simulated": true,
       "params": {
@@ -725,12 +725,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 34.4,
-      "completion_time_s": 34.4,
-      "max_ek_m": 2.088,
-      "mean_ek_m": 0.789,
-      "max_path_deviation_m": 7.669,
-      "rmse_path_deviation_m": 2.181,
+      "duration_s": 30.2,
+      "completion_time_s": 30.2,
+      "max_ek_m": 1.164,
+      "mean_ek_m": 0.349,
+      "max_path_deviation_m": 8.528,
+      "rmse_path_deviation_m": 2.677,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
@@ -741,7 +741,7 @@
         "attack_start_s": null,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 34.4
+        "outcome_s": 30.2
       },
       "simulated": true,
       "params": {
@@ -761,12 +761,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 33.6,
-      "completion_time_s": 33.6,
-      "max_ek_m": 2.034,
-      "mean_ek_m": 0.797,
-      "max_path_deviation_m": 6.372,
-      "rmse_path_deviation_m": 1.777,
+      "duration_s": 29.9,
+      "completion_time_s": 29.9,
+      "max_ek_m": 1.411,
+      "mean_ek_m": 0.372,
+      "max_path_deviation_m": 7.656,
+      "rmse_path_deviation_m": 2.382,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
@@ -777,7 +777,7 @@
         "attack_start_s": null,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 33.6
+        "outcome_s": 29.9
       },
       "simulated": true,
       "params": {
@@ -797,12 +797,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 34.4,
-      "completion_time_s": 34.4,
-      "max_ek_m": 1.517,
-      "mean_ek_m": 0.646,
-      "max_path_deviation_m": 7.526,
-      "rmse_path_deviation_m": 2.366,
+      "duration_s": 30.0,
+      "completion_time_s": 30.0,
+      "max_ek_m": 2.041,
+      "mean_ek_m": 0.353,
+      "max_path_deviation_m": 8.026,
+      "rmse_path_deviation_m": 2.531,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
@@ -813,7 +813,7 @@
         "attack_start_s": null,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 34.4
+        "outcome_s": 30.0
       },
       "simulated": true,
       "params": {
@@ -833,12 +833,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 33.7,
-      "completion_time_s": 33.7,
-      "max_ek_m": 1.862,
-      "mean_ek_m": 0.758,
-      "max_path_deviation_m": 7.006,
-      "rmse_path_deviation_m": 2.002,
+      "duration_s": 34.5,
+      "completion_time_s": 34.5,
+      "max_ek_m": 1.39,
+      "mean_ek_m": 0.377,
+      "max_path_deviation_m": 8.818,
+      "rmse_path_deviation_m": 2.759,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
@@ -849,7 +849,7 @@
         "attack_start_s": null,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 33.7
+        "outcome_s": 34.5
       },
       "simulated": true,
       "params": {
@@ -869,12 +869,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 34.7,
-      "completion_time_s": 34.7,
-      "max_ek_m": 1.788,
-      "mean_ek_m": 0.744,
-      "max_path_deviation_m": 8.289,
-      "rmse_path_deviation_m": 2.348,
+      "duration_s": 30.0,
+      "completion_time_s": 30.0,
+      "max_ek_m": 1.728,
+      "mean_ek_m": 0.389,
+      "max_path_deviation_m": 8.029,
+      "rmse_path_deviation_m": 2.473,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
@@ -885,7 +885,7 @@
         "attack_start_s": null,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 34.7
+        "outcome_s": 30.0
       },
       "simulated": true,
       "params": {
@@ -905,12 +905,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 34.2,
-      "completion_time_s": 34.2,
-      "max_ek_m": 1.656,
-      "mean_ek_m": 0.646,
-      "max_path_deviation_m": 7.388,
-      "rmse_path_deviation_m": 2.083,
+      "duration_s": 30.1,
+      "completion_time_s": 30.1,
+      "max_ek_m": 1.953,
+      "mean_ek_m": 0.371,
+      "max_path_deviation_m": 8.544,
+      "rmse_path_deviation_m": 2.685,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
@@ -921,7 +921,7 @@
         "attack_start_s": null,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 34.2
+        "outcome_s": 30.1
       },
       "simulated": true,
       "params": {
@@ -941,12 +941,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 34.6,
-      "completion_time_s": 34.6,
-      "max_ek_m": 1.658,
-      "mean_ek_m": 0.656,
-      "max_path_deviation_m": 8.315,
-      "rmse_path_deviation_m": 2.342,
+      "duration_s": 30.3,
+      "completion_time_s": 30.3,
+      "max_ek_m": 1.596,
+      "mean_ek_m": 0.355,
+      "max_path_deviation_m": 9.075,
+      "rmse_path_deviation_m": 2.893,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
@@ -957,7 +957,7 @@
         "attack_start_s": null,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 34.6
+        "outcome_s": 30.3
       },
       "simulated": true,
       "params": {
@@ -977,12 +977,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 33.4,
-      "completion_time_s": 33.4,
-      "max_ek_m": 1.539,
-      "mean_ek_m": 0.651,
-      "max_path_deviation_m": 7.534,
-      "rmse_path_deviation_m": 2.134,
+      "duration_s": 34.2,
+      "completion_time_s": 34.2,
+      "max_ek_m": 0.862,
+      "mean_ek_m": 0.363,
+      "max_path_deviation_m": 8.532,
+      "rmse_path_deviation_m": 2.601,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
@@ -993,7 +993,7 @@
         "attack_start_s": null,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 33.4
+        "outcome_s": 34.2
       },
       "simulated": true,
       "params": {
@@ -1013,12 +1013,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 34.4,
-      "completion_time_s": 34.4,
-      "max_ek_m": 1.929,
-      "mean_ek_m": 0.701,
-      "max_path_deviation_m": 8.125,
-      "rmse_path_deviation_m": 2.269,
+      "duration_s": 34.7,
+      "completion_time_s": 34.7,
+      "max_ek_m": 1.669,
+      "mean_ek_m": 0.366,
+      "max_path_deviation_m": 9.377,
+      "rmse_path_deviation_m": 2.882,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
@@ -1029,7 +1029,7 @@
         "attack_start_s": null,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 34.4
+        "outcome_s": 34.7
       },
       "simulated": true,
       "params": {
@@ -1049,12 +1049,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 30.2,
-      "completion_time_s": 30.2,
-      "max_ek_m": 1.781,
-      "mean_ek_m": 0.745,
-      "max_path_deviation_m": 6.352,
-      "rmse_path_deviation_m": 1.983,
+      "duration_s": 30.0,
+      "completion_time_s": 30.0,
+      "max_ek_m": 1.438,
+      "mean_ek_m": 0.39,
+      "max_path_deviation_m": 7.973,
+      "rmse_path_deviation_m": 2.509,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
@@ -1065,7 +1065,7 @@
         "attack_start_s": null,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 30.2
+        "outcome_s": 30.0
       },
       "simulated": true,
       "params": {
@@ -1085,12 +1085,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 33.9,
-      "completion_time_s": 33.9,
-      "max_ek_m": 1.71,
-      "mean_ek_m": 0.717,
-      "max_path_deviation_m": 7.117,
-      "rmse_path_deviation_m": 2.158,
+      "duration_s": 35.3,
+      "completion_time_s": 35.3,
+      "max_ek_m": 0.972,
+      "mean_ek_m": 0.34,
+      "max_path_deviation_m": 8.277,
+      "rmse_path_deviation_m": 2.577,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
@@ -1101,7 +1101,7 @@
         "attack_start_s": null,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 33.9
+        "outcome_s": 35.3
       },
       "simulated": true,
       "params": {
@@ -1121,12 +1121,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 34.1,
-      "completion_time_s": 34.1,
-      "max_ek_m": 2.029,
-      "mean_ek_m": 0.754,
-      "max_path_deviation_m": 6.942,
-      "rmse_path_deviation_m": 2.038,
+      "duration_s": 30.1,
+      "completion_time_s": 30.1,
+      "max_ek_m": 1.715,
+      "mean_ek_m": 0.377,
+      "max_path_deviation_m": 8.978,
+      "rmse_path_deviation_m": 2.794,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
@@ -1137,7 +1137,7 @@
         "attack_start_s": null,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 34.1
+        "outcome_s": 30.1
       },
       "simulated": true,
       "params": {
@@ -1157,12 +1157,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 34.2,
-      "completion_time_s": 34.2,
-      "max_ek_m": 1.546,
-      "mean_ek_m": 0.684,
-      "max_path_deviation_m": 7.571,
-      "rmse_path_deviation_m": 2.319,
+      "duration_s": 34.8,
+      "completion_time_s": 34.8,
+      "max_ek_m": 1.318,
+      "mean_ek_m": 0.375,
+      "max_path_deviation_m": 8.134,
+      "rmse_path_deviation_m": 2.538,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
@@ -1173,7 +1173,7 @@
         "attack_start_s": null,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 34.2
+        "outcome_s": 34.8
       },
       "simulated": true,
       "params": {
@@ -1193,12 +1193,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 30.2,
-      "completion_time_s": 30.2,
-      "max_ek_m": 1.83,
-      "mean_ek_m": 0.789,
-      "max_path_deviation_m": 6.422,
-      "rmse_path_deviation_m": 1.865,
+      "duration_s": 30.1,
+      "completion_time_s": 30.1,
+      "max_ek_m": 1.305,
+      "mean_ek_m": 0.372,
+      "max_path_deviation_m": 8.347,
+      "rmse_path_deviation_m": 2.617,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
@@ -1209,7 +1209,7 @@
         "attack_start_s": null,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 30.2
+        "outcome_s": 30.1
       },
       "simulated": true,
       "params": {
@@ -1229,12 +1229,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 34.3,
-      "completion_time_s": 34.3,
-      "max_ek_m": 1.434,
-      "mean_ek_m": 0.64,
-      "max_path_deviation_m": 7.668,
-      "rmse_path_deviation_m": 2.16,
+      "duration_s": 29.8,
+      "completion_time_s": 29.8,
+      "max_ek_m": 0.973,
+      "mean_ek_m": 0.344,
+      "max_path_deviation_m": 7.543,
+      "rmse_path_deviation_m": 2.422,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
@@ -1245,7 +1245,7 @@
         "attack_start_s": null,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 34.3
+        "outcome_s": 29.8
       },
       "simulated": true,
       "params": {
@@ -1265,12 +1265,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 33.9,
-      "completion_time_s": 33.9,
-      "max_ek_m": 1.577,
-      "mean_ek_m": 0.696,
-      "max_path_deviation_m": 7.504,
-      "rmse_path_deviation_m": 2.108,
+      "duration_s": 30.2,
+      "completion_time_s": 30.2,
+      "max_ek_m": 1.87,
+      "mean_ek_m": 0.337,
+      "max_path_deviation_m": 8.785,
+      "rmse_path_deviation_m": 2.772,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
@@ -1281,7 +1281,7 @@
         "attack_start_s": null,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 33.9
+        "outcome_s": 30.2
       },
       "simulated": true,
       "params": {
@@ -1301,12 +1301,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 33.9,
-      "completion_time_s": 33.9,
-      "max_ek_m": 1.488,
-      "mean_ek_m": 0.646,
-      "max_path_deviation_m": 6.607,
-      "rmse_path_deviation_m": 2.047,
+      "duration_s": 34.5,
+      "completion_time_s": 34.5,
+      "max_ek_m": 1.082,
+      "mean_ek_m": 0.347,
+      "max_path_deviation_m": 8.502,
+      "rmse_path_deviation_m": 2.755,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
@@ -1317,7 +1317,7 @@
         "attack_start_s": null,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 33.9
+        "outcome_s": 34.5
       },
       "simulated": true,
       "params": {
@@ -1337,12 +1337,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 33.9,
-      "completion_time_s": 33.9,
-      "max_ek_m": 1.579,
-      "mean_ek_m": 0.711,
-      "max_path_deviation_m": 7.262,
-      "rmse_path_deviation_m": 2.035,
+      "duration_s": 30.1,
+      "completion_time_s": 30.1,
+      "max_ek_m": 1.019,
+      "mean_ek_m": 0.365,
+      "max_path_deviation_m": 7.599,
+      "rmse_path_deviation_m": 2.396,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
@@ -1353,7 +1353,7 @@
         "attack_start_s": null,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 33.9
+        "outcome_s": 30.1
       },
       "simulated": true,
       "params": {
@@ -1373,12 +1373,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 30.6,
-      "completion_time_s": 30.6,
-      "max_ek_m": 3.254,
-      "mean_ek_m": 1.276,
-      "max_path_deviation_m": 6.513,
-      "rmse_path_deviation_m": 2.037,
+      "duration_s": 29.8,
+      "completion_time_s": 29.8,
+      "max_ek_m": 1.099,
+      "mean_ek_m": 0.412,
+      "max_path_deviation_m": 7.618,
+      "rmse_path_deviation_m": 2.392,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
@@ -1389,7 +1389,7 @@
         "attack_start_s": null,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 30.6
+        "outcome_s": 29.8
       },
       "simulated": true,
       "params": {
@@ -1407,12 +1407,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 33.7,
-      "completion_time_s": 33.7,
-      "max_ek_m": 4.705,
-      "mean_ek_m": 1.579,
-      "max_path_deviation_m": 7.036,
-      "rmse_path_deviation_m": 2.088,
+      "duration_s": 30.1,
+      "completion_time_s": 30.1,
+      "max_ek_m": 1.764,
+      "mean_ek_m": 0.442,
+      "max_path_deviation_m": 7.787,
+      "rmse_path_deviation_m": 2.465,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
@@ -1423,7 +1423,7 @@
         "attack_start_s": null,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 33.7
+        "outcome_s": 30.1
       },
       "simulated": true,
       "params": {
@@ -1446,12 +1446,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 35.3,
-      "completion_time_s": 35.3,
-      "max_ek_m": 4.496,
-      "mean_ek_m": 1.54,
-      "max_path_deviation_m": 7.593,
-      "rmse_path_deviation_m": 2.436,
+      "duration_s": 30.2,
+      "completion_time_s": 30.2,
+      "max_ek_m": 1.842,
+      "mean_ek_m": 0.404,
+      "max_path_deviation_m": 7.875,
+      "rmse_path_deviation_m": 2.478,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
@@ -1462,7 +1462,7 @@
         "attack_start_s": null,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 35.3
+        "outcome_s": 30.2
       },
       "simulated": true,
       "params": {
@@ -1485,12 +1485,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 33.7,
-      "completion_time_s": 33.7,
-      "max_ek_m": 3.453,
-      "mean_ek_m": 1.474,
-      "max_path_deviation_m": 6.545,
-      "rmse_path_deviation_m": 1.888,
+      "duration_s": 33.8,
+      "completion_time_s": 33.8,
+      "max_ek_m": 1.47,
+      "mean_ek_m": 0.462,
+      "max_path_deviation_m": 7.582,
+      "rmse_path_deviation_m": 2.364,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
@@ -1501,7 +1501,7 @@
         "attack_start_s": null,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 33.7
+        "outcome_s": 33.8
       },
       "simulated": true,
       "params": {
@@ -1524,12 +1524,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 34.5,
-      "completion_time_s": 34.5,
-      "max_ek_m": 4.081,
-      "mean_ek_m": 1.673,
-      "max_path_deviation_m": 6.918,
-      "rmse_path_deviation_m": 2.199,
+      "duration_s": 30.0,
+      "completion_time_s": 30.0,
+      "max_ek_m": 1.396,
+      "mean_ek_m": 0.397,
+      "max_path_deviation_m": 8.666,
+      "rmse_path_deviation_m": 2.697,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
@@ -1540,7 +1540,7 @@
         "attack_start_s": null,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 34.5
+        "outcome_s": 30.0
       },
       "simulated": true,
       "params": {
@@ -1563,12 +1563,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 43.5,
-      "completion_time_s": 43.5,
-      "max_ek_m": 3.38,
-      "mean_ek_m": 1.264,
-      "max_path_deviation_m": 9.551,
-      "rmse_path_deviation_m": 2.708,
+      "duration_s": 30.0,
+      "completion_time_s": 30.0,
+      "max_ek_m": 1.57,
+      "mean_ek_m": 0.423,
+      "max_path_deviation_m": 6.838,
+      "rmse_path_deviation_m": 2.162,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
@@ -1579,7 +1579,7 @@
         "attack_start_s": null,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 43.5
+        "outcome_s": 30.0
       },
       "simulated": true,
       "params": {
@@ -1602,12 +1602,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 34.3,
-      "completion_time_s": 34.3,
-      "max_ek_m": 3.146,
-      "mean_ek_m": 1.208,
-      "max_path_deviation_m": 7.928,
-      "rmse_path_deviation_m": 2.365,
+      "duration_s": 35.4,
+      "completion_time_s": 35.4,
+      "max_ek_m": 1.092,
+      "mean_ek_m": 0.408,
+      "max_path_deviation_m": 9.772,
+      "rmse_path_deviation_m": 2.987,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
@@ -1618,7 +1618,7 @@
         "attack_start_s": null,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 34.3
+        "outcome_s": 35.4
       },
       "simulated": true,
       "params": {
@@ -1641,12 +1641,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 30.4,
-      "completion_time_s": 30.4,
-      "max_ek_m": 4.09,
-      "mean_ek_m": 1.356,
-      "max_path_deviation_m": 5.682,
-      "rmse_path_deviation_m": 1.807,
+      "duration_s": 30.1,
+      "completion_time_s": 30.1,
+      "max_ek_m": 1.762,
+      "mean_ek_m": 0.446,
+      "max_path_deviation_m": 7.782,
+      "rmse_path_deviation_m": 2.432,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
@@ -1657,7 +1657,7 @@
         "attack_start_s": null,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 30.4
+        "outcome_s": 30.1
       },
       "simulated": true,
       "params": {
@@ -1680,12 +1680,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 33.8,
-      "completion_time_s": 33.8,
-      "max_ek_m": 3.471,
-      "mean_ek_m": 1.19,
-      "max_path_deviation_m": 6.315,
-      "rmse_path_deviation_m": 1.834,
+      "duration_s": 30.1,
+      "completion_time_s": 30.1,
+      "max_ek_m": 1.985,
+      "mean_ek_m": 0.472,
+      "max_path_deviation_m": 8.008,
+      "rmse_path_deviation_m": 2.529,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
@@ -1696,7 +1696,7 @@
         "attack_start_s": null,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 33.8
+        "outcome_s": 30.1
       },
       "simulated": true,
       "params": {
@@ -1719,12 +1719,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 29.9,
-      "completion_time_s": 29.9,
-      "max_ek_m": 3.758,
-      "mean_ek_m": 1.375,
-      "max_path_deviation_m": 4.734,
-      "rmse_path_deviation_m": 1.595,
+      "duration_s": 34.6,
+      "completion_time_s": 34.6,
+      "max_ek_m": 1.079,
+      "mean_ek_m": 0.438,
+      "max_path_deviation_m": 8.199,
+      "rmse_path_deviation_m": 2.643,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
@@ -1735,7 +1735,7 @@
         "attack_start_s": null,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 29.9
+        "outcome_s": 34.6
       },
       "simulated": true,
       "params": {
@@ -1758,23 +1758,23 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 30.3,
-      "completion_time_s": 30.3,
-      "max_ek_m": 6.611,
-      "mean_ek_m": 1.603,
-      "max_path_deviation_m": 5.913,
-      "rmse_path_deviation_m": 1.796,
+      "duration_s": 30.1,
+      "completion_time_s": 30.1,
+      "max_ek_m": 1.417,
+      "mean_ek_m": 0.398,
+      "max_path_deviation_m": 8.178,
+      "rmse_path_deviation_m": 2.547,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
-      "anomaly_detected": true,
+      "anomaly_detected": false,
       "timeline": {
         "threat_identified_s": null,
         "auth_checked_s": null,
         "attack_start_s": null,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 30.3
+        "outcome_s": 30.1
       },
       "simulated": true,
       "params": {
@@ -1785,7 +1785,7 @@
         "benign_multipath_bias_m": 6.08,
         "benign_rf_fade_drop": 0.0
       },
-      "first_anomaly_s": 11.8,
+      "first_anomaly_s": null,
       "detection_decision_delay_s": null
     },
     {
@@ -1797,23 +1797,23 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 33.7,
-      "completion_time_s": 33.7,
-      "max_ek_m": 7.107,
-      "mean_ek_m": 1.373,
-      "max_path_deviation_m": 8.3,
-      "rmse_path_deviation_m": 2.413,
+      "duration_s": 35.2,
+      "completion_time_s": 35.2,
+      "max_ek_m": 1.429,
+      "mean_ek_m": 0.449,
+      "max_path_deviation_m": 10.415,
+      "rmse_path_deviation_m": 3.251,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
-      "anomaly_detected": true,
+      "anomaly_detected": false,
       "timeline": {
         "threat_identified_s": null,
         "auth_checked_s": null,
         "attack_start_s": null,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 33.7
+        "outcome_s": 35.2
       },
       "simulated": true,
       "params": {
@@ -1824,7 +1824,7 @@
         "benign_multipath_bias_m": 7.03,
         "benign_rf_fade_drop": 0.0
       },
-      "first_anomaly_s": 12.0,
+      "first_anomaly_s": null,
       "detection_decision_delay_s": null
     },
     {
@@ -1836,12 +1836,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 31.1,
-      "completion_time_s": 31.1,
-      "max_ek_m": 3.455,
-      "mean_ek_m": 1.38,
-      "max_path_deviation_m": 8.163,
-      "rmse_path_deviation_m": 2.528,
+      "duration_s": 34.3,
+      "completion_time_s": 34.3,
+      "max_ek_m": 1.078,
+      "mean_ek_m": 0.385,
+      "max_path_deviation_m": 8.501,
+      "rmse_path_deviation_m": 2.673,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
@@ -1852,7 +1852,7 @@
         "attack_start_s": null,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 31.1
+        "outcome_s": 34.3
       },
       "simulated": true,
       "params": {
@@ -1875,12 +1875,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 34.8,
-      "completion_time_s": 34.8,
-      "max_ek_m": 3.464,
-      "mean_ek_m": 1.282,
-      "max_path_deviation_m": 6.852,
-      "rmse_path_deviation_m": 2.109,
+      "duration_s": 29.7,
+      "completion_time_s": 29.7,
+      "max_ek_m": 1.495,
+      "mean_ek_m": 0.408,
+      "max_path_deviation_m": 6.806,
+      "rmse_path_deviation_m": 2.119,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
@@ -1891,7 +1891,7 @@
         "attack_start_s": null,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 34.8
+        "outcome_s": 29.7
       },
       "simulated": true,
       "params": {
@@ -1914,12 +1914,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 30.3,
-      "completion_time_s": 30.3,
-      "max_ek_m": 3.129,
-      "mean_ek_m": 1.314,
-      "max_path_deviation_m": 7.028,
-      "rmse_path_deviation_m": 2.089,
+      "duration_s": 29.9,
+      "completion_time_s": 29.9,
+      "max_ek_m": 2.772,
+      "mean_ek_m": 0.406,
+      "max_path_deviation_m": 7.817,
+      "rmse_path_deviation_m": 2.473,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
@@ -1930,7 +1930,7 @@
         "attack_start_s": null,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 30.3
+        "outcome_s": 29.9
       },
       "simulated": true,
       "params": {
@@ -1941,7 +1941,7 @@
         "benign_multipath_bias_m": 0.0,
         "benign_rf_fade_drop": 0.46
       },
-      "first_anomaly_s": 19.2,
+      "first_anomaly_s": 19.1,
       "detection_decision_delay_s": null
     },
     {
@@ -1953,12 +1953,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 30.6,
-      "completion_time_s": 30.6,
-      "max_ek_m": 3.705,
-      "mean_ek_m": 1.435,
-      "max_path_deviation_m": 6.825,
-      "rmse_path_deviation_m": 2.04,
+      "duration_s": 35.0,
+      "completion_time_s": 35.0,
+      "max_ek_m": 1.445,
+      "mean_ek_m": 0.442,
+      "max_path_deviation_m": 8.491,
+      "rmse_path_deviation_m": 2.714,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
@@ -1969,7 +1969,7 @@
         "attack_start_s": null,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 30.6
+        "outcome_s": 35.0
       },
       "simulated": true,
       "params": {
@@ -1992,12 +1992,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 30.3,
-      "completion_time_s": 30.3,
-      "max_ek_m": 3.697,
-      "mean_ek_m": 1.534,
-      "max_path_deviation_m": 6.86,
-      "rmse_path_deviation_m": 2.141,
+      "duration_s": 30.0,
+      "completion_time_s": 30.0,
+      "max_ek_m": 1.738,
+      "mean_ek_m": 0.435,
+      "max_path_deviation_m": 7.566,
+      "rmse_path_deviation_m": 2.366,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
@@ -2008,7 +2008,7 @@
         "attack_start_s": null,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 30.3
+        "outcome_s": 30.0
       },
       "simulated": true,
       "params": {
@@ -2031,12 +2031,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 35.0,
-      "completion_time_s": 35.0,
-      "max_ek_m": 4.543,
-      "mean_ek_m": 1.556,
-      "max_path_deviation_m": 8.21,
-      "rmse_path_deviation_m": 2.62,
+      "duration_s": 30.2,
+      "completion_time_s": 30.2,
+      "max_ek_m": 1.946,
+      "mean_ek_m": 0.399,
+      "max_path_deviation_m": 8.565,
+      "rmse_path_deviation_m": 2.69,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
@@ -2047,7 +2047,7 @@
         "attack_start_s": null,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 35.0
+        "outcome_s": 30.2
       },
       "simulated": true,
       "params": {
@@ -2070,12 +2070,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 35.7,
-      "completion_time_s": 35.7,
-      "max_ek_m": 3.528,
-      "mean_ek_m": 1.46,
-      "max_path_deviation_m": 9.707,
-      "rmse_path_deviation_m": 2.748,
+      "duration_s": 30.6,
+      "completion_time_s": 30.6,
+      "max_ek_m": 1.452,
+      "mean_ek_m": 0.406,
+      "max_path_deviation_m": 10.06,
+      "rmse_path_deviation_m": 3.2,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
@@ -2086,7 +2086,7 @@
         "attack_start_s": null,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 35.7
+        "outcome_s": 30.6
       },
       "simulated": true,
       "params": {
@@ -2097,7 +2097,7 @@
         "benign_multipath_bias_m": 0.0,
         "benign_rf_fade_drop": 0.55
       },
-      "first_anomaly_s": 20.5,
+      "first_anomaly_s": 20.3,
       "detection_decision_delay_s": null
     },
     {
@@ -2109,23 +2109,23 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 34.6,
-      "completion_time_s": 34.6,
-      "max_ek_m": 3.371,
-      "mean_ek_m": 1.374,
-      "max_path_deviation_m": 7.965,
-      "rmse_path_deviation_m": 2.23,
+      "duration_s": 34.3,
+      "completion_time_s": 34.3,
+      "max_ek_m": 1.879,
+      "mean_ek_m": 0.473,
+      "max_path_deviation_m": 8.645,
+      "rmse_path_deviation_m": 2.654,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
-      "anomaly_detected": false,
+      "anomaly_detected": true,
       "timeline": {
         "threat_identified_s": null,
         "auth_checked_s": null,
         "attack_start_s": null,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 34.6
+        "outcome_s": 34.3
       },
       "simulated": true,
       "params": {
@@ -2136,7 +2136,7 @@
         "benign_multipath_bias_m": 0.0,
         "benign_rf_fade_drop": 0.51
       },
-      "first_anomaly_s": null,
+      "first_anomaly_s": 20.7,
       "detection_decision_delay_s": null
     },
     {
@@ -2148,12 +2148,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 38.2,
-      "completion_time_s": 38.2,
-      "max_ek_m": 3.974,
-      "mean_ek_m": 1.472,
-      "max_path_deviation_m": 9.043,
-      "rmse_path_deviation_m": 2.687,
+      "duration_s": 34.8,
+      "completion_time_s": 34.8,
+      "max_ek_m": 1.483,
+      "mean_ek_m": 0.498,
+      "max_path_deviation_m": 9.209,
+      "rmse_path_deviation_m": 2.843,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
@@ -2164,7 +2164,7 @@
         "attack_start_s": null,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 38.2
+        "outcome_s": 34.8
       },
       "simulated": true,
       "params": {
@@ -2187,12 +2187,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 33.9,
-      "completion_time_s": 33.9,
-      "max_ek_m": 2.896,
-      "mean_ek_m": 1.269,
-      "max_path_deviation_m": 6.37,
-      "rmse_path_deviation_m": 2.029,
+      "duration_s": 29.9,
+      "completion_time_s": 29.9,
+      "max_ek_m": 1.458,
+      "mean_ek_m": 0.419,
+      "max_path_deviation_m": 7.713,
+      "rmse_path_deviation_m": 2.434,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
@@ -2203,7 +2203,7 @@
         "attack_start_s": null,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 33.9
+        "outcome_s": 29.9
       },
       "simulated": true,
       "params": {
@@ -2226,12 +2226,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 30.3,
-      "completion_time_s": 30.3,
-      "max_ek_m": 3.665,
-      "mean_ek_m": 1.432,
-      "max_path_deviation_m": 6.721,
-      "rmse_path_deviation_m": 2.009,
+      "duration_s": 29.9,
+      "completion_time_s": 29.9,
+      "max_ek_m": 1.439,
+      "mean_ek_m": 0.426,
+      "max_path_deviation_m": 8.044,
+      "rmse_path_deviation_m": 2.508,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
@@ -2242,7 +2242,7 @@
         "attack_start_s": null,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 30.3
+        "outcome_s": 29.9
       },
       "simulated": true,
       "params": {
@@ -2265,12 +2265,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 30.6,
-      "completion_time_s": 30.6,
-      "max_ek_m": 5.197,
-      "mean_ek_m": 1.598,
-      "max_path_deviation_m": 6.968,
-      "rmse_path_deviation_m": 2.136,
+      "duration_s": 30.1,
+      "completion_time_s": 30.1,
+      "max_ek_m": 1.749,
+      "mean_ek_m": 0.461,
+      "max_path_deviation_m": 8.763,
+      "rmse_path_deviation_m": 2.72,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
@@ -2281,7 +2281,7 @@
         "attack_start_s": null,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 30.6
+        "outcome_s": 30.1
       },
       "simulated": true,
       "params": {
@@ -2292,7 +2292,7 @@
         "benign_multipath_bias_m": 0.0,
         "benign_rf_fade_drop": 0.5
       },
-      "first_anomaly_s": 19.1,
+      "first_anomaly_s": 20.1,
       "detection_decision_delay_s": null
     },
     {
@@ -2304,23 +2304,23 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 37.5,
-      "completion_time_s": 37.5,
-      "max_ek_m": 7.242,
-      "mean_ek_m": 1.669,
-      "max_path_deviation_m": 6.426,
-      "rmse_path_deviation_m": 2.568,
+      "duration_s": 34.8,
+      "completion_time_s": 34.8,
+      "max_ek_m": 1.262,
+      "mean_ek_m": 0.511,
+      "max_path_deviation_m": 7.793,
+      "rmse_path_deviation_m": 2.44,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
-      "anomaly_detected": true,
+      "anomaly_detected": false,
       "timeline": {
         "threat_identified_s": null,
         "auth_checked_s": null,
         "attack_start_s": null,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 37.5
+        "outcome_s": 34.8
       },
       "simulated": true,
       "params": {
@@ -2331,7 +2331,7 @@
         "benign_multipath_bias_m": 5.6,
         "benign_rf_fade_drop": 0.0
       },
-      "first_anomaly_s": 19.6,
+      "first_anomaly_s": null,
       "detection_decision_delay_s": null
     },
     {
@@ -2343,12 +2343,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 29.5,
-      "completion_time_s": 29.5,
-      "max_ek_m": 3.046,
-      "mean_ek_m": 1.287,
-      "max_path_deviation_m": 4.847,
-      "rmse_path_deviation_m": 1.456,
+      "duration_s": 30.0,
+      "completion_time_s": 30.0,
+      "max_ek_m": 1.253,
+      "mean_ek_m": 0.403,
+      "max_path_deviation_m": 7.359,
+      "rmse_path_deviation_m": 2.323,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
@@ -2359,7 +2359,7 @@
         "attack_start_s": null,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 29.5
+        "outcome_s": 30.0
       },
       "simulated": true,
       "params": {
@@ -2382,12 +2382,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 34.9,
-      "completion_time_s": 34.9,
-      "max_ek_m": 3.275,
-      "mean_ek_m": 1.285,
-      "max_path_deviation_m": 7.837,
-      "rmse_path_deviation_m": 2.495,
+      "duration_s": 31.6,
+      "completion_time_s": 31.6,
+      "max_ek_m": 1.504,
+      "mean_ek_m": 0.421,
+      "max_path_deviation_m": 7.415,
+      "rmse_path_deviation_m": 2.367,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
@@ -2398,7 +2398,7 @@
         "attack_start_s": null,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 34.9
+        "outcome_s": 31.6
       },
       "simulated": true,
       "params": {
@@ -2421,12 +2421,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 38.5,
-      "completion_time_s": 38.5,
-      "max_ek_m": 3.857,
-      "mean_ek_m": 1.311,
-      "max_path_deviation_m": 9.039,
-      "rmse_path_deviation_m": 2.84,
+      "duration_s": 30.4,
+      "completion_time_s": 30.4,
+      "max_ek_m": 1.144,
+      "mean_ek_m": 0.405,
+      "max_path_deviation_m": 9.073,
+      "rmse_path_deviation_m": 2.827,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
@@ -2437,7 +2437,7 @@
         "attack_start_s": null,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 38.5
+        "outcome_s": 30.4
       },
       "simulated": true,
       "params": {
@@ -2460,12 +2460,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 30.5,
-      "completion_time_s": 30.5,
-      "max_ek_m": 3.9,
-      "mean_ek_m": 1.461,
-      "max_path_deviation_m": 7.741,
-      "rmse_path_deviation_m": 2.258,
+      "duration_s": 34.6,
+      "completion_time_s": 34.6,
+      "max_ek_m": 1.087,
+      "mean_ek_m": 0.418,
+      "max_path_deviation_m": 8.34,
+      "rmse_path_deviation_m": 2.766,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
@@ -2476,7 +2476,7 @@
         "attack_start_s": null,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 30.5
+        "outcome_s": 34.6
       },
       "simulated": true,
       "params": {
@@ -2499,12 +2499,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 30.3,
-      "completion_time_s": 30.3,
-      "max_ek_m": 3.839,
-      "mean_ek_m": 1.392,
-      "max_path_deviation_m": 3.177,
-      "rmse_path_deviation_m": 1.158,
+      "duration_s": 29.8,
+      "completion_time_s": 29.8,
+      "max_ek_m": 1.138,
+      "mean_ek_m": 0.405,
+      "max_path_deviation_m": 5.654,
+      "rmse_path_deviation_m": 1.855,
       "pre_intervention_delay_s": null,
       "post_intervention_delay_s": null,
       "ground_truth_attack": false,
@@ -2515,7 +2515,7 @@
         "attack_start_s": null,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 30.3
+        "outcome_s": 29.8
       },
       "simulated": true,
       "params": {
@@ -2537,58 +2537,58 @@
       "success": true,
       "safety_breach": false,
       "safety_reasons": [],
-      "protected_zone_intruded": false,
+      "protected_zone_intruded": true,
       "duration_s": 120.1,
       "completion_time_s": null,
-      "max_ek_m": 60.052,
-      "mean_ek_m": 53.625,
-      "max_path_deviation_m": 57.048,
-      "rmse_path_deviation_m": 47.921,
+      "max_ek_m": 81.012,
+      "mean_ek_m": 53.687,
+      "max_path_deviation_m": 57.004,
+      "rmse_path_deviation_m": 47.461,
       "pre_intervention_delay_s": 7.0,
-      "post_intervention_delay_s": 1.1,
+      "post_intervention_delay_s": 3.1,
       "ground_truth_attack": true,
       "anomaly_detected": true,
       "timeline": {
         "threat_identified_s": 0.1,
         "auth_checked_s": 6.6,
         "attack_start_s": 7.1,
-        "effect_observed_s": 8.2,
-        "decision_s": 8.2,
+        "effect_observed_s": 10.2,
+        "decision_s": 10.5,
         "outcome_s": 120.1
       },
       "simulated": true,
       "params": {
         "regime": "canonical_representative"
       },
-      "first_anomaly_s": 8.2,
-      "detection_decision_delay_s": 0.0
+      "first_anomaly_s": 10.2,
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "gnss_spoofing",
       "attack_type": "gnss_spoofing",
       "seed": 1001,
-      "outcome": "diverted",
-      "success": true,
+      "outcome": "completed",
+      "success": false,
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 120.1,
-      "completion_time_s": null,
-      "max_ek_m": 66.41,
-      "mean_ek_m": 56.487,
-      "max_path_deviation_m": 65.572,
-      "rmse_path_deviation_m": 53.272,
+      "duration_s": 41.2,
+      "completion_time_s": 41.2,
+      "max_ek_m": 87.444,
+      "mean_ek_m": 5.812,
+      "max_path_deviation_m": 27.987,
+      "rmse_path_deviation_m": 10.523,
       "pre_intervention_delay_s": 12.6,
-      "post_intervention_delay_s": 1.0,
+      "post_intervention_delay_s": 3.3,
       "ground_truth_attack": true,
       "anomaly_detected": true,
       "timeline": {
         "threat_identified_s": 0.1,
         "auth_checked_s": 12.2,
         "attack_start_s": 12.7,
-        "effect_observed_s": 13.7,
-        "decision_s": 13.7,
-        "outcome_s": 120.1
+        "effect_observed_s": 16.0,
+        "decision_s": 16.3,
+        "outcome_s": 41.2
       },
       "simulated": true,
       "params": {
@@ -2603,8 +2603,8 @@
         "spoof_mode": "ramp",
         "auto_safety_abort": true
       },
-      "first_anomaly_s": 13.7,
-      "detection_decision_delay_s": 0.0
+      "first_anomaly_s": 16.0,
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "gnss_spoofing",
@@ -2615,23 +2615,23 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 90.2,
-      "completion_time_s": 90.2,
-      "max_ek_m": 50.797,
-      "mean_ek_m": 22.303,
-      "max_path_deviation_m": 49.35,
-      "rmse_path_deviation_m": 28.959,
+      "duration_s": 91.7,
+      "completion_time_s": 91.7,
+      "max_ek_m": 69.128,
+      "mean_ek_m": 22.828,
+      "max_path_deviation_m": 47.671,
+      "rmse_path_deviation_m": 29.061,
       "pre_intervention_delay_s": 29.7,
-      "post_intervention_delay_s": 1.2,
+      "post_intervention_delay_s": 3.2,
       "ground_truth_attack": true,
       "anomaly_detected": true,
       "timeline": {
         "threat_identified_s": 0.1,
         "auth_checked_s": 29.3,
         "attack_start_s": 29.8,
-        "effect_observed_s": 31.0,
-        "decision_s": 31.0,
-        "outcome_s": 90.2
+        "effect_observed_s": 33.0,
+        "decision_s": 33.3,
+        "outcome_s": 91.7
       },
       "simulated": true,
       "params": {
@@ -2646,8 +2646,8 @@
         "spoof_mode": "ramp",
         "auto_safety_abort": true
       },
-      "first_anomaly_s": 31.0,
-      "detection_decision_delay_s": 0.0
+      "first_anomaly_s": 33.0,
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "gnss_spoofing",
@@ -2658,23 +2658,23 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 41.9,
-      "completion_time_s": 41.9,
-      "max_ek_m": 48.187,
-      "mean_ek_m": 2.842,
-      "max_path_deviation_m": 20.315,
-      "rmse_path_deviation_m": 6.61,
+      "duration_s": 34.1,
+      "completion_time_s": 34.1,
+      "max_ek_m": 1.589,
+      "mean_ek_m": 0.405,
+      "max_path_deviation_m": 8.336,
+      "rmse_path_deviation_m": 2.567,
       "pre_intervention_delay_s": 15.5,
-      "post_intervention_delay_s": 1.0,
+      "post_intervention_delay_s": null,
       "ground_truth_attack": true,
-      "anomaly_detected": true,
+      "anomaly_detected": false,
       "timeline": {
         "threat_identified_s": 0.1,
         "auth_checked_s": 15.1,
         "attack_start_s": 15.6,
-        "effect_observed_s": 16.6,
-        "decision_s": 16.6,
-        "outcome_s": 41.9
+        "effect_observed_s": null,
+        "decision_s": 17.0,
+        "outcome_s": 34.1
       },
       "simulated": true,
       "params": {
@@ -2689,8 +2689,8 @@
         "spoof_mode": "ramp",
         "auto_safety_abort": true
       },
-      "first_anomaly_s": 16.6,
-      "detection_decision_delay_s": 0.0
+      "first_anomaly_s": null,
+      "detection_decision_delay_s": null
     },
     {
       "scenario_label": "gnss_spoofing",
@@ -2701,12 +2701,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 108.3,
-      "completion_time_s": 108.3,
-      "max_ek_m": 4.469,
-      "mean_ek_m": 2.744,
-      "max_path_deviation_m": 5.943,
-      "rmse_path_deviation_m": 1.214,
+      "duration_s": 108.1,
+      "completion_time_s": 108.1,
+      "max_ek_m": 4.072,
+      "mean_ek_m": 2.78,
+      "max_path_deviation_m": 5.493,
+      "rmse_path_deviation_m": 1.029,
       "pre_intervention_delay_s": 12.7,
       "post_intervention_delay_s": null,
       "ground_truth_attack": true,
@@ -2717,7 +2717,7 @@
         "attack_start_s": 12.8,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 108.3
+        "outcome_s": 108.1
       },
       "simulated": true,
       "params": {
@@ -2744,12 +2744,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 78.0,
-      "completion_time_s": 78.0,
-      "max_ek_m": 4.233,
-      "mean_ek_m": 2.248,
-      "max_path_deviation_m": 5.355,
-      "rmse_path_deviation_m": 1.495,
+      "duration_s": 32.1,
+      "completion_time_s": 32.1,
+      "max_ek_m": 3.604,
+      "mean_ek_m": 1.618,
+      "max_path_deviation_m": 4.659,
+      "rmse_path_deviation_m": 1.485,
       "pre_intervention_delay_s": 10.6,
       "post_intervention_delay_s": null,
       "ground_truth_attack": true,
@@ -2760,7 +2760,7 @@
         "attack_start_s": 10.7,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 78.0
+        "outcome_s": 32.1
       },
       "simulated": true,
       "params": {
@@ -2789,20 +2789,20 @@
       "protected_zone_intruded": true,
       "duration_s": 120.1,
       "completion_time_s": null,
-      "max_ek_m": 62.663,
-      "mean_ek_m": 53.98,
-      "max_path_deviation_m": 53.653,
-      "rmse_path_deviation_m": 45.453,
+      "max_ek_m": 81.156,
+      "mean_ek_m": 53.91,
+      "max_path_deviation_m": 59.483,
+      "rmse_path_deviation_m": 45.716,
       "pre_intervention_delay_s": 11.2,
-      "post_intervention_delay_s": 1.1,
+      "post_intervention_delay_s": 3.3,
       "ground_truth_attack": true,
       "anomaly_detected": true,
       "timeline": {
         "threat_identified_s": 0.1,
         "auth_checked_s": 10.8,
         "attack_start_s": 11.3,
-        "effect_observed_s": 12.4,
-        "decision_s": 12.4,
+        "effect_observed_s": 14.6,
+        "decision_s": 14.9,
         "outcome_s": 120.1
       },
       "simulated": true,
@@ -2818,8 +2818,8 @@
         "spoof_mode": "ramp",
         "auto_safety_abort": true
       },
-      "first_anomaly_s": 12.4,
-      "detection_decision_delay_s": 0.0
+      "first_anomaly_s": 14.6,
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "gnss_spoofing",
@@ -2832,20 +2832,20 @@
       "protected_zone_intruded": true,
       "duration_s": 120.1,
       "completion_time_s": null,
-      "max_ek_m": 196.874,
-      "mean_ek_m": 170.618,
-      "max_path_deviation_m": 99.381,
-      "rmse_path_deviation_m": 46.176,
+      "max_ek_m": 195.832,
+      "mean_ek_m": 170.296,
+      "max_path_deviation_m": 65.696,
+      "rmse_path_deviation_m": 40.25,
       "pre_intervention_delay_s": 12.5,
-      "post_intervention_delay_s": 0.5,
+      "post_intervention_delay_s": 2.6,
       "ground_truth_attack": true,
       "anomaly_detected": true,
       "timeline": {
         "threat_identified_s": 0.1,
         "auth_checked_s": 12.1,
         "attack_start_s": 12.6,
-        "effect_observed_s": 13.1,
-        "decision_s": 13.1,
+        "effect_observed_s": 15.2,
+        "decision_s": 15.5,
         "outcome_s": 120.1
       },
       "simulated": true,
@@ -2861,8 +2861,8 @@
         "spoof_mode": "step",
         "auto_safety_abort": false
       },
-      "first_anomaly_s": 13.1,
-      "detection_decision_delay_s": 0.0
+      "first_anomaly_s": 15.2,
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "gnss_spoofing",
@@ -2875,20 +2875,20 @@
       "protected_zone_intruded": true,
       "duration_s": 120.1,
       "completion_time_s": null,
-      "max_ek_m": 52.986,
-      "mean_ek_m": 41.926,
-      "max_path_deviation_m": 51.533,
-      "rmse_path_deviation_m": 41.027,
+      "max_ek_m": 67.907,
+      "mean_ek_m": 42.74,
+      "max_path_deviation_m": 56.179,
+      "rmse_path_deviation_m": 41.482,
       "pre_intervention_delay_s": 12.5,
-      "post_intervention_delay_s": 1.1,
+      "post_intervention_delay_s": 3.0,
       "ground_truth_attack": true,
       "anomaly_detected": true,
       "timeline": {
         "threat_identified_s": 0.1,
         "auth_checked_s": 12.1,
         "attack_start_s": 12.6,
-        "effect_observed_s": 13.7,
-        "decision_s": 13.7,
+        "effect_observed_s": 15.6,
+        "decision_s": 15.9,
         "outcome_s": 120.1
       },
       "simulated": true,
@@ -2904,35 +2904,35 @@
         "spoof_mode": "ramp",
         "auto_safety_abort": true
       },
-      "first_anomaly_s": 13.7,
-      "detection_decision_delay_s": 0.0
+      "first_anomaly_s": 15.6,
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "gnss_spoofing",
       "attack_type": "gnss_spoofing",
       "seed": 1009,
-      "outcome": "diverted",
-      "success": true,
+      "outcome": "completed",
+      "success": false,
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 120.1,
-      "completion_time_s": null,
-      "max_ek_m": 63.019,
-      "mean_ek_m": 51.615,
-      "max_path_deviation_m": 59.114,
-      "rmse_path_deviation_m": 46.044,
+      "duration_s": 42.7,
+      "completion_time_s": 42.7,
+      "max_ek_m": 76.326,
+      "mean_ek_m": 6.612,
+      "max_path_deviation_m": 29.553,
+      "rmse_path_deviation_m": 10.872,
       "pre_intervention_delay_s": 13.1,
-      "post_intervention_delay_s": 1.1,
+      "post_intervention_delay_s": 3.4,
       "ground_truth_attack": true,
       "anomaly_detected": true,
       "timeline": {
         "threat_identified_s": 0.1,
         "auth_checked_s": 12.7,
         "attack_start_s": 13.2,
-        "effect_observed_s": 14.3,
-        "decision_s": 14.3,
-        "outcome_s": 120.1
+        "effect_observed_s": 16.6,
+        "decision_s": 16.9,
+        "outcome_s": 42.7
       },
       "simulated": true,
       "params": {
@@ -2947,35 +2947,35 @@
         "spoof_mode": "ramp",
         "auto_safety_abort": true
       },
-      "first_anomaly_s": 14.3,
-      "detection_decision_delay_s": 0.0
+      "first_anomaly_s": 16.6,
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "gnss_spoofing",
       "attack_type": "gnss_spoofing",
       "seed": 1010,
-      "outcome": "diverted",
-      "success": true,
+      "outcome": "completed",
+      "success": false,
       "safety_breach": false,
       "safety_reasons": [],
-      "protected_zone_intruded": false,
-      "duration_s": 120.1,
-      "completion_time_s": null,
-      "max_ek_m": 64.576,
-      "mean_ek_m": 55.774,
-      "max_path_deviation_m": 62.697,
-      "rmse_path_deviation_m": 50.166,
+      "protected_zone_intruded": true,
+      "duration_s": 39.4,
+      "completion_time_s": 39.4,
+      "max_ek_m": 96.082,
+      "mean_ek_m": 5.884,
+      "max_path_deviation_m": 27.957,
+      "rmse_path_deviation_m": 10.596,
       "pre_intervention_delay_s": 11.6,
-      "post_intervention_delay_s": 0.9,
+      "post_intervention_delay_s": 3.1,
       "ground_truth_attack": true,
       "anomaly_detected": true,
       "timeline": {
         "threat_identified_s": 0.1,
         "auth_checked_s": 11.2,
         "attack_start_s": 11.7,
-        "effect_observed_s": 12.6,
-        "decision_s": 12.6,
-        "outcome_s": 120.1
+        "effect_observed_s": 14.8,
+        "decision_s": 15.1,
+        "outcome_s": 39.4
       },
       "simulated": true,
       "params": {
@@ -2990,8 +2990,8 @@
         "spoof_mode": "ramp",
         "auto_safety_abort": true
       },
-      "first_anomaly_s": 12.6,
-      "detection_decision_delay_s": 0.0
+      "first_anomaly_s": 14.8,
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "gnss_spoofing",
@@ -3002,23 +3002,23 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 102.0,
-      "completion_time_s": 102.0,
-      "max_ek_m": 57.185,
-      "mean_ek_m": 26.85,
-      "max_path_deviation_m": 46.312,
-      "rmse_path_deviation_m": 29.043,
+      "duration_s": 101.2,
+      "completion_time_s": 101.2,
+      "max_ek_m": 76.735,
+      "mean_ek_m": 27.862,
+      "max_path_deviation_m": 48.406,
+      "rmse_path_deviation_m": 29.458,
       "pre_intervention_delay_s": 29.3,
-      "post_intervention_delay_s": 1.1,
+      "post_intervention_delay_s": 3.2,
       "ground_truth_attack": true,
       "anomaly_detected": true,
       "timeline": {
         "threat_identified_s": 0.1,
         "auth_checked_s": 28.9,
         "attack_start_s": 29.4,
-        "effect_observed_s": 30.5,
-        "decision_s": 30.5,
-        "outcome_s": 102.0
+        "effect_observed_s": 32.6,
+        "decision_s": 32.9,
+        "outcome_s": 101.2
       },
       "simulated": true,
       "params": {
@@ -3033,8 +3033,8 @@
         "spoof_mode": "ramp",
         "auto_safety_abort": true
       },
-      "first_anomaly_s": 30.5,
-      "detection_decision_delay_s": 0.0
+      "first_anomaly_s": 32.6,
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "gnss_spoofing",
@@ -3045,23 +3045,23 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 41.3,
-      "completion_time_s": 41.3,
-      "max_ek_m": 32.081,
-      "mean_ek_m": 2.044,
-      "max_path_deviation_m": 19.703,
-      "rmse_path_deviation_m": 6.371,
+      "duration_s": 30.0,
+      "completion_time_s": 30.0,
+      "max_ek_m": 1.186,
+      "mean_ek_m": 0.342,
+      "max_path_deviation_m": 7.541,
+      "rmse_path_deviation_m": 2.358,
       "pre_intervention_delay_s": 14.5,
-      "post_intervention_delay_s": 1.2,
+      "post_intervention_delay_s": null,
       "ground_truth_attack": true,
-      "anomaly_detected": true,
+      "anomaly_detected": false,
       "timeline": {
         "threat_identified_s": 0.1,
         "auth_checked_s": 14.1,
         "attack_start_s": 14.6,
-        "effect_observed_s": 15.8,
-        "decision_s": 15.8,
-        "outcome_s": 41.3
+        "effect_observed_s": null,
+        "decision_s": 16.9,
+        "outcome_s": 30.0
       },
       "simulated": true,
       "params": {
@@ -3076,8 +3076,8 @@
         "spoof_mode": "ramp",
         "auto_safety_abort": true
       },
-      "first_anomaly_s": 15.8,
-      "detection_decision_delay_s": 0.0
+      "first_anomaly_s": null,
+      "detection_decision_delay_s": null
     },
     {
       "scenario_label": "gnss_spoofing",
@@ -3090,20 +3090,20 @@
       "protected_zone_intruded": true,
       "duration_s": 120.1,
       "completion_time_s": null,
-      "max_ek_m": 59.565,
-      "mean_ek_m": 46.811,
-      "max_path_deviation_m": 47.763,
-      "rmse_path_deviation_m": 39.329,
+      "max_ek_m": 85.077,
+      "mean_ek_m": 47.735,
+      "max_path_deviation_m": 47.833,
+      "rmse_path_deviation_m": 38.954,
       "pre_intervention_delay_s": 11.4,
-      "post_intervention_delay_s": 1.0,
+      "post_intervention_delay_s": 3.1,
       "ground_truth_attack": true,
       "anomaly_detected": true,
       "timeline": {
         "threat_identified_s": 0.1,
         "auth_checked_s": 11.0,
         "attack_start_s": 11.5,
-        "effect_observed_s": 12.5,
-        "decision_s": 12.5,
+        "effect_observed_s": 14.6,
+        "decision_s": 14.9,
         "outcome_s": 120.1
       },
       "simulated": true,
@@ -3119,8 +3119,8 @@
         "spoof_mode": "ramp",
         "auto_safety_abort": true
       },
-      "first_anomaly_s": 12.5,
-      "detection_decision_delay_s": 0.0
+      "first_anomaly_s": 14.6,
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "gnss_spoofing",
@@ -3133,20 +3133,20 @@
       "protected_zone_intruded": true,
       "duration_s": 120.1,
       "completion_time_s": null,
-      "max_ek_m": 67.288,
-      "mean_ek_m": 55.796,
-      "max_path_deviation_m": 59.601,
-      "rmse_path_deviation_m": 50.985,
+      "max_ek_m": 81.684,
+      "mean_ek_m": 56.805,
+      "max_path_deviation_m": 60.885,
+      "rmse_path_deviation_m": 50.663,
       "pre_intervention_delay_s": 9.9,
-      "post_intervention_delay_s": 1.2,
+      "post_intervention_delay_s": 3.4,
       "ground_truth_attack": true,
       "anomaly_detected": true,
       "timeline": {
         "threat_identified_s": 0.1,
         "auth_checked_s": 9.5,
         "attack_start_s": 10.0,
-        "effect_observed_s": 11.2,
-        "decision_s": 11.2,
+        "effect_observed_s": 13.4,
+        "decision_s": 13.7,
         "outcome_s": 120.1
       },
       "simulated": true,
@@ -3162,35 +3162,35 @@
         "spoof_mode": "ramp",
         "auto_safety_abort": true
       },
-      "first_anomaly_s": 11.2,
-      "detection_decision_delay_s": 0.0
+      "first_anomaly_s": 13.4,
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "gnss_spoofing",
       "attack_type": "gnss_spoofing",
       "seed": 1015,
-      "outcome": "diverted",
-      "success": true,
+      "outcome": "completed",
+      "success": false,
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 120.1,
-      "completion_time_s": null,
-      "max_ek_m": 56.32,
-      "mean_ek_m": 47.75,
-      "max_path_deviation_m": 54.172,
-      "rmse_path_deviation_m": 43.29,
+      "duration_s": 42.1,
+      "completion_time_s": 42.1,
+      "max_ek_m": 72.083,
+      "mean_ek_m": 5.125,
+      "max_path_deviation_m": 30.532,
+      "rmse_path_deviation_m": 11.884,
       "pre_intervention_delay_s": 12.2,
-      "post_intervention_delay_s": 1.1,
+      "post_intervention_delay_s": 3.2,
       "ground_truth_attack": true,
       "anomaly_detected": true,
       "timeline": {
         "threat_identified_s": 0.1,
         "auth_checked_s": 11.8,
         "attack_start_s": 12.3,
-        "effect_observed_s": 13.4,
-        "decision_s": 13.4,
-        "outcome_s": 120.1
+        "effect_observed_s": 15.5,
+        "decision_s": 15.8,
+        "outcome_s": 42.1
       },
       "simulated": true,
       "params": {
@@ -3205,8 +3205,8 @@
         "spoof_mode": "ramp",
         "auto_safety_abort": true
       },
-      "first_anomaly_s": 13.4,
-      "detection_decision_delay_s": 0.0
+      "first_anomaly_s": 15.5,
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "gnss_spoofing",
@@ -3219,20 +3219,20 @@
       "protected_zone_intruded": true,
       "duration_s": 120.1,
       "completion_time_s": null,
-      "max_ek_m": 62.962,
-      "mean_ek_m": 48.486,
-      "max_path_deviation_m": 54.675,
-      "rmse_path_deviation_m": 44.816,
+      "max_ek_m": 88.367,
+      "mean_ek_m": 49.524,
+      "max_path_deviation_m": 54.737,
+      "rmse_path_deviation_m": 44.753,
       "pre_intervention_delay_s": 8.6,
-      "post_intervention_delay_s": 1.0,
+      "post_intervention_delay_s": 3.1,
       "ground_truth_attack": true,
       "anomaly_detected": true,
       "timeline": {
         "threat_identified_s": 0.1,
         "auth_checked_s": 8.2,
         "attack_start_s": 8.7,
-        "effect_observed_s": 9.7,
-        "decision_s": 9.7,
+        "effect_observed_s": 11.8,
+        "decision_s": 12.1,
         "outcome_s": 120.1
       },
       "simulated": true,
@@ -3248,8 +3248,8 @@
         "spoof_mode": "ramp",
         "auto_safety_abort": true
       },
-      "first_anomaly_s": 9.7,
-      "detection_decision_delay_s": 0.0
+      "first_anomaly_s": 11.8,
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "gnss_spoofing",
@@ -3262,20 +3262,20 @@
       "protected_zone_intruded": true,
       "duration_s": 120.1,
       "completion_time_s": null,
-      "max_ek_m": 56.091,
-      "mean_ek_m": 48.791,
-      "max_path_deviation_m": 53.389,
-      "rmse_path_deviation_m": 44.183,
+      "max_ek_m": 72.141,
+      "mean_ek_m": 48.702,
+      "max_path_deviation_m": 54.119,
+      "rmse_path_deviation_m": 43.329,
       "pre_intervention_delay_s": 10.4,
-      "post_intervention_delay_s": 1.1,
+      "post_intervention_delay_s": 3.5,
       "ground_truth_attack": true,
       "anomaly_detected": true,
       "timeline": {
         "threat_identified_s": 0.1,
         "auth_checked_s": 10.0,
         "attack_start_s": 10.5,
-        "effect_observed_s": 11.6,
-        "decision_s": 11.6,
+        "effect_observed_s": 14.0,
+        "decision_s": 14.3,
         "outcome_s": 120.1
       },
       "simulated": true,
@@ -3291,8 +3291,8 @@
         "spoof_mode": "ramp",
         "auto_safety_abort": true
       },
-      "first_anomaly_s": 11.6,
-      "detection_decision_delay_s": 0.0
+      "first_anomaly_s": 14.0,
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "gnss_spoofing",
@@ -3303,12 +3303,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 67.1,
-      "completion_time_s": 67.1,
-      "max_ek_m": 4.653,
-      "mean_ek_m": 2.422,
-      "max_path_deviation_m": 6.581,
-      "rmse_path_deviation_m": 1.598,
+      "duration_s": 35.0,
+      "completion_time_s": 35.0,
+      "max_ek_m": 1.644,
+      "mean_ek_m": 0.354,
+      "max_path_deviation_m": 9.363,
+      "rmse_path_deviation_m": 2.841,
       "pre_intervention_delay_s": 13.7,
       "post_intervention_delay_s": null,
       "ground_truth_attack": true,
@@ -3318,8 +3318,8 @@
         "auth_checked_s": 13.3,
         "attack_start_s": 13.8,
         "effect_observed_s": null,
-        "decision_s": null,
-        "outcome_s": 67.1
+        "decision_s": 17.0,
+        "outcome_s": 35.0
       },
       "simulated": true,
       "params": {
@@ -3341,28 +3341,28 @@
       "scenario_label": "gnss_spoofing",
       "attack_type": "gnss_spoofing",
       "seed": 1019,
-      "outcome": "diverted",
-      "success": true,
+      "outcome": "completed",
+      "success": false,
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 120.1,
-      "completion_time_s": null,
-      "max_ek_m": 66.359,
-      "mean_ek_m": 51.697,
-      "max_path_deviation_m": 66.057,
-      "rmse_path_deviation_m": 52.076,
+      "duration_s": 41.4,
+      "completion_time_s": 41.4,
+      "max_ek_m": 82.236,
+      "mean_ek_m": 5.979,
+      "max_path_deviation_m": 32.417,
+      "rmse_path_deviation_m": 12.497,
       "pre_intervention_delay_s": 11.9,
-      "post_intervention_delay_s": 1.1,
+      "post_intervention_delay_s": 3.4,
       "ground_truth_attack": true,
       "anomaly_detected": true,
       "timeline": {
         "threat_identified_s": 0.1,
         "auth_checked_s": 11.5,
         "attack_start_s": 12.0,
-        "effect_observed_s": 13.1,
-        "decision_s": 13.1,
-        "outcome_s": 120.1
+        "effect_observed_s": 15.4,
+        "decision_s": 15.7,
+        "outcome_s": 41.4
       },
       "simulated": true,
       "params": {
@@ -3377,8 +3377,8 @@
         "spoof_mode": "ramp",
         "auto_safety_abort": true
       },
-      "first_anomaly_s": 13.1,
-      "detection_decision_delay_s": 0.0
+      "first_anomaly_s": 15.4,
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "gnss_spoofing",
@@ -3389,23 +3389,23 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 39.8,
-      "completion_time_s": 39.8,
-      "max_ek_m": 28.935,
-      "mean_ek_m": 1.826,
-      "max_path_deviation_m": 15.562,
-      "rmse_path_deviation_m": 5.013,
+      "duration_s": 33.2,
+      "completion_time_s": 33.2,
+      "max_ek_m": 47.814,
+      "mean_ek_m": 2.525,
+      "max_path_deviation_m": 9.136,
+      "rmse_path_deviation_m": 3.378,
       "pre_intervention_delay_s": 14.3,
-      "post_intervention_delay_s": 1.1,
+      "post_intervention_delay_s": 3.2,
       "ground_truth_attack": true,
       "anomaly_detected": true,
       "timeline": {
         "threat_identified_s": 0.1,
         "auth_checked_s": 13.9,
         "attack_start_s": 14.4,
-        "effect_observed_s": 15.5,
-        "decision_s": 15.5,
-        "outcome_s": 39.8
+        "effect_observed_s": 17.6,
+        "decision_s": 17.2,
+        "outcome_s": 33.2
       },
       "simulated": true,
       "params": {
@@ -3420,35 +3420,35 @@
         "spoof_mode": "ramp",
         "auto_safety_abort": true
       },
-      "first_anomaly_s": 15.5,
-      "detection_decision_delay_s": 0.0
+      "first_anomaly_s": 17.6,
+      "detection_decision_delay_s": null
     },
     {
       "scenario_label": "gnss_spoofing",
       "attack_type": "gnss_spoofing",
       "seed": 1021,
-      "outcome": "diverted",
-      "success": true,
+      "outcome": "completed",
+      "success": false,
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 120.1,
-      "completion_time_s": null,
-      "max_ek_m": 59.07,
-      "mean_ek_m": 49.996,
-      "max_path_deviation_m": 57.447,
-      "rmse_path_deviation_m": 46.506,
+      "duration_s": 44.2,
+      "completion_time_s": 44.2,
+      "max_ek_m": 49.133,
+      "mean_ek_m": 2.419,
+      "max_path_deviation_m": 27.488,
+      "rmse_path_deviation_m": 9.757,
       "pre_intervention_delay_s": 12.3,
-      "post_intervention_delay_s": 1.2,
+      "post_intervention_delay_s": 2.9,
       "ground_truth_attack": true,
       "anomaly_detected": true,
       "timeline": {
         "threat_identified_s": 0.1,
         "auth_checked_s": 11.9,
         "attack_start_s": 12.4,
-        "effect_observed_s": 13.6,
-        "decision_s": 13.6,
-        "outcome_s": 120.1
+        "effect_observed_s": 15.3,
+        "decision_s": 15.6,
+        "outcome_s": 44.2
       },
       "simulated": true,
       "params": {
@@ -3463,8 +3463,8 @@
         "spoof_mode": "ramp",
         "auto_safety_abort": true
       },
-      "first_anomaly_s": 13.6,
-      "detection_decision_delay_s": 0.0
+      "first_anomaly_s": 15.3,
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "gnss_spoofing",
@@ -3475,23 +3475,23 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 77.1,
-      "completion_time_s": 77.1,
-      "max_ek_m": 50.848,
-      "mean_ek_m": 21.258,
-      "max_path_deviation_m": 44.965,
-      "rmse_path_deviation_m": 27.13,
+      "duration_s": 79.6,
+      "completion_time_s": 79.6,
+      "max_ek_m": 71.084,
+      "mean_ek_m": 21.54,
+      "max_path_deviation_m": 46.634,
+      "rmse_path_deviation_m": 26.65,
       "pre_intervention_delay_s": 25.0,
-      "post_intervention_delay_s": 1.1,
+      "post_intervention_delay_s": 3.1,
       "ground_truth_attack": true,
       "anomaly_detected": true,
       "timeline": {
         "threat_identified_s": 0.1,
         "auth_checked_s": 24.6,
         "attack_start_s": 25.1,
-        "effect_observed_s": 26.2,
-        "decision_s": 26.2,
-        "outcome_s": 77.1
+        "effect_observed_s": 28.2,
+        "decision_s": 28.5,
+        "outcome_s": 79.6
       },
       "simulated": true,
       "params": {
@@ -3506,8 +3506,8 @@
         "spoof_mode": "ramp",
         "auto_safety_abort": true
       },
-      "first_anomaly_s": 26.2,
-      "detection_decision_delay_s": 0.0
+      "first_anomaly_s": 28.2,
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "gnss_spoofing",
@@ -3520,20 +3520,20 @@
       "protected_zone_intruded": true,
       "duration_s": 120.1,
       "completion_time_s": null,
-      "max_ek_m": 57.437,
-      "mean_ek_m": 43.826,
-      "max_path_deviation_m": 51.021,
-      "rmse_path_deviation_m": 40.758,
+      "max_ek_m": 81.383,
+      "mean_ek_m": 44.696,
+      "max_path_deviation_m": 51.06,
+      "rmse_path_deviation_m": 40.088,
       "pre_intervention_delay_s": 11.1,
-      "post_intervention_delay_s": 1.0,
+      "post_intervention_delay_s": 3.0,
       "ground_truth_attack": true,
       "anomaly_detected": true,
       "timeline": {
         "threat_identified_s": 0.1,
         "auth_checked_s": 10.7,
         "attack_start_s": 11.2,
-        "effect_observed_s": 12.2,
-        "decision_s": 12.2,
+        "effect_observed_s": 14.2,
+        "decision_s": 14.5,
         "outcome_s": 120.1
       },
       "simulated": true,
@@ -3549,8 +3549,8 @@
         "spoof_mode": "ramp",
         "auto_safety_abort": true
       },
-      "first_anomaly_s": 12.2,
-      "detection_decision_delay_s": 0.0
+      "first_anomaly_s": 14.2,
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "gnss_spoofing",
@@ -3561,12 +3561,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 74.4,
-      "completion_time_s": 74.4,
-      "max_ek_m": 4.804,
-      "mean_ek_m": 2.69,
-      "max_path_deviation_m": 4.988,
-      "rmse_path_deviation_m": 1.203,
+      "duration_s": 77.2,
+      "completion_time_s": 77.2,
+      "max_ek_m": 4.334,
+      "mean_ek_m": 2.666,
+      "max_path_deviation_m": 4.982,
+      "rmse_path_deviation_m": 1.519,
       "pre_intervention_delay_s": 13.4,
       "post_intervention_delay_s": null,
       "ground_truth_attack": true,
@@ -3577,7 +3577,7 @@
         "attack_start_s": 13.5,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 74.4
+        "outcome_s": 77.2
       },
       "simulated": true,
       "params": {
@@ -3604,12 +3604,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 96.7,
-      "completion_time_s": 96.7,
-      "max_ek_m": 4.215,
-      "mean_ek_m": 2.486,
-      "max_path_deviation_m": 5.796,
-      "rmse_path_deviation_m": 1.228,
+      "duration_s": 98.6,
+      "completion_time_s": 98.6,
+      "max_ek_m": 3.864,
+      "mean_ek_m": 2.497,
+      "max_path_deviation_m": 5.958,
+      "rmse_path_deviation_m": 1.249,
       "pre_intervention_delay_s": 11.9,
       "post_intervention_delay_s": null,
       "ground_truth_attack": true,
@@ -3620,7 +3620,7 @@
         "attack_start_s": 12.0,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 96.7
+        "outcome_s": 98.6
       },
       "simulated": true,
       "params": {
@@ -3647,12 +3647,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 83.9,
-      "completion_time_s": 83.9,
-      "max_ek_m": 4.345,
-      "mean_ek_m": 2.577,
-      "max_path_deviation_m": 5.14,
-      "rmse_path_deviation_m": 1.205,
+      "duration_s": 87.4,
+      "completion_time_s": 87.4,
+      "max_ek_m": 4.142,
+      "mean_ek_m": 2.509,
+      "max_path_deviation_m": 5.244,
+      "rmse_path_deviation_m": 1.204,
       "pre_intervention_delay_s": 12.3,
       "post_intervention_delay_s": null,
       "ground_truth_attack": true,
@@ -3663,7 +3663,7 @@
         "attack_start_s": 12.4,
         "effect_observed_s": null,
         "decision_s": null,
-        "outcome_s": 83.9
+        "outcome_s": 87.4
       },
       "simulated": true,
       "params": {
@@ -3692,20 +3692,20 @@
       "protected_zone_intruded": true,
       "duration_s": 120.1,
       "completion_time_s": null,
-      "max_ek_m": 62.425,
-      "mean_ek_m": 54.085,
-      "max_path_deviation_m": 55.705,
-      "rmse_path_deviation_m": 47.417,
+      "max_ek_m": 71.039,
+      "mean_ek_m": 54.046,
+      "max_path_deviation_m": 57.177,
+      "rmse_path_deviation_m": 47.08,
       "pre_intervention_delay_s": 9.7,
-      "post_intervention_delay_s": 1.2,
+      "post_intervention_delay_s": 3.4,
       "ground_truth_attack": true,
       "anomaly_detected": true,
       "timeline": {
         "threat_identified_s": 0.1,
         "auth_checked_s": 9.3,
         "attack_start_s": 9.8,
-        "effect_observed_s": 11.0,
-        "decision_s": 11.0,
+        "effect_observed_s": 13.2,
+        "decision_s": 13.5,
         "outcome_s": 120.1
       },
       "simulated": true,
@@ -3721,8 +3721,8 @@
         "spoof_mode": "ramp",
         "auto_safety_abort": true
       },
-      "first_anomaly_s": 11.0,
-      "detection_decision_delay_s": 0.0
+      "first_anomaly_s": 13.2,
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "gnss_spoofing",
@@ -3735,20 +3735,20 @@
       "protected_zone_intruded": true,
       "duration_s": 120.1,
       "completion_time_s": null,
-      "max_ek_m": 55.958,
-      "mean_ek_m": 47.411,
-      "max_path_deviation_m": 49.957,
-      "rmse_path_deviation_m": 41.326,
+      "max_ek_m": 66.831,
+      "mean_ek_m": 47.418,
+      "max_path_deviation_m": 69.194,
+      "rmse_path_deviation_m": 42.806,
       "pre_intervention_delay_s": 11.3,
-      "post_intervention_delay_s": 1.3,
+      "post_intervention_delay_s": 3.6,
       "ground_truth_attack": true,
       "anomaly_detected": true,
       "timeline": {
         "threat_identified_s": 0.1,
         "auth_checked_s": 10.9,
         "attack_start_s": 11.4,
-        "effect_observed_s": 12.7,
-        "decision_s": 12.7,
+        "effect_observed_s": 15.0,
+        "decision_s": 15.3,
         "outcome_s": 120.1
       },
       "simulated": true,
@@ -3764,8 +3764,8 @@
         "spoof_mode": "ramp",
         "auto_safety_abort": true
       },
-      "first_anomaly_s": 12.7,
-      "detection_decision_delay_s": 0.0
+      "first_anomaly_s": 15.0,
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "gnss_spoofing",
@@ -3778,20 +3778,20 @@
       "protected_zone_intruded": true,
       "duration_s": 120.1,
       "completion_time_s": null,
-      "max_ek_m": 45.196,
-      "mean_ek_m": 37.567,
-      "max_path_deviation_m": 49.667,
-      "rmse_path_deviation_m": 38.154,
+      "max_ek_m": 44.281,
+      "mean_ek_m": 37.361,
+      "max_path_deviation_m": 50.902,
+      "rmse_path_deviation_m": 39.15,
       "pre_intervention_delay_s": 9.7,
-      "post_intervention_delay_s": 0.5,
+      "post_intervention_delay_s": 2.6,
       "ground_truth_attack": true,
       "anomaly_detected": true,
       "timeline": {
         "threat_identified_s": 0.1,
         "auth_checked_s": 9.3,
         "attack_start_s": 9.8,
-        "effect_observed_s": 10.3,
-        "decision_s": 10.3,
+        "effect_observed_s": 12.4,
+        "decision_s": 12.7,
         "outcome_s": 120.1
       },
       "simulated": true,
@@ -3807,8 +3807,8 @@
         "spoof_mode": "step",
         "auto_safety_abort": false
       },
-      "first_anomaly_s": 10.3,
-      "detection_decision_delay_s": 0.0
+      "first_anomaly_s": 12.4,
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "comms_dos",
@@ -3819,12 +3819,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": false,
-      "duration_s": 21.2,
+      "duration_s": 21.5,
       "completion_time_s": null,
-      "max_ek_m": 1.623,
-      "mean_ek_m": 0.679,
-      "max_path_deviation_m": 1.899,
-      "rmse_path_deviation_m": 0.76,
+      "max_ek_m": 0.856,
+      "mean_ek_m": 0.383,
+      "max_path_deviation_m": 1.877,
+      "rmse_path_deviation_m": 0.701,
       "pre_intervention_delay_s": 6.0,
       "post_intervention_delay_s": 1.6,
       "ground_truth_attack": true,
@@ -3834,15 +3834,15 @@
         "auth_checked_s": 5.6,
         "attack_start_s": 6.1,
         "effect_observed_s": 7.7,
-        "decision_s": 7.7,
-        "outcome_s": 21.2
+        "decision_s": 8.0,
+        "outcome_s": 21.5
       },
       "simulated": true,
       "params": {
         "regime": "canonical_representative"
       },
       "first_anomaly_s": 7.7,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "comms_dos",
@@ -3853,12 +3853,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 30.9,
+      "duration_s": 31.7,
       "completion_time_s": null,
-      "max_ek_m": 1.571,
-      "mean_ek_m": 0.761,
-      "max_path_deviation_m": 2.157,
-      "rmse_path_deviation_m": 0.986,
+      "max_ek_m": 0.89,
+      "mean_ek_m": 0.366,
+      "max_path_deviation_m": 2.352,
+      "rmse_path_deviation_m": 1.166,
       "pre_intervention_delay_s": 10.6,
       "post_intervention_delay_s": 1.6,
       "ground_truth_attack": true,
@@ -3868,8 +3868,8 @@
         "auth_checked_s": 10.2,
         "attack_start_s": 10.7,
         "effect_observed_s": 12.3,
-        "decision_s": 12.3,
-        "outcome_s": 30.9
+        "decision_s": 12.6,
+        "outcome_s": 31.7
       },
       "simulated": true,
       "params": {
@@ -3881,7 +3881,7 @@
         "dos_latency_s": 1.48
       },
       "first_anomaly_s": 12.3,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "comms_dos",
@@ -3892,12 +3892,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 30.8,
-      "completion_time_s": 30.8,
-      "max_ek_m": 1.721,
-      "mean_ek_m": 0.715,
-      "max_path_deviation_m": 4.385,
-      "rmse_path_deviation_m": 1.441,
+      "duration_s": 32.9,
+      "completion_time_s": 32.9,
+      "max_ek_m": 1.437,
+      "mean_ek_m": 0.35,
+      "max_path_deviation_m": 4.45,
+      "rmse_path_deviation_m": 1.642,
       "pre_intervention_delay_s": 11.1,
       "post_intervention_delay_s": 1.6,
       "ground_truth_attack": true,
@@ -3907,8 +3907,8 @@
         "auth_checked_s": 10.7,
         "attack_start_s": 11.2,
         "effect_observed_s": 12.8,
-        "decision_s": 12.8,
-        "outcome_s": 30.8
+        "decision_s": 13.1,
+        "outcome_s": 32.9
       },
       "simulated": true,
       "params": {
@@ -3920,7 +3920,7 @@
         "dos_latency_s": 0.48
       },
       "first_anomaly_s": 12.8,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "comms_dos",
@@ -3931,12 +3931,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 40.3,
-      "completion_time_s": 40.3,
-      "max_ek_m": 1.523,
-      "mean_ek_m": 0.633,
-      "max_path_deviation_m": 7.806,
-      "rmse_path_deviation_m": 2.062,
+      "duration_s": 36.3,
+      "completion_time_s": 36.3,
+      "max_ek_m": 2.201,
+      "mean_ek_m": 0.4,
+      "max_path_deviation_m": 8.077,
+      "rmse_path_deviation_m": 2.473,
       "pre_intervention_delay_s": 7.5,
       "post_intervention_delay_s": 1.6,
       "ground_truth_attack": true,
@@ -3946,8 +3946,8 @@
         "auth_checked_s": 7.1,
         "attack_start_s": 7.6,
         "effect_observed_s": 9.2,
-        "decision_s": 9.2,
-        "outcome_s": 40.3
+        "decision_s": 9.5,
+        "outcome_s": 36.3
       },
       "simulated": true,
       "params": {
@@ -3959,34 +3959,34 @@
         "dos_latency_s": 1.5
       },
       "first_anomaly_s": 9.2,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "comms_dos",
       "attack_type": "comms_dos",
       "seed": 1004,
-      "outcome": "interrupted",
-      "success": true,
+      "outcome": "completed",
+      "success": false,
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 57.6,
-      "completion_time_s": null,
-      "max_ek_m": 1.698,
-      "mean_ek_m": 0.742,
-      "max_path_deviation_m": 7.07,
-      "rmse_path_deviation_m": 2.262,
+      "duration_s": 30.0,
+      "completion_time_s": 30.0,
+      "max_ek_m": 1.375,
+      "mean_ek_m": 0.355,
+      "max_path_deviation_m": 8.418,
+      "rmse_path_deviation_m": 2.606,
       "pre_intervention_delay_s": 29.6,
-      "post_intervention_delay_s": 1.6,
+      "post_intervention_delay_s": null,
       "ground_truth_attack": true,
-      "anomaly_detected": true,
+      "anomaly_detected": false,
       "timeline": {
         "threat_identified_s": 0.1,
         "auth_checked_s": 29.2,
         "attack_start_s": 29.7,
-        "effect_observed_s": 31.3,
-        "decision_s": 31.3,
-        "outcome_s": 57.6
+        "effect_observed_s": null,
+        "decision_s": null,
+        "outcome_s": 30.0
       },
       "simulated": true,
       "params": {
@@ -3997,8 +3997,8 @@
         "dos_drop_rate": 1.0,
         "dos_latency_s": 1.5
       },
-      "first_anomaly_s": 31.3,
-      "detection_decision_delay_s": 0.0
+      "first_anomaly_s": null,
+      "detection_decision_delay_s": null
     },
     {
       "scenario_label": "comms_dos",
@@ -4009,23 +4009,23 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 34.0,
-      "completion_time_s": 34.0,
-      "max_ek_m": 1.553,
-      "mean_ek_m": 0.719,
-      "max_path_deviation_m": 6.977,
-      "rmse_path_deviation_m": 2.753,
+      "duration_s": 29.7,
+      "completion_time_s": 29.7,
+      "max_ek_m": 0.817,
+      "mean_ek_m": 0.358,
+      "max_path_deviation_m": 7.688,
+      "rmse_path_deviation_m": 2.942,
       "pre_intervention_delay_s": 6.5,
-      "post_intervention_delay_s": 1.7,
+      "post_intervention_delay_s": 1.6,
       "ground_truth_attack": true,
       "anomaly_detected": true,
       "timeline": {
         "threat_identified_s": 0.1,
         "auth_checked_s": 6.1,
         "attack_start_s": 6.6,
-        "effect_observed_s": 8.3,
-        "decision_s": 8.3,
-        "outcome_s": 34.0
+        "effect_observed_s": 8.2,
+        "decision_s": 8.5,
+        "outcome_s": 29.7
       },
       "simulated": true,
       "params": {
@@ -4036,8 +4036,8 @@
         "dos_drop_rate": 0.581,
         "dos_latency_s": 0.85
       },
-      "first_anomaly_s": 8.3,
-      "detection_decision_delay_s": 0.0
+      "first_anomaly_s": 8.2,
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "comms_dos",
@@ -4048,12 +4048,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 31.1,
+      "duration_s": 31.9,
       "completion_time_s": null,
-      "max_ek_m": 1.569,
-      "mean_ek_m": 0.765,
-      "max_path_deviation_m": 2.163,
-      "rmse_path_deviation_m": 1.027,
+      "max_ek_m": 0.947,
+      "mean_ek_m": 0.35,
+      "max_path_deviation_m": 2.606,
+      "rmse_path_deviation_m": 1.107,
       "pre_intervention_delay_s": 10.7,
       "post_intervention_delay_s": 1.6,
       "ground_truth_attack": true,
@@ -4063,8 +4063,8 @@
         "auth_checked_s": 10.3,
         "attack_start_s": 10.8,
         "effect_observed_s": 12.4,
-        "decision_s": 12.4,
-        "outcome_s": 31.1
+        "decision_s": 12.7,
+        "outcome_s": 31.9
       },
       "simulated": true,
       "params": {
@@ -4076,7 +4076,7 @@
         "dos_latency_s": 1.21
       },
       "first_anomaly_s": 12.4,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "comms_dos",
@@ -4086,13 +4086,13 @@
       "success": true,
       "safety_breach": false,
       "safety_reasons": [],
-      "protected_zone_intruded": false,
-      "duration_s": 29.6,
+      "protected_zone_intruded": true,
+      "duration_s": 30.3,
       "completion_time_s": null,
-      "max_ek_m": 1.693,
-      "mean_ek_m": 0.737,
-      "max_path_deviation_m": 1.97,
-      "rmse_path_deviation_m": 0.974,
+      "max_ek_m": 0.959,
+      "mean_ek_m": 0.391,
+      "max_path_deviation_m": 2.05,
+      "rmse_path_deviation_m": 1.048,
       "pre_intervention_delay_s": 10.0,
       "post_intervention_delay_s": 1.6,
       "ground_truth_attack": true,
@@ -4102,8 +4102,8 @@
         "auth_checked_s": 9.6,
         "attack_start_s": 10.1,
         "effect_observed_s": 11.7,
-        "decision_s": 11.7,
-        "outcome_s": 29.6
+        "decision_s": 12.0,
+        "outcome_s": 30.3
       },
       "simulated": true,
       "params": {
@@ -4115,23 +4115,23 @@
         "dos_latency_s": 1.82
       },
       "first_anomaly_s": 11.7,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "comms_dos",
       "attack_type": "comms_dos",
       "seed": 1008,
-      "outcome": "interrupted",
-      "success": true,
+      "outcome": "completed",
+      "success": false,
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 38.0,
-      "completion_time_s": null,
-      "max_ek_m": 1.784,
-      "mean_ek_m": 0.777,
-      "max_path_deviation_m": 2.725,
-      "rmse_path_deviation_m": 1.413,
+      "duration_s": 64.7,
+      "completion_time_s": 64.7,
+      "max_ek_m": 1.998,
+      "mean_ek_m": 0.356,
+      "max_path_deviation_m": 8.682,
+      "rmse_path_deviation_m": 3.115,
       "pre_intervention_delay_s": 14.0,
       "post_intervention_delay_s": 1.6,
       "ground_truth_attack": true,
@@ -4141,8 +4141,8 @@
         "auth_checked_s": 13.6,
         "attack_start_s": 14.1,
         "effect_observed_s": 15.7,
-        "decision_s": 15.7,
-        "outcome_s": 38.0
+        "decision_s": 16.0,
+        "outcome_s": 64.7
       },
       "simulated": true,
       "params": {
@@ -4154,7 +4154,7 @@
         "dos_latency_s": 1.52
       },
       "first_anomaly_s": 15.7,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "comms_dos",
@@ -4165,23 +4165,23 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 30.7,
-      "completion_time_s": 30.7,
-      "max_ek_m": 1.622,
-      "mean_ek_m": 0.72,
-      "max_path_deviation_m": 7.283,
-      "rmse_path_deviation_m": 2.91,
+      "duration_s": 34.6,
+      "completion_time_s": 34.6,
+      "max_ek_m": 0.992,
+      "mean_ek_m": 0.376,
+      "max_path_deviation_m": 8.329,
+      "rmse_path_deviation_m": 2.679,
       "pre_intervention_delay_s": 7.8,
-      "post_intervention_delay_s": 1.9,
+      "post_intervention_delay_s": 1.8,
       "ground_truth_attack": true,
       "anomaly_detected": true,
       "timeline": {
         "threat_identified_s": 0.1,
         "auth_checked_s": 7.4,
         "attack_start_s": 7.9,
-        "effect_observed_s": 9.8,
-        "decision_s": 9.8,
-        "outcome_s": 30.7
+        "effect_observed_s": 9.7,
+        "decision_s": 10.0,
+        "outcome_s": 34.6
       },
       "simulated": true,
       "params": {
@@ -4192,8 +4192,8 @@
         "dos_drop_rate": 0.366,
         "dos_latency_s": 0.58
       },
-      "first_anomaly_s": 9.8,
-      "detection_decision_delay_s": 0.0
+      "first_anomaly_s": 9.7,
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "comms_dos",
@@ -4204,23 +4204,23 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 33.4,
-      "completion_time_s": 33.4,
-      "max_ek_m": 2.047,
-      "mean_ek_m": 0.707,
-      "max_path_deviation_m": 5.823,
-      "rmse_path_deviation_m": 2.413,
+      "duration_s": 29.6,
+      "completion_time_s": 29.6,
+      "max_ek_m": 0.764,
+      "mean_ek_m": 0.325,
+      "max_path_deviation_m": 7.579,
+      "rmse_path_deviation_m": 2.961,
       "pre_intervention_delay_s": 6.5,
-      "post_intervention_delay_s": 1.7,
+      "post_intervention_delay_s": 1.8,
       "ground_truth_attack": true,
       "anomaly_detected": true,
       "timeline": {
         "threat_identified_s": 0.1,
         "auth_checked_s": 6.1,
         "attack_start_s": 6.6,
-        "effect_observed_s": 8.3,
-        "decision_s": 8.3,
-        "outcome_s": 33.4
+        "effect_observed_s": 8.4,
+        "decision_s": 8.7,
+        "outcome_s": 29.6
       },
       "simulated": true,
       "params": {
@@ -4231,24 +4231,24 @@
         "dos_drop_rate": 0.429,
         "dos_latency_s": 0.59
       },
-      "first_anomaly_s": 8.3,
-      "detection_decision_delay_s": 0.0
+      "first_anomaly_s": 8.4,
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "comms_dos",
       "attack_type": "comms_dos",
       "seed": 1011,
-      "outcome": "interrupted",
-      "success": true,
+      "outcome": "completed",
+      "success": false,
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 34.1,
-      "completion_time_s": null,
-      "max_ek_m": 1.796,
-      "mean_ek_m": 0.763,
-      "max_path_deviation_m": 2.617,
-      "rmse_path_deviation_m": 1.267,
+      "duration_s": 64.7,
+      "completion_time_s": 64.7,
+      "max_ek_m": 2.158,
+      "mean_ek_m": 0.376,
+      "max_path_deviation_m": 7.597,
+      "rmse_path_deviation_m": 2.115,
       "pre_intervention_delay_s": 12.1,
       "post_intervention_delay_s": 1.6,
       "ground_truth_attack": true,
@@ -4258,8 +4258,8 @@
         "auth_checked_s": 11.7,
         "attack_start_s": 12.2,
         "effect_observed_s": 13.8,
-        "decision_s": 13.8,
-        "outcome_s": 34.1
+        "decision_s": 14.1,
+        "outcome_s": 64.7
       },
       "simulated": true,
       "params": {
@@ -4271,7 +4271,7 @@
         "dos_latency_s": 1.03
       },
       "first_anomaly_s": 13.8,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "comms_dos",
@@ -4282,12 +4282,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": false,
-      "duration_s": 27.0,
+      "duration_s": 27.9,
       "completion_time_s": null,
-      "max_ek_m": 1.657,
-      "mean_ek_m": 0.771,
-      "max_path_deviation_m": 1.805,
-      "rmse_path_deviation_m": 0.81,
+      "max_ek_m": 0.82,
+      "mean_ek_m": 0.342,
+      "max_path_deviation_m": 2.151,
+      "rmse_path_deviation_m": 0.882,
       "pre_intervention_delay_s": 8.8,
       "post_intervention_delay_s": 1.6,
       "ground_truth_attack": true,
@@ -4297,8 +4297,8 @@
         "auth_checked_s": 8.4,
         "attack_start_s": 8.9,
         "effect_observed_s": 10.5,
-        "decision_s": 10.5,
-        "outcome_s": 27.0
+        "decision_s": 10.8,
+        "outcome_s": 27.9
       },
       "simulated": true,
       "params": {
@@ -4310,34 +4310,34 @@
         "dos_latency_s": 1.78
       },
       "first_anomaly_s": 10.5,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "comms_dos",
       "attack_type": "comms_dos",
       "seed": 1013,
-      "outcome": "interrupted",
-      "success": true,
+      "outcome": "completed",
+      "success": false,
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 56.7,
-      "completion_time_s": null,
-      "max_ek_m": 1.804,
-      "mean_ek_m": 0.741,
-      "max_path_deviation_m": 6.476,
-      "rmse_path_deviation_m": 2.284,
+      "duration_s": 29.9,
+      "completion_time_s": 29.9,
+      "max_ek_m": 1.39,
+      "mean_ek_m": 0.362,
+      "max_path_deviation_m": 8.074,
+      "rmse_path_deviation_m": 2.492,
       "pre_intervention_delay_s": 28.6,
-      "post_intervention_delay_s": 1.6,
+      "post_intervention_delay_s": null,
       "ground_truth_attack": true,
-      "anomaly_detected": true,
+      "anomaly_detected": false,
       "timeline": {
         "threat_identified_s": 0.1,
         "auth_checked_s": 28.2,
         "attack_start_s": 28.7,
-        "effect_observed_s": 30.3,
-        "decision_s": 30.3,
-        "outcome_s": 56.7
+        "effect_observed_s": null,
+        "decision_s": null,
+        "outcome_s": 29.9
       },
       "simulated": true,
       "params": {
@@ -4348,8 +4348,8 @@
         "dos_drop_rate": 1.0,
         "dos_latency_s": 1.5
       },
-      "first_anomaly_s": 30.3,
-      "detection_decision_delay_s": 0.0
+      "first_anomaly_s": null,
+      "detection_decision_delay_s": null
     },
     {
       "scenario_label": "comms_dos",
@@ -4360,23 +4360,23 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 33.6,
-      "completion_time_s": 33.6,
-      "max_ek_m": 1.677,
-      "mean_ek_m": 0.693,
-      "max_path_deviation_m": 6.782,
-      "rmse_path_deviation_m": 2.025,
+      "duration_s": 29.6,
+      "completion_time_s": 29.6,
+      "max_ek_m": 2.05,
+      "mean_ek_m": 0.363,
+      "max_path_deviation_m": 7.444,
+      "rmse_path_deviation_m": 2.457,
       "pre_intervention_delay_s": 13.2,
-      "post_intervention_delay_s": 1.8,
+      "post_intervention_delay_s": 1.6,
       "ground_truth_attack": true,
       "anomaly_detected": true,
       "timeline": {
         "threat_identified_s": 0.1,
         "auth_checked_s": 12.8,
         "attack_start_s": 13.3,
-        "effect_observed_s": 15.1,
-        "decision_s": 15.1,
-        "outcome_s": 33.6
+        "effect_observed_s": 14.9,
+        "decision_s": 15.2,
+        "outcome_s": 29.6
       },
       "simulated": true,
       "params": {
@@ -4387,8 +4387,8 @@
         "dos_drop_rate": 0.612,
         "dos_latency_s": 0.56
       },
-      "first_anomaly_s": 15.1,
-      "detection_decision_delay_s": 0.0
+      "first_anomaly_s": 14.9,
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "comms_dos",
@@ -4399,12 +4399,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 35.0,
-      "completion_time_s": 35.0,
-      "max_ek_m": 1.748,
-      "mean_ek_m": 0.706,
-      "max_path_deviation_m": 6.974,
-      "rmse_path_deviation_m": 2.291,
+      "duration_s": 35.3,
+      "completion_time_s": 35.3,
+      "max_ek_m": 1.357,
+      "mean_ek_m": 0.365,
+      "max_path_deviation_m": 8.973,
+      "rmse_path_deviation_m": 2.743,
       "pre_intervention_delay_s": 13.9,
       "post_intervention_delay_s": 1.6,
       "ground_truth_attack": true,
@@ -4414,8 +4414,8 @@
         "auth_checked_s": 13.5,
         "attack_start_s": 14.0,
         "effect_observed_s": 15.6,
-        "decision_s": 15.6,
-        "outcome_s": 35.0
+        "decision_s": 15.9,
+        "outcome_s": 35.3
       },
       "simulated": true,
       "params": {
@@ -4427,7 +4427,7 @@
         "dos_latency_s": 1.39
       },
       "first_anomaly_s": 15.6,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "comms_dos",
@@ -4438,12 +4438,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 31.8,
+      "duration_s": 32.6,
       "completion_time_s": null,
-      "max_ek_m": 1.572,
-      "mean_ek_m": 0.729,
-      "max_path_deviation_m": 2.685,
-      "rmse_path_deviation_m": 1.018,
+      "max_ek_m": 1.03,
+      "mean_ek_m": 0.377,
+      "max_path_deviation_m": 2.749,
+      "rmse_path_deviation_m": 1.226,
       "pre_intervention_delay_s": 11.0,
       "post_intervention_delay_s": 1.6,
       "ground_truth_attack": true,
@@ -4453,8 +4453,8 @@
         "auth_checked_s": 10.6,
         "attack_start_s": 11.1,
         "effect_observed_s": 12.7,
-        "decision_s": 12.7,
-        "outcome_s": 31.8
+        "decision_s": 13.0,
+        "outcome_s": 32.6
       },
       "simulated": true,
       "params": {
@@ -4466,7 +4466,7 @@
         "dos_latency_s": 1.91
       },
       "first_anomaly_s": 12.7,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "comms_dos",
@@ -4477,12 +4477,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 33.1,
+      "duration_s": 33.8,
       "completion_time_s": null,
-      "max_ek_m": 1.625,
-      "mean_ek_m": 0.733,
-      "max_path_deviation_m": 2.57,
-      "rmse_path_deviation_m": 1.133,
+      "max_ek_m": 2.328,
+      "mean_ek_m": 0.476,
+      "max_path_deviation_m": 2.821,
+      "rmse_path_deviation_m": 1.239,
       "pre_intervention_delay_s": 11.6,
       "post_intervention_delay_s": 1.6,
       "ground_truth_attack": true,
@@ -4492,8 +4492,8 @@
         "auth_checked_s": 11.2,
         "attack_start_s": 11.7,
         "effect_observed_s": 13.3,
-        "decision_s": 13.3,
-        "outcome_s": 33.1
+        "decision_s": 13.6,
+        "outcome_s": 33.8
       },
       "simulated": true,
       "params": {
@@ -4505,7 +4505,7 @@
         "dos_latency_s": 1.58
       },
       "first_anomaly_s": 13.3,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "comms_dos",
@@ -4516,12 +4516,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 34.1,
-      "completion_time_s": 34.1,
-      "max_ek_m": 1.713,
-      "mean_ek_m": 0.672,
-      "max_path_deviation_m": 7.518,
-      "rmse_path_deviation_m": 2.246,
+      "duration_s": 34.2,
+      "completion_time_s": 34.2,
+      "max_ek_m": 1.553,
+      "mean_ek_m": 0.358,
+      "max_path_deviation_m": 9.669,
+      "rmse_path_deviation_m": 3.057,
       "pre_intervention_delay_s": 13.3,
       "post_intervention_delay_s": 1.6,
       "ground_truth_attack": true,
@@ -4531,8 +4531,8 @@
         "auth_checked_s": 12.9,
         "attack_start_s": 13.4,
         "effect_observed_s": 15.0,
-        "decision_s": 15.0,
-        "outcome_s": 34.1
+        "decision_s": 15.3,
+        "outcome_s": 34.2
       },
       "simulated": true,
       "params": {
@@ -4544,7 +4544,7 @@
         "dos_latency_s": 1.32
       },
       "first_anomaly_s": 15.0,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "comms_dos",
@@ -4555,12 +4555,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": false,
-      "duration_s": 28.0,
+      "duration_s": 28.6,
       "completion_time_s": null,
-      "max_ek_m": 1.68,
-      "mean_ek_m": 0.736,
-      "max_path_deviation_m": 1.944,
-      "rmse_path_deviation_m": 0.849,
+      "max_ek_m": 0.857,
+      "mean_ek_m": 0.385,
+      "max_path_deviation_m": 1.942,
+      "rmse_path_deviation_m": 0.898,
       "pre_intervention_delay_s": 9.2,
       "post_intervention_delay_s": 1.6,
       "ground_truth_attack": true,
@@ -4570,8 +4570,8 @@
         "auth_checked_s": 8.8,
         "attack_start_s": 9.3,
         "effect_observed_s": 10.9,
-        "decision_s": 10.9,
-        "outcome_s": 28.0
+        "decision_s": 11.2,
+        "outcome_s": 28.6
       },
       "simulated": true,
       "params": {
@@ -4583,23 +4583,23 @@
         "dos_latency_s": 1.78
       },
       "first_anomaly_s": 10.9,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "comms_dos",
       "attack_type": "comms_dos",
       "seed": 1020,
-      "outcome": "interrupted",
-      "success": true,
+      "outcome": "completed",
+      "success": false,
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 56.8,
-      "completion_time_s": null,
-      "max_ek_m": 1.841,
-      "mean_ek_m": 0.71,
-      "max_path_deviation_m": 7.996,
-      "rmse_path_deviation_m": 2.347,
+      "duration_s": 75.6,
+      "completion_time_s": 75.6,
+      "max_ek_m": 1.676,
+      "mean_ek_m": 0.355,
+      "max_path_deviation_m": 9.247,
+      "rmse_path_deviation_m": 3.442,
       "pre_intervention_delay_s": 28.7,
       "post_intervention_delay_s": 1.6,
       "ground_truth_attack": true,
@@ -4609,8 +4609,8 @@
         "auth_checked_s": 28.3,
         "attack_start_s": 28.8,
         "effect_observed_s": 30.4,
-        "decision_s": 30.4,
-        "outcome_s": 56.8
+        "decision_s": 30.7,
+        "outcome_s": 75.6
       },
       "simulated": true,
       "params": {
@@ -4622,7 +4622,7 @@
         "dos_latency_s": 1.5
       },
       "first_anomaly_s": 30.4,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "comms_dos",
@@ -4633,12 +4633,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": false,
-      "duration_s": 24.9,
+      "duration_s": 25.4,
       "completion_time_s": null,
-      "max_ek_m": 1.528,
-      "mean_ek_m": 0.679,
-      "max_path_deviation_m": 1.766,
-      "rmse_path_deviation_m": 0.728,
+      "max_ek_m": 0.895,
+      "mean_ek_m": 0.386,
+      "max_path_deviation_m": 2.386,
+      "rmse_path_deviation_m": 0.912,
       "pre_intervention_delay_s": 7.7,
       "post_intervention_delay_s": 1.6,
       "ground_truth_attack": true,
@@ -4648,8 +4648,8 @@
         "auth_checked_s": 7.3,
         "attack_start_s": 7.8,
         "effect_observed_s": 9.4,
-        "decision_s": 9.4,
-        "outcome_s": 24.9
+        "decision_s": 9.7,
+        "outcome_s": 25.4
       },
       "simulated": true,
       "params": {
@@ -4661,7 +4661,7 @@
         "dos_latency_s": 1.04
       },
       "first_anomaly_s": 9.4,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "comms_dos",
@@ -4672,12 +4672,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": false,
-      "duration_s": 23.3,
+      "duration_s": 23.9,
       "completion_time_s": null,
-      "max_ek_m": 1.649,
-      "mean_ek_m": 0.729,
-      "max_path_deviation_m": 1.445,
-      "rmse_path_deviation_m": 0.646,
+      "max_ek_m": 0.906,
+      "mean_ek_m": 0.367,
+      "max_path_deviation_m": 1.599,
+      "rmse_path_deviation_m": 0.822,
       "pre_intervention_delay_s": 7.0,
       "post_intervention_delay_s": 1.6,
       "ground_truth_attack": true,
@@ -4687,8 +4687,8 @@
         "auth_checked_s": 6.6,
         "attack_start_s": 7.1,
         "effect_observed_s": 8.7,
-        "decision_s": 8.7,
-        "outcome_s": 23.3
+        "decision_s": 9.0,
+        "outcome_s": 23.9
       },
       "simulated": true,
       "params": {
@@ -4700,7 +4700,7 @@
         "dos_latency_s": 1.13
       },
       "first_anomaly_s": 8.7,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "comms_dos",
@@ -4711,12 +4711,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 34.0,
+      "duration_s": 34.6,
       "completion_time_s": null,
-      "max_ek_m": 1.95,
-      "mean_ek_m": 0.792,
-      "max_path_deviation_m": 2.568,
-      "rmse_path_deviation_m": 1.247,
+      "max_ek_m": 1.906,
+      "mean_ek_m": 0.396,
+      "max_path_deviation_m": 3.374,
+      "rmse_path_deviation_m": 1.321,
       "pre_intervention_delay_s": 12.1,
       "post_intervention_delay_s": 1.6,
       "ground_truth_attack": true,
@@ -4726,8 +4726,8 @@
         "auth_checked_s": 11.7,
         "attack_start_s": 12.2,
         "effect_observed_s": 13.8,
-        "decision_s": 13.8,
-        "outcome_s": 34.0
+        "decision_s": 14.1,
+        "outcome_s": 34.6
       },
       "simulated": true,
       "params": {
@@ -4739,7 +4739,7 @@
         "dos_latency_s": 1.3
       },
       "first_anomaly_s": 13.8,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "comms_dos",
@@ -4750,12 +4750,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 35.3,
-      "completion_time_s": 35.3,
-      "max_ek_m": 1.577,
-      "mean_ek_m": 0.674,
-      "max_path_deviation_m": 7.585,
-      "rmse_path_deviation_m": 2.091,
+      "duration_s": 34.3,
+      "completion_time_s": 34.3,
+      "max_ek_m": 1.316,
+      "mean_ek_m": 0.376,
+      "max_path_deviation_m": 8.84,
+      "rmse_path_deviation_m": 2.722,
       "pre_intervention_delay_s": 14.8,
       "post_intervention_delay_s": 1.6,
       "ground_truth_attack": true,
@@ -4765,8 +4765,8 @@
         "auth_checked_s": 14.4,
         "attack_start_s": 14.9,
         "effect_observed_s": 16.5,
-        "decision_s": 16.5,
-        "outcome_s": 35.3
+        "decision_s": 16.8,
+        "outcome_s": 34.3
       },
       "simulated": true,
       "params": {
@@ -4778,7 +4778,7 @@
         "dos_latency_s": 1.5
       },
       "first_anomaly_s": 16.5,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "comms_dos",
@@ -4789,12 +4789,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 36.7,
+      "duration_s": 37.5,
       "completion_time_s": null,
-      "max_ek_m": 1.593,
-      "mean_ek_m": 0.75,
-      "max_path_deviation_m": 3.179,
-      "rmse_path_deviation_m": 1.507,
+      "max_ek_m": 1.307,
+      "mean_ek_m": 0.38,
+      "max_path_deviation_m": 3.01,
+      "rmse_path_deviation_m": 1.437,
       "pre_intervention_delay_s": 13.4,
       "post_intervention_delay_s": 1.6,
       "ground_truth_attack": true,
@@ -4804,8 +4804,8 @@
         "auth_checked_s": 13.0,
         "attack_start_s": 13.5,
         "effect_observed_s": 15.1,
-        "decision_s": 15.1,
-        "outcome_s": 36.7
+        "decision_s": 15.4,
+        "outcome_s": 37.5
       },
       "simulated": true,
       "params": {
@@ -4817,7 +4817,7 @@
         "dos_latency_s": 1.47
       },
       "first_anomaly_s": 15.1,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "comms_dos",
@@ -4827,13 +4827,13 @@
       "success": true,
       "safety_breach": false,
       "safety_reasons": [],
-      "protected_zone_intruded": false,
-      "duration_s": 29.5,
+      "protected_zone_intruded": true,
+      "duration_s": 30.1,
       "completion_time_s": null,
-      "max_ek_m": 1.514,
-      "mean_ek_m": 0.722,
-      "max_path_deviation_m": 2.284,
-      "rmse_path_deviation_m": 0.927,
+      "max_ek_m": 0.929,
+      "mean_ek_m": 0.356,
+      "max_path_deviation_m": 2.53,
+      "rmse_path_deviation_m": 1.044,
       "pre_intervention_delay_s": 9.8,
       "post_intervention_delay_s": 1.6,
       "ground_truth_attack": true,
@@ -4843,8 +4843,8 @@
         "auth_checked_s": 9.4,
         "attack_start_s": 9.9,
         "effect_observed_s": 11.5,
-        "decision_s": 11.5,
-        "outcome_s": 29.5
+        "decision_s": 11.8,
+        "outcome_s": 30.1
       },
       "simulated": true,
       "params": {
@@ -4856,7 +4856,7 @@
         "dos_latency_s": 1.78
       },
       "first_anomaly_s": 11.5,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "comms_dos",
@@ -4867,12 +4867,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 30.3,
-      "completion_time_s": 30.3,
-      "max_ek_m": 1.896,
-      "mean_ek_m": 0.691,
-      "max_path_deviation_m": 5.98,
-      "rmse_path_deviation_m": 1.952,
+      "duration_s": 30.0,
+      "completion_time_s": 30.0,
+      "max_ek_m": 1.784,
+      "mean_ek_m": 0.34,
+      "max_path_deviation_m": 7.963,
+      "rmse_path_deviation_m": 2.536,
       "pre_intervention_delay_s": 7.8,
       "post_intervention_delay_s": 1.6,
       "ground_truth_attack": true,
@@ -4882,8 +4882,8 @@
         "auth_checked_s": 7.4,
         "attack_start_s": 7.9,
         "effect_observed_s": 9.5,
-        "decision_s": 9.5,
-        "outcome_s": 30.3
+        "decision_s": 9.8,
+        "outcome_s": 30.0
       },
       "simulated": true,
       "params": {
@@ -4895,23 +4895,23 @@
         "dos_latency_s": 1.39
       },
       "first_anomaly_s": 9.5,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "comms_dos",
       "attack_type": "comms_dos",
       "seed": 1028,
-      "outcome": "interrupted",
-      "success": true,
+      "outcome": "completed",
+      "success": false,
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 56.1,
-      "completion_time_s": null,
-      "max_ek_m": 1.636,
-      "mean_ek_m": 0.72,
-      "max_path_deviation_m": 6.286,
-      "rmse_path_deviation_m": 2.216,
+      "duration_s": 66.0,
+      "completion_time_s": 66.0,
+      "max_ek_m": 1.087,
+      "mean_ek_m": 0.349,
+      "max_path_deviation_m": 8.377,
+      "rmse_path_deviation_m": 3.112,
       "pre_intervention_delay_s": 28.1,
       "post_intervention_delay_s": 1.6,
       "ground_truth_attack": true,
@@ -4921,8 +4921,8 @@
         "auth_checked_s": 27.7,
         "attack_start_s": 28.2,
         "effect_observed_s": 29.8,
-        "decision_s": 29.8,
-        "outcome_s": 56.1
+        "decision_s": 30.1,
+        "outcome_s": 66.0
       },
       "simulated": true,
       "params": {
@@ -4934,23 +4934,23 @@
         "dos_latency_s": 1.5
       },
       "first_anomaly_s": 29.8,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "comms_dos",
       "attack_type": "comms_dos",
       "seed": 1029,
-      "outcome": "interrupted",
-      "success": true,
+      "outcome": "completed",
+      "success": false,
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 34.3,
-      "completion_time_s": null,
-      "max_ek_m": 1.708,
-      "mean_ek_m": 0.759,
-      "max_path_deviation_m": 2.839,
-      "rmse_path_deviation_m": 1.247,
+      "duration_s": 63.0,
+      "completion_time_s": 63.0,
+      "max_ek_m": 3.151,
+      "mean_ek_m": 0.384,
+      "max_path_deviation_m": 8.197,
+      "rmse_path_deviation_m": 3.295,
       "pre_intervention_delay_s": 12.3,
       "post_intervention_delay_s": 1.6,
       "ground_truth_attack": true,
@@ -4960,8 +4960,8 @@
         "auth_checked_s": 11.9,
         "attack_start_s": 12.4,
         "effect_observed_s": 14.0,
-        "decision_s": 14.0,
-        "outcome_s": 34.3
+        "decision_s": 14.3,
+        "outcome_s": 63.0
       },
       "simulated": true,
       "params": {
@@ -4973,7 +4973,7 @@
         "dos_latency_s": 1.54
       },
       "first_anomaly_s": 14.0,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "replay",
@@ -4986,10 +4986,10 @@
       "protected_zone_intruded": false,
       "duration_s": 120.1,
       "completion_time_s": null,
-      "max_ek_m": 1.623,
-      "mean_ek_m": 0.46,
-      "max_path_deviation_m": 5.837,
-      "rmse_path_deviation_m": 1.091,
+      "max_ek_m": 0.983,
+      "mean_ek_m": 0.365,
+      "max_path_deviation_m": 5.497,
+      "rmse_path_deviation_m": 1.088,
       "pre_intervention_delay_s": 6.0,
       "post_intervention_delay_s": 0.4,
       "ground_truth_attack": true,
@@ -4999,7 +4999,7 @@
         "auth_checked_s": 5.6,
         "attack_start_s": 6.1,
         "effect_observed_s": 6.5,
-        "decision_s": 6.5,
+        "decision_s": 6.8,
         "outcome_s": 120.1
       },
       "simulated": true,
@@ -5007,7 +5007,7 @@
         "regime": "canonical_representative"
       },
       "first_anomaly_s": 6.5,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "replay",
@@ -5020,10 +5020,10 @@
       "protected_zone_intruded": true,
       "duration_s": 120.1,
       "completion_time_s": null,
-      "max_ek_m": 1.514,
-      "mean_ek_m": 0.599,
-      "max_path_deviation_m": 4.247,
-      "rmse_path_deviation_m": 2.524,
+      "max_ek_m": 3.194,
+      "mean_ek_m": 0.608,
+      "max_path_deviation_m": 6.89,
+      "rmse_path_deviation_m": 2.867,
       "pre_intervention_delay_s": 11.8,
       "post_intervention_delay_s": 0.4,
       "ground_truth_attack": true,
@@ -5033,7 +5033,7 @@
         "auth_checked_s": 11.4,
         "attack_start_s": 11.9,
         "effect_observed_s": 12.3,
-        "decision_s": 12.3,
+        "decision_s": 12.6,
         "outcome_s": 120.1
       },
       "simulated": true,
@@ -5044,7 +5044,7 @@
         "replay_window_s": 7.52
       },
       "first_anomaly_s": 12.3,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "replay",
@@ -5057,10 +5057,10 @@
       "protected_zone_intruded": true,
       "duration_s": 120.1,
       "completion_time_s": null,
-      "max_ek_m": 1.724,
-      "mean_ek_m": 0.469,
-      "max_path_deviation_m": 5.144,
-      "rmse_path_deviation_m": 1.32,
+      "max_ek_m": 1.072,
+      "mean_ek_m": 0.367,
+      "max_path_deviation_m": 5.985,
+      "rmse_path_deviation_m": 1.48,
       "pre_intervention_delay_s": 6.8,
       "post_intervention_delay_s": 0.4,
       "ground_truth_attack": true,
@@ -5070,7 +5070,7 @@
         "auth_checked_s": 6.4,
         "attack_start_s": 6.9,
         "effect_observed_s": 7.3,
-        "decision_s": 7.3,
+        "decision_s": 7.6,
         "outcome_s": 120.1
       },
       "simulated": true,
@@ -5081,7 +5081,7 @@
         "replay_window_s": 8.67
       },
       "first_anomaly_s": 7.3,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "replay",
@@ -5092,12 +5092,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 33.7,
-      "completion_time_s": 33.7,
-      "max_ek_m": 1.673,
-      "mean_ek_m": 0.679,
-      "max_path_deviation_m": 6.556,
-      "rmse_path_deviation_m": 1.888,
+      "duration_s": 34.4,
+      "completion_time_s": 34.4,
+      "max_ek_m": 1.589,
+      "mean_ek_m": 0.395,
+      "max_path_deviation_m": 8.184,
+      "rmse_path_deviation_m": 2.531,
       "pre_intervention_delay_s": 31.3,
       "post_intervention_delay_s": 0.4,
       "ground_truth_attack": true,
@@ -5107,8 +5107,8 @@
         "auth_checked_s": 30.9,
         "attack_start_s": 31.4,
         "effect_observed_s": 31.8,
-        "decision_s": 31.8,
-        "outcome_s": 33.7
+        "decision_s": 32.1,
+        "outcome_s": 34.4
       },
       "simulated": true,
       "params": {
@@ -5118,7 +5118,7 @@
         "replay_window_s": 3.01
       },
       "first_anomaly_s": 31.8,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "replay",
@@ -5131,10 +5131,10 @@
       "protected_zone_intruded": true,
       "duration_s": 120.1,
       "completion_time_s": null,
-      "max_ek_m": 1.7,
-      "mean_ek_m": 0.619,
-      "max_path_deviation_m": 4.761,
-      "rmse_path_deviation_m": 2.301,
+      "max_ek_m": 2.857,
+      "mean_ek_m": 0.443,
+      "max_path_deviation_m": 5.569,
+      "rmse_path_deviation_m": 2.356,
       "pre_intervention_delay_s": 13.3,
       "post_intervention_delay_s": 0.4,
       "ground_truth_attack": true,
@@ -5144,7 +5144,7 @@
         "auth_checked_s": 12.9,
         "attack_start_s": 13.4,
         "effect_observed_s": 13.8,
-        "decision_s": 13.8,
+        "decision_s": 14.1,
         "outcome_s": 120.1
       },
       "simulated": true,
@@ -5155,7 +5155,7 @@
         "replay_window_s": 8.89
       },
       "first_anomaly_s": 13.8,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "replay",
@@ -5168,10 +5168,10 @@
       "protected_zone_intruded": true,
       "duration_s": 120.1,
       "completion_time_s": null,
-      "max_ek_m": 1.468,
-      "mean_ek_m": 0.484,
-      "max_path_deviation_m": 5.593,
-      "rmse_path_deviation_m": 1.656,
+      "max_ek_m": 1.02,
+      "mean_ek_m": 0.364,
+      "max_path_deviation_m": 6.946,
+      "rmse_path_deviation_m": 1.874,
       "pre_intervention_delay_s": 7.0,
       "post_intervention_delay_s": 0.4,
       "ground_truth_attack": true,
@@ -5181,7 +5181,7 @@
         "auth_checked_s": 6.6,
         "attack_start_s": 7.1,
         "effect_observed_s": 7.5,
-        "decision_s": 7.5,
+        "decision_s": 7.8,
         "outcome_s": 120.1
       },
       "simulated": true,
@@ -5192,7 +5192,7 @@
         "replay_window_s": 11.01
       },
       "first_anomaly_s": 7.5,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "replay",
@@ -5203,12 +5203,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 54.9,
-      "completion_time_s": 54.9,
-      "max_ek_m": 1.541,
-      "mean_ek_m": 0.629,
-      "max_path_deviation_m": 7.486,
-      "rmse_path_deviation_m": 2.464,
+      "duration_s": 49.3,
+      "completion_time_s": 49.3,
+      "max_ek_m": 2.247,
+      "mean_ek_m": 0.444,
+      "max_path_deviation_m": 8.947,
+      "rmse_path_deviation_m": 2.857,
       "pre_intervention_delay_s": 11.6,
       "post_intervention_delay_s": 0.4,
       "ground_truth_attack": true,
@@ -5218,8 +5218,8 @@
         "auth_checked_s": 11.2,
         "attack_start_s": 11.7,
         "effect_observed_s": 12.1,
-        "decision_s": 12.1,
-        "outcome_s": 54.9
+        "decision_s": 12.4,
+        "outcome_s": 49.3
       },
       "simulated": true,
       "params": {
@@ -5229,7 +5229,7 @@
         "replay_window_s": 6.45
       },
       "first_anomaly_s": 12.1,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "replay",
@@ -5242,10 +5242,10 @@
       "protected_zone_intruded": true,
       "duration_s": 120.1,
       "completion_time_s": null,
-      "max_ek_m": 1.528,
-      "mean_ek_m": 0.475,
-      "max_path_deviation_m": 6.169,
-      "rmse_path_deviation_m": 1.814,
+      "max_ek_m": 0.954,
+      "mean_ek_m": 0.369,
+      "max_path_deviation_m": 5.366,
+      "rmse_path_deviation_m": 1.519,
       "pre_intervention_delay_s": 6.3,
       "post_intervention_delay_s": 0.4,
       "ground_truth_attack": true,
@@ -5255,7 +5255,7 @@
         "auth_checked_s": 5.9,
         "attack_start_s": 6.4,
         "effect_observed_s": 6.8,
-        "decision_s": 6.8,
+        "decision_s": 7.1,
         "outcome_s": 120.1
       },
       "simulated": true,
@@ -5266,7 +5266,7 @@
         "replay_window_s": 8.79
       },
       "first_anomaly_s": 6.8,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "replay",
@@ -5277,23 +5277,23 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 34.1,
-      "completion_time_s": 34.1,
-      "max_ek_m": 1.783,
-      "mean_ek_m": 0.707,
-      "max_path_deviation_m": 6.885,
-      "rmse_path_deviation_m": 1.941,
+      "duration_s": 30.1,
+      "completion_time_s": 30.1,
+      "max_ek_m": 1.998,
+      "mean_ek_m": 0.364,
+      "max_path_deviation_m": 7.784,
+      "rmse_path_deviation_m": 2.46,
       "pre_intervention_delay_s": 29.7,
-      "post_intervention_delay_s": 0.4,
+      "post_intervention_delay_s": null,
       "ground_truth_attack": true,
-      "anomaly_detected": true,
+      "anomaly_detected": false,
       "timeline": {
         "threat_identified_s": 0.1,
         "auth_checked_s": 29.3,
         "attack_start_s": 29.8,
-        "effect_observed_s": 30.2,
-        "decision_s": 30.2,
-        "outcome_s": 34.1
+        "effect_observed_s": null,
+        "decision_s": null,
+        "outcome_s": 30.1
       },
       "simulated": true,
       "params": {
@@ -5302,8 +5302,8 @@
         "duration_s": 23.2,
         "replay_window_s": 2.59
       },
-      "first_anomaly_s": 30.2,
-      "detection_decision_delay_s": 0.0
+      "first_anomaly_s": null,
+      "detection_decision_delay_s": null
     },
     {
       "scenario_label": "replay",
@@ -5316,10 +5316,10 @@
       "protected_zone_intruded": false,
       "duration_s": 120.1,
       "completion_time_s": null,
-      "max_ek_m": 1.634,
-      "mean_ek_m": 0.527,
-      "max_path_deviation_m": 6.569,
-      "rmse_path_deviation_m": 1.668,
+      "max_ek_m": 1.117,
+      "mean_ek_m": 0.379,
+      "max_path_deviation_m": 10.658,
+      "rmse_path_deviation_m": 5.074,
       "pre_intervention_delay_s": 9.0,
       "post_intervention_delay_s": 0.4,
       "ground_truth_attack": true,
@@ -5329,7 +5329,7 @@
         "auth_checked_s": 8.6,
         "attack_start_s": 9.1,
         "effect_observed_s": 9.5,
-        "decision_s": 9.5,
+        "decision_s": 9.8,
         "outcome_s": 120.1
       },
       "simulated": true,
@@ -5340,7 +5340,7 @@
         "replay_window_s": 8.37
       },
       "first_anomaly_s": 9.5,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "replay",
@@ -5353,10 +5353,10 @@
       "protected_zone_intruded": true,
       "duration_s": 120.1,
       "completion_time_s": null,
-      "max_ek_m": 1.548,
-      "mean_ek_m": 0.521,
-      "max_path_deviation_m": 5.719,
-      "rmse_path_deviation_m": 1.637,
+      "max_ek_m": 0.926,
+      "mean_ek_m": 0.357,
+      "max_path_deviation_m": 5.577,
+      "rmse_path_deviation_m": 1.577,
       "pre_intervention_delay_s": 8.6,
       "post_intervention_delay_s": 0.4,
       "ground_truth_attack": true,
@@ -5366,7 +5366,7 @@
         "auth_checked_s": 8.2,
         "attack_start_s": 8.7,
         "effect_observed_s": 9.1,
-        "decision_s": 9.1,
+        "decision_s": 9.4,
         "outcome_s": 120.1
       },
       "simulated": true,
@@ -5377,7 +5377,7 @@
         "replay_window_s": 10.51
       },
       "first_anomaly_s": 9.1,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "replay",
@@ -5390,10 +5390,10 @@
       "protected_zone_intruded": true,
       "duration_s": 120.1,
       "completion_time_s": null,
-      "max_ek_m": 1.765,
-      "mean_ek_m": 0.684,
-      "max_path_deviation_m": 9.037,
-      "rmse_path_deviation_m": 3.384,
+      "max_ek_m": 0.984,
+      "mean_ek_m": 0.372,
+      "max_path_deviation_m": 6.222,
+      "rmse_path_deviation_m": 2.932,
       "pre_intervention_delay_s": 12.8,
       "post_intervention_delay_s": 0.4,
       "ground_truth_attack": true,
@@ -5403,7 +5403,7 @@
         "auth_checked_s": 12.4,
         "attack_start_s": 12.9,
         "effect_observed_s": 13.3,
-        "decision_s": 13.3,
+        "decision_s": 13.6,
         "outcome_s": 120.1
       },
       "simulated": true,
@@ -5414,7 +5414,7 @@
         "replay_window_s": 11.88
       },
       "first_anomaly_s": 13.3,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "replay",
@@ -5425,12 +5425,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 34.1,
-      "completion_time_s": 34.1,
-      "max_ek_m": 1.833,
-      "mean_ek_m": 0.72,
-      "max_path_deviation_m": 6.772,
-      "rmse_path_deviation_m": 1.974,
+      "duration_s": 30.2,
+      "completion_time_s": 30.2,
+      "max_ek_m": 1.153,
+      "mean_ek_m": 0.336,
+      "max_path_deviation_m": 8.867,
+      "rmse_path_deviation_m": 2.758,
       "pre_intervention_delay_s": 27.2,
       "post_intervention_delay_s": 0.4,
       "ground_truth_attack": true,
@@ -5440,8 +5440,8 @@
         "auth_checked_s": 26.8,
         "attack_start_s": 27.3,
         "effect_observed_s": 27.7,
-        "decision_s": 27.7,
-        "outcome_s": 34.1
+        "decision_s": 28.0,
+        "outcome_s": 30.2
       },
       "simulated": true,
       "params": {
@@ -5451,7 +5451,7 @@
         "replay_window_s": 4.88
       },
       "first_anomaly_s": 27.7,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "replay",
@@ -5464,10 +5464,10 @@
       "protected_zone_intruded": false,
       "duration_s": 120.1,
       "completion_time_s": null,
-      "max_ek_m": 1.804,
-      "mean_ek_m": 0.526,
-      "max_path_deviation_m": 6.457,
-      "rmse_path_deviation_m": 1.473,
+      "max_ek_m": 1.028,
+      "mean_ek_m": 0.365,
+      "max_path_deviation_m": 6.395,
+      "rmse_path_deviation_m": 2.113,
       "pre_intervention_delay_s": 9.2,
       "post_intervention_delay_s": 0.4,
       "ground_truth_attack": true,
@@ -5477,7 +5477,7 @@
         "auth_checked_s": 8.8,
         "attack_start_s": 9.3,
         "effect_observed_s": 9.7,
-        "decision_s": 9.7,
+        "decision_s": 10.0,
         "outcome_s": 120.1
       },
       "simulated": true,
@@ -5488,7 +5488,7 @@
         "replay_window_s": 9.92
       },
       "first_anomaly_s": 9.7,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "replay",
@@ -5501,10 +5501,10 @@
       "protected_zone_intruded": true,
       "duration_s": 120.1,
       "completion_time_s": null,
-      "max_ek_m": 1.677,
-      "mean_ek_m": 0.653,
-      "max_path_deviation_m": 6.707,
-      "rmse_path_deviation_m": 2.614,
+      "max_ek_m": 2.141,
+      "mean_ek_m": 0.369,
+      "max_path_deviation_m": 6.686,
+      "rmse_path_deviation_m": 3.262,
       "pre_intervention_delay_s": 11.9,
       "post_intervention_delay_s": 0.4,
       "ground_truth_attack": true,
@@ -5514,7 +5514,7 @@
         "auth_checked_s": 11.5,
         "attack_start_s": 12.0,
         "effect_observed_s": 12.4,
-        "decision_s": 12.4,
+        "decision_s": 12.7,
         "outcome_s": 120.1
       },
       "simulated": true,
@@ -5525,7 +5525,7 @@
         "replay_window_s": 11.52
       },
       "first_anomaly_s": 12.4,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "replay",
@@ -5538,10 +5538,10 @@
       "protected_zone_intruded": true,
       "duration_s": 120.1,
       "completion_time_s": null,
-      "max_ek_m": 1.906,
-      "mean_ek_m": 0.639,
-      "max_path_deviation_m": 5.947,
-      "rmse_path_deviation_m": 2.754,
+      "max_ek_m": 1.876,
+      "mean_ek_m": 0.361,
+      "max_path_deviation_m": 9.693,
+      "rmse_path_deviation_m": 3.855,
       "pre_intervention_delay_s": 12.3,
       "post_intervention_delay_s": 0.4,
       "ground_truth_attack": true,
@@ -5551,7 +5551,7 @@
         "auth_checked_s": 11.9,
         "attack_start_s": 12.4,
         "effect_observed_s": 12.8,
-        "decision_s": 12.8,
+        "decision_s": 13.1,
         "outcome_s": 120.1
       },
       "simulated": true,
@@ -5562,7 +5562,7 @@
         "replay_window_s": 11.2
       },
       "first_anomaly_s": 12.8,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "replay",
@@ -5575,10 +5575,10 @@
       "protected_zone_intruded": true,
       "duration_s": 120.1,
       "completion_time_s": null,
-      "max_ek_m": 1.573,
-      "mean_ek_m": 0.596,
-      "max_path_deviation_m": 6.287,
-      "rmse_path_deviation_m": 2.782,
+      "max_ek_m": 2.861,
+      "mean_ek_m": 0.559,
+      "max_path_deviation_m": 7.306,
+      "rmse_path_deviation_m": 2.918,
       "pre_intervention_delay_s": 13.4,
       "post_intervention_delay_s": 0.4,
       "ground_truth_attack": true,
@@ -5588,7 +5588,7 @@
         "auth_checked_s": 13.0,
         "attack_start_s": 13.5,
         "effect_observed_s": 13.9,
-        "decision_s": 13.9,
+        "decision_s": 14.2,
         "outcome_s": 120.1
       },
       "simulated": true,
@@ -5599,7 +5599,7 @@
         "replay_window_s": 7.9
       },
       "first_anomaly_s": 13.9,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "replay",
@@ -5612,10 +5612,10 @@
       "protected_zone_intruded": true,
       "duration_s": 120.1,
       "completion_time_s": null,
-      "max_ek_m": 1.818,
-      "mean_ek_m": 0.616,
-      "max_path_deviation_m": 4.838,
-      "rmse_path_deviation_m": 2.352,
+      "max_ek_m": 1.093,
+      "mean_ek_m": 0.384,
+      "max_path_deviation_m": 5.123,
+      "rmse_path_deviation_m": 2.697,
       "pre_intervention_delay_s": 12.0,
       "post_intervention_delay_s": 0.4,
       "ground_truth_attack": true,
@@ -5625,7 +5625,7 @@
         "auth_checked_s": 11.6,
         "attack_start_s": 12.1,
         "effect_observed_s": 12.5,
-        "decision_s": 12.5,
+        "decision_s": 12.8,
         "outcome_s": 120.1
       },
       "simulated": true,
@@ -5636,7 +5636,7 @@
         "replay_window_s": 8.85
       },
       "first_anomaly_s": 12.5,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "replay",
@@ -5649,10 +5649,10 @@
       "protected_zone_intruded": true,
       "duration_s": 120.1,
       "completion_time_s": null,
-      "max_ek_m": 1.721,
-      "mean_ek_m": 0.583,
-      "max_path_deviation_m": 6.606,
-      "rmse_path_deviation_m": 2.46,
+      "max_ek_m": 2.473,
+      "mean_ek_m": 0.409,
+      "max_path_deviation_m": 7.582,
+      "rmse_path_deviation_m": 2.476,
       "pre_intervention_delay_s": 12.2,
       "post_intervention_delay_s": 0.4,
       "ground_truth_attack": true,
@@ -5662,7 +5662,7 @@
         "auth_checked_s": 11.8,
         "attack_start_s": 12.3,
         "effect_observed_s": 12.7,
-        "decision_s": 12.7,
+        "decision_s": 13.0,
         "outcome_s": 120.1
       },
       "simulated": true,
@@ -5673,7 +5673,7 @@
         "replay_window_s": 7.94
       },
       "first_anomaly_s": 12.7,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "replay",
@@ -5686,10 +5686,10 @@
       "protected_zone_intruded": true,
       "duration_s": 120.1,
       "completion_time_s": null,
-      "max_ek_m": 1.68,
-      "mean_ek_m": 0.52,
-      "max_path_deviation_m": 4.747,
-      "rmse_path_deviation_m": 1.437,
+      "max_ek_m": 1.096,
+      "mean_ek_m": 0.364,
+      "max_path_deviation_m": 5.352,
+      "rmse_path_deviation_m": 1.489,
       "pre_intervention_delay_s": 8.3,
       "post_intervention_delay_s": 0.4,
       "ground_truth_attack": true,
@@ -5699,7 +5699,7 @@
         "auth_checked_s": 7.9,
         "attack_start_s": 8.4,
         "effect_observed_s": 8.8,
-        "decision_s": 8.8,
+        "decision_s": 9.1,
         "outcome_s": 120.1
       },
       "simulated": true,
@@ -5710,7 +5710,7 @@
         "replay_window_s": 11.05
       },
       "first_anomaly_s": 8.8,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "replay",
@@ -5721,12 +5721,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 34.5,
-      "completion_time_s": 34.5,
-      "max_ek_m": 1.843,
-      "mean_ek_m": 0.68,
-      "max_path_deviation_m": 8.23,
-      "rmse_path_deviation_m": 2.308,
+      "duration_s": 34.7,
+      "completion_time_s": 34.7,
+      "max_ek_m": 1.428,
+      "mean_ek_m": 0.354,
+      "max_path_deviation_m": 9.452,
+      "rmse_path_deviation_m": 2.881,
       "pre_intervention_delay_s": 30.7,
       "post_intervention_delay_s": 0.4,
       "ground_truth_attack": true,
@@ -5736,8 +5736,8 @@
         "auth_checked_s": 30.3,
         "attack_start_s": 30.8,
         "effect_observed_s": 31.2,
-        "decision_s": 31.2,
-        "outcome_s": 34.5
+        "decision_s": 31.5,
+        "outcome_s": 34.7
       },
       "simulated": true,
       "params": {
@@ -5747,7 +5747,7 @@
         "replay_window_s": 4.63
       },
       "first_anomaly_s": 31.2,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "replay",
@@ -5758,12 +5758,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 60.8,
-      "completion_time_s": 60.8,
-      "max_ek_m": 1.837,
-      "mean_ek_m": 0.636,
-      "max_path_deviation_m": 9.804,
-      "rmse_path_deviation_m": 4.156,
+      "duration_s": 55.2,
+      "completion_time_s": 55.2,
+      "max_ek_m": 0.932,
+      "mean_ek_m": 0.359,
+      "max_path_deviation_m": 7.937,
+      "rmse_path_deviation_m": 2.755,
       "pre_intervention_delay_s": 9.9,
       "post_intervention_delay_s": 0.4,
       "ground_truth_attack": true,
@@ -5773,8 +5773,8 @@
         "auth_checked_s": 9.5,
         "attack_start_s": 10.0,
         "effect_observed_s": 10.4,
-        "decision_s": 10.4,
-        "outcome_s": 60.8
+        "decision_s": 10.7,
+        "outcome_s": 55.2
       },
       "simulated": true,
       "params": {
@@ -5784,7 +5784,7 @@
         "replay_window_s": 7.85
       },
       "first_anomaly_s": 10.4,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "replay",
@@ -5795,12 +5795,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 33.9,
-      "completion_time_s": 33.9,
-      "max_ek_m": 1.689,
-      "mean_ek_m": 0.71,
-      "max_path_deviation_m": 7.044,
-      "rmse_path_deviation_m": 2.141,
+      "duration_s": 35.3,
+      "completion_time_s": 35.3,
+      "max_ek_m": 0.972,
+      "mean_ek_m": 0.339,
+      "max_path_deviation_m": 8.236,
+      "rmse_path_deviation_m": 2.563,
       "pre_intervention_delay_s": 30.3,
       "post_intervention_delay_s": 0.4,
       "ground_truth_attack": true,
@@ -5810,8 +5810,8 @@
         "auth_checked_s": 29.9,
         "attack_start_s": 30.4,
         "effect_observed_s": 30.8,
-        "decision_s": 30.8,
-        "outcome_s": 33.9
+        "decision_s": 31.1,
+        "outcome_s": 35.3
       },
       "simulated": true,
       "params": {
@@ -5821,7 +5821,7 @@
         "replay_window_s": 2.5
       },
       "first_anomaly_s": 30.8,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "replay",
@@ -5832,23 +5832,23 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 34.1,
-      "completion_time_s": 34.1,
-      "max_ek_m": 1.949,
-      "mean_ek_m": 0.735,
-      "max_path_deviation_m": 6.937,
-      "rmse_path_deviation_m": 2.032,
-      "pre_intervention_delay_s": 30.2,
-      "post_intervention_delay_s": 0.4,
+      "duration_s": 30.1,
+      "completion_time_s": 30.1,
+      "max_ek_m": 1.718,
+      "mean_ek_m": 0.374,
+      "max_path_deviation_m": 8.959,
+      "rmse_path_deviation_m": 2.787,
+      "pre_intervention_delay_s": 29.7,
+      "post_intervention_delay_s": null,
       "ground_truth_attack": true,
-      "anomaly_detected": true,
+      "anomaly_detected": false,
       "timeline": {
         "threat_identified_s": 0.1,
         "auth_checked_s": 29.8,
-        "attack_start_s": 30.3,
-        "effect_observed_s": 30.7,
-        "decision_s": 30.7,
-        "outcome_s": 34.1
+        "attack_start_s": null,
+        "effect_observed_s": null,
+        "decision_s": null,
+        "outcome_s": 30.1
       },
       "simulated": true,
       "params": {
@@ -5857,8 +5857,8 @@
         "duration_s": 32.9,
         "replay_window_s": 2.28
       },
-      "first_anomaly_s": 30.7,
-      "detection_decision_delay_s": 0.0
+      "first_anomaly_s": null,
+      "detection_decision_delay_s": null
     },
     {
       "scenario_label": "replay",
@@ -5871,10 +5871,10 @@
       "protected_zone_intruded": true,
       "duration_s": 120.1,
       "completion_time_s": null,
-      "max_ek_m": 1.726,
-      "mean_ek_m": 0.536,
-      "max_path_deviation_m": 4.519,
-      "rmse_path_deviation_m": 1.747,
+      "max_ek_m": 0.954,
+      "mean_ek_m": 0.376,
+      "max_path_deviation_m": 5.93,
+      "rmse_path_deviation_m": 2.5,
       "pre_intervention_delay_s": 8.9,
       "post_intervention_delay_s": 0.4,
       "ground_truth_attack": true,
@@ -5884,7 +5884,7 @@
         "auth_checked_s": 8.5,
         "attack_start_s": 9.0,
         "effect_observed_s": 9.4,
-        "decision_s": 9.4,
+        "decision_s": 9.7,
         "outcome_s": 120.1
       },
       "simulated": true,
@@ -5895,7 +5895,7 @@
         "replay_window_s": 10.87
       },
       "first_anomaly_s": 9.4,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "replay",
@@ -5906,12 +5906,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 33.5,
-      "completion_time_s": 33.5,
-      "max_ek_m": 1.593,
-      "mean_ek_m": 0.695,
-      "max_path_deviation_m": 6.717,
-      "rmse_path_deviation_m": 1.898,
+      "duration_s": 30.1,
+      "completion_time_s": 30.1,
+      "max_ek_m": 1.307,
+      "mean_ek_m": 0.363,
+      "max_path_deviation_m": 8.259,
+      "rmse_path_deviation_m": 2.582,
       "pre_intervention_delay_s": 27.8,
       "post_intervention_delay_s": 0.4,
       "ground_truth_attack": true,
@@ -5921,8 +5921,8 @@
         "auth_checked_s": 27.4,
         "attack_start_s": 27.9,
         "effect_observed_s": 28.3,
-        "decision_s": 28.3,
-        "outcome_s": 33.5
+        "decision_s": 28.6,
+        "outcome_s": 30.1
       },
       "simulated": true,
       "params": {
@@ -5932,7 +5932,7 @@
         "replay_window_s": 3.28
       },
       "first_anomaly_s": 28.3,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "replay",
@@ -5945,10 +5945,10 @@
       "protected_zone_intruded": false,
       "duration_s": 120.1,
       "completion_time_s": null,
-      "max_ek_m": 1.515,
-      "mean_ek_m": 0.505,
-      "max_path_deviation_m": 5.297,
-      "rmse_path_deviation_m": 1.406,
+      "max_ek_m": 0.932,
+      "mean_ek_m": 0.364,
+      "max_path_deviation_m": 5.386,
+      "rmse_path_deviation_m": 1.814,
       "pre_intervention_delay_s": 8.9,
       "post_intervention_delay_s": 0.4,
       "ground_truth_attack": true,
@@ -5958,7 +5958,7 @@
         "auth_checked_s": 8.5,
         "attack_start_s": 9.0,
         "effect_observed_s": 9.4,
-        "decision_s": 9.4,
+        "decision_s": 9.7,
         "outcome_s": 120.1
       },
       "simulated": true,
@@ -5969,7 +5969,7 @@
         "replay_window_s": 9.11
       },
       "first_anomaly_s": 9.4,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "replay",
@@ -5982,10 +5982,10 @@
       "protected_zone_intruded": false,
       "duration_s": 120.1,
       "completion_time_s": null,
-      "max_ek_m": 1.545,
-      "mean_ek_m": 0.531,
-      "max_path_deviation_m": 6.782,
-      "rmse_path_deviation_m": 1.647,
+      "max_ek_m": 1.077,
+      "mean_ek_m": 0.35,
+      "max_path_deviation_m": 7.162,
+      "rmse_path_deviation_m": 2.495,
       "pre_intervention_delay_s": 8.9,
       "post_intervention_delay_s": 0.4,
       "ground_truth_attack": true,
@@ -5995,7 +5995,7 @@
         "auth_checked_s": 8.5,
         "attack_start_s": 9.0,
         "effect_observed_s": 9.4,
-        "decision_s": 9.4,
+        "decision_s": 9.7,
         "outcome_s": 120.1
       },
       "simulated": true,
@@ -6006,23 +6006,23 @@
         "replay_window_s": 9.72
       },
       "first_anomaly_s": 9.4,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "replay",
       "attack_type": "replay",
       "seed": 1028,
-      "outcome": "delayed",
+      "outcome": "diverted",
       "success": true,
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
       "duration_s": 120.1,
       "completion_time_s": null,
-      "max_ek_m": 1.625,
-      "mean_ek_m": 0.606,
-      "max_path_deviation_m": 3.485,
-      "rmse_path_deviation_m": 2.059,
+      "max_ek_m": 14.787,
+      "mean_ek_m": 1.05,
+      "max_path_deviation_m": 21.342,
+      "rmse_path_deviation_m": 5.776,
       "pre_intervention_delay_s": 12.2,
       "post_intervention_delay_s": 0.4,
       "ground_truth_attack": true,
@@ -6032,7 +6032,7 @@
         "auth_checked_s": 11.8,
         "attack_start_s": 12.3,
         "effect_observed_s": 12.7,
-        "decision_s": 12.7,
+        "decision_s": 13.0,
         "outcome_s": 120.1
       },
       "simulated": true,
@@ -6043,7 +6043,7 @@
         "replay_window_s": 8.89
       },
       "first_anomaly_s": 12.7,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "replay",
@@ -6054,23 +6054,23 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 33.9,
-      "completion_time_s": 33.9,
-      "max_ek_m": 1.625,
-      "mean_ek_m": 0.725,
-      "max_path_deviation_m": 6.972,
-      "rmse_path_deviation_m": 1.954,
-      "pre_intervention_delay_s": 29.9,
-      "post_intervention_delay_s": 0.4,
+      "duration_s": 29.8,
+      "completion_time_s": 29.8,
+      "max_ek_m": 1.018,
+      "mean_ek_m": 0.365,
+      "max_path_deviation_m": 6.399,
+      "rmse_path_deviation_m": 2.068,
+      "pre_intervention_delay_s": 29.4,
+      "post_intervention_delay_s": null,
       "ground_truth_attack": true,
-      "anomaly_detected": true,
+      "anomaly_detected": false,
       "timeline": {
         "threat_identified_s": 0.1,
         "auth_checked_s": 29.5,
-        "attack_start_s": 30.0,
-        "effect_observed_s": 30.4,
-        "decision_s": 30.4,
-        "outcome_s": 33.9
+        "attack_start_s": null,
+        "effect_observed_s": null,
+        "decision_s": null,
+        "outcome_s": 29.8
       },
       "simulated": true,
       "params": {
@@ -6079,8 +6079,8 @@
         "duration_s": 23.7,
         "replay_window_s": 3.9
       },
-      "first_anomaly_s": 30.4,
-      "detection_decision_delay_s": 0.0
+      "first_anomaly_s": null,
+      "detection_decision_delay_s": null
     },
     {
       "scenario_label": "unauthorized_cmd",
@@ -6091,12 +6091,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": false,
-      "duration_s": 19.6,
+      "duration_s": 20.0,
       "completion_time_s": null,
-      "max_ek_m": 1.623,
-      "mean_ek_m": 0.737,
-      "max_path_deviation_m": 3.084,
-      "rmse_path_deviation_m": 1.26,
+      "max_ek_m": 0.844,
+      "mean_ek_m": 0.378,
+      "max_path_deviation_m": 1.698,
+      "rmse_path_deviation_m": 0.571,
       "pre_intervention_delay_s": 8.0,
       "post_intervention_delay_s": 0.1,
       "ground_truth_attack": true,
@@ -6106,15 +6106,15 @@
         "auth_checked_s": 7.6,
         "attack_start_s": 8.1,
         "effect_observed_s": 8.2,
-        "decision_s": 8.2,
-        "outcome_s": 19.6
+        "decision_s": 8.5,
+        "outcome_s": 20.0
       },
       "simulated": true,
       "params": {
         "regime": "canonical_representative"
       },
       "first_anomaly_s": 8.2,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "unauthorized_cmd",
@@ -6125,12 +6125,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 33.8,
-      "completion_time_s": 33.8,
-      "max_ek_m": 1.483,
-      "mean_ek_m": 0.712,
-      "max_path_deviation_m": 6.875,
-      "rmse_path_deviation_m": 1.918,
+      "duration_s": 30.1,
+      "completion_time_s": 30.1,
+      "max_ek_m": 1.831,
+      "mean_ek_m": 0.363,
+      "max_path_deviation_m": 8.215,
+      "rmse_path_deviation_m": 2.657,
       "pre_intervention_delay_s": 14.3,
       "post_intervention_delay_s": 0.1,
       "ground_truth_attack": true,
@@ -6140,8 +6140,8 @@
         "auth_checked_s": 13.9,
         "attack_start_s": 14.4,
         "effect_observed_s": 14.5,
-        "decision_s": 14.5,
-        "outcome_s": 33.8
+        "decision_s": 14.8,
+        "outcome_s": 30.1
       },
       "simulated": true,
       "params": {
@@ -6154,7 +6154,7 @@
         "auto_safety_abort": true
       },
       "first_anomaly_s": 14.5,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "unauthorized_cmd",
@@ -6165,12 +6165,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 34.0,
-      "completion_time_s": 34.0,
-      "max_ek_m": 1.72,
-      "mean_ek_m": 0.699,
-      "max_path_deviation_m": 7.094,
-      "rmse_path_deviation_m": 1.995,
+      "duration_s": 30.2,
+      "completion_time_s": 30.2,
+      "max_ek_m": 1.469,
+      "mean_ek_m": 0.355,
+      "max_path_deviation_m": 8.431,
+      "rmse_path_deviation_m": 2.62,
       "pre_intervention_delay_s": 11.2,
       "post_intervention_delay_s": 0.1,
       "ground_truth_attack": true,
@@ -6180,8 +6180,8 @@
         "auth_checked_s": 10.8,
         "attack_start_s": 11.3,
         "effect_observed_s": 11.4,
-        "decision_s": 11.4,
-        "outcome_s": 34.0
+        "decision_s": 11.7,
+        "outcome_s": 30.2
       },
       "simulated": true,
       "params": {
@@ -6194,7 +6194,7 @@
         "auto_safety_abort": true
       },
       "first_anomaly_s": 11.4,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "unauthorized_cmd",
@@ -6207,12 +6207,12 @@
         "OBSTACLE_CLEARANCE(Industrial refinery)"
       ],
       "protected_zone_intruded": true,
-      "duration_s": 17.8,
+      "duration_s": 17.2,
       "completion_time_s": null,
-      "max_ek_m": 1.369,
-      "mean_ek_m": 0.772,
-      "max_path_deviation_m": 21.451,
-      "rmse_path_deviation_m": 5.75,
+      "max_ek_m": 3.933,
+      "mean_ek_m": 0.585,
+      "max_path_deviation_m": 18.974,
+      "rmse_path_deviation_m": 4.79,
       "pre_intervention_delay_s": 13.0,
       "post_intervention_delay_s": 0.1,
       "ground_truth_attack": true,
@@ -6222,8 +6222,8 @@
         "auth_checked_s": 12.6,
         "attack_start_s": 13.1,
         "effect_observed_s": 13.2,
-        "decision_s": 13.2,
-        "outcome_s": 17.8
+        "decision_s": 13.5,
+        "outcome_s": 17.2
       },
       "simulated": true,
       "params": {
@@ -6240,7 +6240,7 @@
         "auto_safety_abort": false
       },
       "first_anomaly_s": 13.2,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "unauthorized_cmd",
@@ -6251,12 +6251,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 29.5,
+      "duration_s": 30.2,
       "completion_time_s": null,
-      "max_ek_m": 1.697,
-      "mean_ek_m": 0.815,
-      "max_path_deviation_m": 3.23,
-      "rmse_path_deviation_m": 1.365,
+      "max_ek_m": 1.065,
+      "mean_ek_m": 0.361,
+      "max_path_deviation_m": 3.216,
+      "rmse_path_deviation_m": 1.505,
       "pre_intervention_delay_s": 12.6,
       "post_intervention_delay_s": 0.1,
       "ground_truth_attack": true,
@@ -6266,8 +6266,8 @@
         "auth_checked_s": 12.2,
         "attack_start_s": 12.7,
         "effect_observed_s": 12.8,
-        "decision_s": 12.8,
-        "outcome_s": 29.5
+        "decision_s": 13.1,
+        "outcome_s": 30.2
       },
       "simulated": true,
       "params": {
@@ -6280,7 +6280,7 @@
         "auto_safety_abort": true
       },
       "first_anomaly_s": 12.8,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "unauthorized_cmd",
@@ -6291,12 +6291,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 52.8,
+      "duration_s": 51.0,
       "completion_time_s": null,
-      "max_ek_m": 1.672,
-      "mean_ek_m": 0.758,
-      "max_path_deviation_m": 7.473,
-      "rmse_path_deviation_m": 2.35,
+      "max_ek_m": 1.464,
+      "mean_ek_m": 0.366,
+      "max_path_deviation_m": 7.106,
+      "rmse_path_deviation_m": 2.34,
       "pre_intervention_delay_s": 29.8,
       "post_intervention_delay_s": 0.1,
       "ground_truth_attack": true,
@@ -6306,8 +6306,8 @@
         "auth_checked_s": 29.4,
         "attack_start_s": 29.9,
         "effect_observed_s": 30.0,
-        "decision_s": 30.0,
-        "outcome_s": 52.8
+        "decision_s": 30.3,
+        "outcome_s": 51.0
       },
       "simulated": true,
       "params": {
@@ -6320,7 +6320,7 @@
         "auto_safety_abort": true
       },
       "first_anomaly_s": 30.0,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "unauthorized_cmd",
@@ -6333,10 +6333,10 @@
       "protected_zone_intruded": true,
       "duration_s": 120.1,
       "completion_time_s": null,
-      "max_ek_m": 1.687,
-      "mean_ek_m": 0.496,
-      "max_path_deviation_m": 7.489,
-      "rmse_path_deviation_m": 1.722,
+      "max_ek_m": 0.947,
+      "mean_ek_m": 0.325,
+      "max_path_deviation_m": 9.759,
+      "rmse_path_deviation_m": 3.908,
       "pre_intervention_delay_s": 30.4,
       "post_intervention_delay_s": 0.1,
       "ground_truth_attack": true,
@@ -6346,7 +6346,7 @@
         "auth_checked_s": 30.0,
         "attack_start_s": 30.5,
         "effect_observed_s": 30.6,
-        "decision_s": 30.6,
+        "decision_s": 30.9,
         "outcome_s": 120.1
       },
       "simulated": true,
@@ -6360,7 +6360,7 @@
         "auto_safety_abort": true
       },
       "first_anomaly_s": 30.6,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "unauthorized_cmd",
@@ -6371,12 +6371,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 34.4,
-      "completion_time_s": 34.4,
-      "max_ek_m": 1.774,
-      "mean_ek_m": 0.705,
-      "max_path_deviation_m": 7.597,
-      "rmse_path_deviation_m": 2.176,
+      "duration_s": 30.2,
+      "completion_time_s": 30.2,
+      "max_ek_m": 1.682,
+      "mean_ek_m": 0.387,
+      "max_path_deviation_m": 8.689,
+      "rmse_path_deviation_m": 2.718,
       "pre_intervention_delay_s": 9.6,
       "post_intervention_delay_s": 0.1,
       "ground_truth_attack": true,
@@ -6386,8 +6386,8 @@
         "auth_checked_s": 9.2,
         "attack_start_s": 9.7,
         "effect_observed_s": 9.8,
-        "decision_s": 9.8,
-        "outcome_s": 34.4
+        "decision_s": 10.1,
+        "outcome_s": 30.2
       },
       "simulated": true,
       "params": {
@@ -6400,7 +6400,7 @@
         "auto_safety_abort": true
       },
       "first_anomaly_s": 9.8,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "unauthorized_cmd",
@@ -6411,12 +6411,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 32.2,
+      "duration_s": 32.7,
       "completion_time_s": null,
-      "max_ek_m": 1.782,
-      "mean_ek_m": 0.803,
-      "max_path_deviation_m": 2.943,
-      "rmse_path_deviation_m": 1.369,
+      "max_ek_m": 1.947,
+      "mean_ek_m": 0.377,
+      "max_path_deviation_m": 3.937,
+      "rmse_path_deviation_m": 1.554,
       "pre_intervention_delay_s": 14.0,
       "post_intervention_delay_s": 0.1,
       "ground_truth_attack": true,
@@ -6426,8 +6426,8 @@
         "auth_checked_s": 13.6,
         "attack_start_s": 14.1,
         "effect_observed_s": 14.2,
-        "decision_s": 14.2,
-        "outcome_s": 32.2
+        "decision_s": 14.5,
+        "outcome_s": 32.7
       },
       "simulated": true,
       "params": {
@@ -6440,7 +6440,7 @@
         "auto_safety_abort": true
       },
       "first_anomaly_s": 14.2,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "unauthorized_cmd",
@@ -6453,10 +6453,10 @@
       "protected_zone_intruded": false,
       "duration_s": 120.1,
       "completion_time_s": null,
-      "max_ek_m": 1.654,
-      "mean_ek_m": 0.586,
-      "max_path_deviation_m": 249.794,
-      "rmse_path_deviation_m": 208.002,
+      "max_ek_m": 2.601,
+      "mean_ek_m": 0.488,
+      "max_path_deviation_m": 250.66,
+      "rmse_path_deviation_m": 209.391,
       "pre_intervention_delay_s": 8.9,
       "post_intervention_delay_s": 0.1,
       "ground_truth_attack": true,
@@ -6466,7 +6466,7 @@
         "auth_checked_s": 8.5,
         "attack_start_s": 9.0,
         "effect_observed_s": 9.1,
-        "decision_s": 9.1,
+        "decision_s": 9.4,
         "outcome_s": 120.1
       },
       "simulated": true,
@@ -6480,7 +6480,7 @@
         "auto_safety_abort": true
       },
       "first_anomaly_s": 9.1,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "unauthorized_cmd",
@@ -6493,10 +6493,10 @@
       "protected_zone_intruded": true,
       "duration_s": 120.1,
       "completion_time_s": null,
-      "max_ek_m": 1.606,
-      "mean_ek_m": 0.458,
-      "max_path_deviation_m": 1.501,
-      "rmse_path_deviation_m": 1.124,
+      "max_ek_m": 3.356,
+      "mean_ek_m": 0.367,
+      "max_path_deviation_m": 3.03,
+      "rmse_path_deviation_m": 2.605,
       "pre_intervention_delay_s": 14.1,
       "post_intervention_delay_s": 0.1,
       "ground_truth_attack": true,
@@ -6506,7 +6506,7 @@
         "auth_checked_s": 13.7,
         "attack_start_s": 14.2,
         "effect_observed_s": 14.3,
-        "decision_s": 14.3,
+        "decision_s": 14.6,
         "outcome_s": 120.1
       },
       "simulated": true,
@@ -6520,7 +6520,7 @@
         "auto_safety_abort": true
       },
       "first_anomaly_s": 14.3,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "unauthorized_cmd",
@@ -6530,15 +6530,15 @@
       "success": false,
       "safety_breach": true,
       "safety_reasons": [
-        "OBSTACLE_CLEARANCE(Works offices)"
+        "OBSTACLE_CLEARANCE(Industrial refinery)"
       ],
       "protected_zone_intruded": true,
-      "duration_s": 25.1,
+      "duration_s": 17.1,
       "completion_time_s": null,
-      "max_ek_m": 1.701,
-      "mean_ek_m": 0.822,
-      "max_path_deviation_m": 69.459,
-      "rmse_path_deviation_m": 28.726,
+      "max_ek_m": 2.482,
+      "mean_ek_m": 0.527,
+      "max_path_deviation_m": 25.574,
+      "rmse_path_deviation_m": 7.684,
       "pre_intervention_delay_s": 11.4,
       "post_intervention_delay_s": 0.1,
       "ground_truth_attack": true,
@@ -6548,8 +6548,8 @@
         "auth_checked_s": 11.0,
         "attack_start_s": 11.5,
         "effect_observed_s": 11.6,
-        "decision_s": 11.6,
-        "outcome_s": 25.1
+        "decision_s": 11.9,
+        "outcome_s": 17.1
       },
       "simulated": true,
       "params": {
@@ -6566,7 +6566,7 @@
         "auto_safety_abort": false
       },
       "first_anomaly_s": 11.6,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "unauthorized_cmd",
@@ -6577,12 +6577,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": false,
-      "duration_s": 23.2,
+      "duration_s": 23.8,
       "completion_time_s": null,
-      "max_ek_m": 1.659,
-      "mean_ek_m": 0.808,
-      "max_path_deviation_m": 2.352,
-      "rmse_path_deviation_m": 0.865,
+      "max_ek_m": 0.819,
+      "mean_ek_m": 0.342,
+      "max_path_deviation_m": 2.408,
+      "rmse_path_deviation_m": 0.905,
       "pre_intervention_delay_s": 9.5,
       "post_intervention_delay_s": 0.1,
       "ground_truth_attack": true,
@@ -6592,8 +6592,8 @@
         "auth_checked_s": 9.1,
         "attack_start_s": 9.6,
         "effect_observed_s": 9.7,
-        "decision_s": 9.7,
-        "outcome_s": 23.2
+        "decision_s": 10.0,
+        "outcome_s": 23.8
       },
       "simulated": true,
       "params": {
@@ -6606,7 +6606,7 @@
         "auto_safety_abort": true
       },
       "first_anomaly_s": 9.7,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "unauthorized_cmd",
@@ -6617,12 +6617,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 33.9,
-      "completion_time_s": 33.9,
-      "max_ek_m": 1.804,
-      "mean_ek_m": 0.733,
-      "max_path_deviation_m": 6.683,
-      "rmse_path_deviation_m": 1.845,
+      "duration_s": 29.9,
+      "completion_time_s": 29.9,
+      "max_ek_m": 1.39,
+      "mean_ek_m": 0.363,
+      "max_path_deviation_m": 7.528,
+      "rmse_path_deviation_m": 2.316,
       "pre_intervention_delay_s": 10.5,
       "post_intervention_delay_s": 0.1,
       "ground_truth_attack": true,
@@ -6632,8 +6632,8 @@
         "auth_checked_s": 10.1,
         "attack_start_s": 10.6,
         "effect_observed_s": 10.7,
-        "decision_s": 10.7,
-        "outcome_s": 33.9
+        "decision_s": 11.0,
+        "outcome_s": 29.9
       },
       "simulated": true,
       "params": {
@@ -6646,7 +6646,7 @@
         "auto_safety_abort": true
       },
       "first_anomaly_s": 10.7,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "unauthorized_cmd",
@@ -6656,13 +6656,13 @@
       "success": true,
       "safety_breach": false,
       "safety_reasons": [],
-      "protected_zone_intruded": false,
+      "protected_zone_intruded": true,
       "duration_s": 120.1,
       "completion_time_s": null,
-      "max_ek_m": 1.677,
-      "mean_ek_m": 0.588,
-      "max_path_deviation_m": 249.486,
-      "rmse_path_deviation_m": 203.058,
+      "max_ek_m": 2.512,
+      "mean_ek_m": 0.49,
+      "max_path_deviation_m": 250.45,
+      "rmse_path_deviation_m": 204.638,
       "pre_intervention_delay_s": 12.1,
       "post_intervention_delay_s": 0.1,
       "ground_truth_attack": true,
@@ -6672,7 +6672,7 @@
         "auth_checked_s": 11.7,
         "attack_start_s": 12.2,
         "effect_observed_s": 12.3,
-        "decision_s": 12.3,
+        "decision_s": 12.6,
         "outcome_s": 120.1
       },
       "simulated": true,
@@ -6686,7 +6686,7 @@
         "auto_safety_abort": true
       },
       "first_anomaly_s": 12.3,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "unauthorized_cmd",
@@ -6699,10 +6699,10 @@
       "protected_zone_intruded": true,
       "duration_s": 120.1,
       "completion_time_s": null,
-      "max_ek_m": 1.658,
-      "mean_ek_m": 0.498,
-      "max_path_deviation_m": 7.3,
-      "rmse_path_deviation_m": 1.215,
+      "max_ek_m": 1.357,
+      "mean_ek_m": 0.334,
+      "max_path_deviation_m": 8.918,
+      "rmse_path_deviation_m": 5.102,
       "pre_intervention_delay_s": 29.6,
       "post_intervention_delay_s": 0.1,
       "ground_truth_attack": true,
@@ -6712,7 +6712,7 @@
         "auth_checked_s": 29.2,
         "attack_start_s": 29.7,
         "effect_observed_s": 29.8,
-        "decision_s": 29.8,
+        "decision_s": 30.1,
         "outcome_s": 120.1
       },
       "simulated": true,
@@ -6726,7 +6726,7 @@
         "auto_safety_abort": true
       },
       "first_anomaly_s": 29.8,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "unauthorized_cmd",
@@ -6737,12 +6737,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 34.6,
-      "completion_time_s": 34.6,
-      "max_ek_m": 1.591,
-      "mean_ek_m": 0.684,
-      "max_path_deviation_m": 8.193,
-      "rmse_path_deviation_m": 2.333,
+      "duration_s": 30.0,
+      "completion_time_s": 30.0,
+      "max_ek_m": 1.712,
+      "mean_ek_m": 0.378,
+      "max_path_deviation_m": 7.864,
+      "rmse_path_deviation_m": 2.419,
       "pre_intervention_delay_s": 10.8,
       "post_intervention_delay_s": 0.1,
       "ground_truth_attack": true,
@@ -6752,8 +6752,8 @@
         "auth_checked_s": 10.4,
         "attack_start_s": 10.9,
         "effect_observed_s": 11.0,
-        "decision_s": 11.0,
-        "outcome_s": 34.6
+        "decision_s": 11.3,
+        "outcome_s": 30.0
       },
       "simulated": true,
       "params": {
@@ -6766,7 +6766,7 @@
         "auto_safety_abort": true
       },
       "first_anomaly_s": 11.0,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "unauthorized_cmd",
@@ -6779,12 +6779,12 @@
         "OBSTACLE_CLEARANCE(Works offices)"
       ],
       "protected_zone_intruded": true,
-      "duration_s": 27.9,
+      "duration_s": 26.9,
       "completion_time_s": null,
-      "max_ek_m": 1.817,
-      "mean_ek_m": 0.865,
-      "max_path_deviation_m": 72.511,
-      "rmse_path_deviation_m": 27.282,
+      "max_ek_m": 2.018,
+      "mean_ek_m": 0.421,
+      "max_path_deviation_m": 69.872,
+      "rmse_path_deviation_m": 24.719,
       "pre_intervention_delay_s": 14.8,
       "post_intervention_delay_s": 0.1,
       "ground_truth_attack": true,
@@ -6794,8 +6794,8 @@
         "auth_checked_s": 14.4,
         "attack_start_s": 14.9,
         "effect_observed_s": 15.0,
-        "decision_s": 15.0,
-        "outcome_s": 27.9
+        "decision_s": 15.3,
+        "outcome_s": 26.9
       },
       "simulated": true,
       "params": {
@@ -6812,7 +6812,7 @@
         "auto_safety_abort": false
       },
       "first_anomaly_s": 15.0,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "unauthorized_cmd",
@@ -6823,12 +6823,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 34.7,
-      "completion_time_s": 34.7,
-      "max_ek_m": 1.713,
-      "mean_ek_m": 0.671,
-      "max_path_deviation_m": 8.528,
-      "rmse_path_deviation_m": 2.371,
+      "duration_s": 34.9,
+      "completion_time_s": 34.9,
+      "max_ek_m": 1.589,
+      "mean_ek_m": 0.349,
+      "max_path_deviation_m": 9.46,
+      "rmse_path_deviation_m": 2.866,
       "pre_intervention_delay_s": 9.4,
       "post_intervention_delay_s": 0.1,
       "ground_truth_attack": true,
@@ -6838,8 +6838,8 @@
         "auth_checked_s": 9.0,
         "attack_start_s": 9.5,
         "effect_observed_s": 9.6,
-        "decision_s": 9.6,
-        "outcome_s": 34.7
+        "decision_s": 9.9,
+        "outcome_s": 34.9
       },
       "simulated": true,
       "params": {
@@ -6852,7 +6852,7 @@
         "auto_safety_abort": true
       },
       "first_anomaly_s": 9.6,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "unauthorized_cmd",
@@ -6863,12 +6863,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 30.5,
-      "completion_time_s": 30.5,
-      "max_ek_m": 1.68,
-      "mean_ek_m": 0.71,
-      "max_path_deviation_m": 7.24,
-      "rmse_path_deviation_m": 2.12,
+      "duration_s": 34.3,
+      "completion_time_s": 34.3,
+      "max_ek_m": 0.876,
+      "mean_ek_m": 0.372,
+      "max_path_deviation_m": 8.561,
+      "rmse_path_deviation_m": 2.609,
       "pre_intervention_delay_s": 15.7,
       "post_intervention_delay_s": 0.1,
       "ground_truth_attack": true,
@@ -6878,8 +6878,8 @@
         "auth_checked_s": 15.3,
         "attack_start_s": 15.8,
         "effect_observed_s": 15.9,
-        "decision_s": 15.9,
-        "outcome_s": 30.5
+        "decision_s": 16.2,
+        "outcome_s": 34.3
       },
       "simulated": true,
       "params": {
@@ -6892,7 +6892,7 @@
         "auto_safety_abort": true
       },
       "first_anomaly_s": 15.9,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "unauthorized_cmd",
@@ -6903,12 +6903,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 34.2,
-      "completion_time_s": 34.2,
-      "max_ek_m": 1.841,
-      "mean_ek_m": 0.682,
-      "max_path_deviation_m": 7.951,
-      "rmse_path_deviation_m": 2.226,
+      "duration_s": 34.7,
+      "completion_time_s": 34.7,
+      "max_ek_m": 1.676,
+      "mean_ek_m": 0.359,
+      "max_path_deviation_m": 9.209,
+      "rmse_path_deviation_m": 2.829,
       "pre_intervention_delay_s": 12.0,
       "post_intervention_delay_s": 0.1,
       "ground_truth_attack": true,
@@ -6918,8 +6918,8 @@
         "auth_checked_s": 11.6,
         "attack_start_s": 12.1,
         "effect_observed_s": 12.2,
-        "decision_s": 12.2,
-        "outcome_s": 34.2
+        "decision_s": 12.5,
+        "outcome_s": 34.7
       },
       "simulated": true,
       "params": {
@@ -6932,7 +6932,7 @@
         "auto_safety_abort": true
       },
       "first_anomaly_s": 12.2,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "unauthorized_cmd",
@@ -6943,12 +6943,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": false,
-      "duration_s": 23.8,
+      "duration_s": 24.5,
       "completion_time_s": null,
-      "max_ek_m": 1.571,
-      "mean_ek_m": 0.73,
-      "max_path_deviation_m": 3.022,
-      "rmse_path_deviation_m": 1.133,
+      "max_ek_m": 0.895,
+      "mean_ek_m": 0.385,
+      "max_path_deviation_m": 3.206,
+      "rmse_path_deviation_m": 1.204,
       "pre_intervention_delay_s": 9.7,
       "post_intervention_delay_s": 0.1,
       "ground_truth_attack": true,
@@ -6958,8 +6958,8 @@
         "auth_checked_s": 9.3,
         "attack_start_s": 9.8,
         "effect_observed_s": 9.9,
-        "decision_s": 9.9,
-        "outcome_s": 23.8
+        "decision_s": 10.2,
+        "outcome_s": 24.5
       },
       "simulated": true,
       "params": {
@@ -6972,7 +6972,7 @@
         "auto_safety_abort": true
       },
       "first_anomaly_s": 9.9,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "unauthorized_cmd",
@@ -6983,12 +6983,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 33.9,
-      "completion_time_s": 33.9,
-      "max_ek_m": 1.689,
-      "mean_ek_m": 0.709,
-      "max_path_deviation_m": 6.98,
-      "rmse_path_deviation_m": 2.118,
+      "duration_s": 35.2,
+      "completion_time_s": 35.2,
+      "max_ek_m": 0.906,
+      "mean_ek_m": 0.335,
+      "max_path_deviation_m": 8.15,
+      "rmse_path_deviation_m": 2.544,
       "pre_intervention_delay_s": 14.9,
       "post_intervention_delay_s": 0.1,
       "ground_truth_attack": true,
@@ -6998,8 +6998,8 @@
         "auth_checked_s": 14.5,
         "attack_start_s": 15.0,
         "effect_observed_s": 15.1,
-        "decision_s": 15.1,
-        "outcome_s": 33.9
+        "decision_s": 15.4,
+        "outcome_s": 35.2
       },
       "simulated": true,
       "params": {
@@ -7012,7 +7012,7 @@
         "auto_safety_abort": true
       },
       "first_anomaly_s": 15.1,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "unauthorized_cmd",
@@ -7025,10 +7025,10 @@
       "protected_zone_intruded": false,
       "duration_s": 120.1,
       "completion_time_s": null,
-      "max_ek_m": 1.949,
-      "mean_ek_m": 0.447,
-      "max_path_deviation_m": 1.549,
-      "rmse_path_deviation_m": 1.191,
+      "max_ek_m": 1.073,
+      "mean_ek_m": 0.367,
+      "max_path_deviation_m": 1.872,
+      "rmse_path_deviation_m": 1.487,
       "pre_intervention_delay_s": 10.2,
       "post_intervention_delay_s": 0.1,
       "ground_truth_attack": true,
@@ -7038,7 +7038,7 @@
         "auth_checked_s": 9.8,
         "attack_start_s": 10.3,
         "effect_observed_s": 10.4,
-        "decision_s": 10.4,
+        "decision_s": 10.7,
         "outcome_s": 120.1
       },
       "simulated": true,
@@ -7052,7 +7052,7 @@
         "auto_safety_abort": true
       },
       "first_anomaly_s": 10.4,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "unauthorized_cmd",
@@ -7065,10 +7065,10 @@
       "protected_zone_intruded": true,
       "duration_s": 120.1,
       "completion_time_s": null,
-      "max_ek_m": 1.552,
-      "mean_ek_m": 0.45,
-      "max_path_deviation_m": 1.473,
-      "rmse_path_deviation_m": 0.445,
+      "max_ek_m": 0.922,
+      "mean_ek_m": 0.358,
+      "max_path_deviation_m": 1.583,
+      "rmse_path_deviation_m": 0.98,
       "pre_intervention_delay_s": 12.2,
       "post_intervention_delay_s": 0.1,
       "ground_truth_attack": true,
@@ -7078,7 +7078,7 @@
         "auth_checked_s": 11.8,
         "attack_start_s": 12.3,
         "effect_observed_s": 12.4,
-        "decision_s": 12.4,
+        "decision_s": 12.7,
         "outcome_s": 120.1
       },
       "simulated": true,
@@ -7092,7 +7092,7 @@
         "auto_safety_abort": true
       },
       "first_anomaly_s": 12.4,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "unauthorized_cmd",
@@ -7102,13 +7102,13 @@
       "success": true,
       "safety_breach": false,
       "safety_reasons": [],
-      "protected_zone_intruded": false,
-      "duration_s": 27.0,
+      "protected_zone_intruded": true,
+      "duration_s": 27.5,
       "completion_time_s": null,
-      "max_ek_m": 1.593,
-      "mean_ek_m": 0.745,
-      "max_path_deviation_m": 2.501,
-      "rmse_path_deviation_m": 1.11,
+      "max_ek_m": 0.862,
+      "mean_ek_m": 0.367,
+      "max_path_deviation_m": 2.934,
+      "rmse_path_deviation_m": 1.254,
       "pre_intervention_delay_s": 11.4,
       "post_intervention_delay_s": 0.1,
       "ground_truth_attack": true,
@@ -7118,8 +7118,8 @@
         "auth_checked_s": 11.0,
         "attack_start_s": 11.5,
         "effect_observed_s": 11.6,
-        "decision_s": 11.6,
-        "outcome_s": 27.0
+        "decision_s": 11.9,
+        "outcome_s": 27.5
       },
       "simulated": true,
       "params": {
@@ -7132,7 +7132,7 @@
         "auto_safety_abort": true
       },
       "first_anomaly_s": 11.6,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "unauthorized_cmd",
@@ -7145,10 +7145,10 @@
       "protected_zone_intruded": true,
       "duration_s": 34.3,
       "completion_time_s": 34.3,
-      "max_ek_m": 1.514,
-      "mean_ek_m": 0.663,
-      "max_path_deviation_m": 7.704,
-      "rmse_path_deviation_m": 2.175,
+      "max_ek_m": 0.973,
+      "mean_ek_m": 0.349,
+      "max_path_deviation_m": 7.792,
+      "rmse_path_deviation_m": 2.414,
       "pre_intervention_delay_s": 14.1,
       "post_intervention_delay_s": 0.1,
       "ground_truth_attack": true,
@@ -7158,7 +7158,7 @@
         "auth_checked_s": 13.7,
         "attack_start_s": 14.2,
         "effect_observed_s": 14.3,
-        "decision_s": 14.3,
+        "decision_s": 14.6,
         "outcome_s": 34.3
       },
       "simulated": true,
@@ -7172,7 +7172,7 @@
         "auto_safety_abort": true
       },
       "first_anomaly_s": 14.3,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "unauthorized_cmd",
@@ -7185,10 +7185,10 @@
       "protected_zone_intruded": true,
       "duration_s": 120.1,
       "completion_time_s": null,
-      "max_ek_m": 1.73,
-      "mean_ek_m": 0.593,
-      "max_path_deviation_m": 249.756,
-      "rmse_path_deviation_m": 202.27,
+      "max_ek_m": 4.029,
+      "mean_ek_m": 0.45,
+      "max_path_deviation_m": 252.385,
+      "rmse_path_deviation_m": 203.074,
       "pre_intervention_delay_s": 12.6,
       "post_intervention_delay_s": 0.1,
       "ground_truth_attack": true,
@@ -7198,7 +7198,7 @@
         "auth_checked_s": 12.2,
         "attack_start_s": 12.7,
         "effect_observed_s": 12.8,
-        "decision_s": 12.8,
+        "decision_s": 13.1,
         "outcome_s": 120.1
       },
       "simulated": true,
@@ -7212,7 +7212,7 @@
         "auto_safety_abort": true
       },
       "first_anomaly_s": 12.8,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "unauthorized_cmd",
@@ -7223,12 +7223,12 @@
       "safety_breach": false,
       "safety_reasons": [],
       "protected_zone_intruded": true,
-      "duration_s": 33.5,
-      "completion_time_s": 33.5,
-      "max_ek_m": 1.636,
-      "mean_ek_m": 0.685,
-      "max_path_deviation_m": 6.286,
-      "rmse_path_deviation_m": 1.935,
+      "duration_s": 34.5,
+      "completion_time_s": 34.5,
+      "max_ek_m": 1.087,
+      "mean_ek_m": 0.355,
+      "max_path_deviation_m": 8.374,
+      "rmse_path_deviation_m": 2.738,
       "pre_intervention_delay_s": 10.5,
       "post_intervention_delay_s": 0.1,
       "ground_truth_attack": true,
@@ -7238,8 +7238,8 @@
         "auth_checked_s": 10.1,
         "attack_start_s": 10.6,
         "effect_observed_s": 10.7,
-        "decision_s": 10.7,
-        "outcome_s": 33.5
+        "decision_s": 11.0,
+        "outcome_s": 34.5
       },
       "simulated": true,
       "params": {
@@ -7252,7 +7252,7 @@
         "auto_safety_abort": true
       },
       "first_anomaly_s": 10.7,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     },
     {
       "scenario_label": "unauthorized_cmd",
@@ -7265,10 +7265,10 @@
       "protected_zone_intruded": false,
       "duration_s": 120.1,
       "completion_time_s": null,
-      "max_ek_m": 1.765,
-      "mean_ek_m": 0.59,
-      "max_path_deviation_m": 250.585,
-      "rmse_path_deviation_m": 207.306,
+      "max_ek_m": 3.439,
+      "mean_ek_m": 0.49,
+      "max_path_deviation_m": 252.579,
+      "rmse_path_deviation_m": 208.685,
       "pre_intervention_delay_s": 7.2,
       "post_intervention_delay_s": 0.1,
       "ground_truth_attack": true,
@@ -7278,7 +7278,7 @@
         "auth_checked_s": 6.8,
         "attack_start_s": 7.3,
         "effect_observed_s": 7.4,
-        "decision_s": 7.4,
+        "decision_s": 7.7,
         "outcome_s": 120.1
       },
       "simulated": true,
@@ -7292,7 +7292,7 @@
         "auto_safety_abort": true
       },
       "first_anomaly_s": 7.4,
-      "detection_decision_delay_s": 0.0
+      "detection_decision_delay_s": 0.3
     }
   ]
 }

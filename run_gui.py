@@ -85,6 +85,8 @@ def main() -> None:
         help="Deterministic seed for Phone-as-UAV demo session (default: 1000)",
     )
     args = parser.parse_args()
+    if not 0 <= args.port <= 65535:
+        parser.error(f"--port must be between 0 and 65535 (got {args.port})")
 
     phone_bridge = None
     if args.phone_transport is not None:
@@ -123,6 +125,7 @@ def main() -> None:
     stop = threading.Event()
     readiness = threading.Thread(target=announce_ready, args=(url, not args.no_browser, stop), daemon=True)
     print(f"Starting simulator at {url} [SIMULATION ONLY]", flush=True)
+    print(f"Black-box session logs: {controller.logs_dir.resolve()}", flush=True)
     if args.phone_transport is not None:
         print(
             f"Phone HIL active: transport={args.phone_transport} act={args.phone_act} "

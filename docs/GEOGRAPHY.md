@@ -33,6 +33,10 @@ The minimap converts actual simulated ENU reference position to longitude/latitu
 with the same origin and scale as 3D. Its arrow converts simulation yaw (counter-
 clockwise from east) into map heading (clockwise from north). Reported/spoofed
 position is a separate optional diagnostic; it does not move the reference marker.
+Clicking the 2D minimap queries the rendered 3D scene surface height
+(`surfaceHeightAt`, backed by a NY plateau terrain-hole fallback on the server)
+so launch picks always clear elevated New York streets and roofs, while preserving
+north-up `pitch: 0, bearing: 0` framing in 2D mode.
 
 The assigned origin locates the artistic scene in New York, but does not establish
 surveyed alignment of every mesh street/building with actual geography. Optional
@@ -46,7 +50,10 @@ and [MapLibre raster source example](https://maplibre.org/maplibre-gl-js/docs/ex
 ## Limits
 
 Rendering uses the PBR mesh; collision/safety use approximate footprint prisms,
-base elevations, and an inelastic contact model. This is not full triangle-level
-collision, a photogrammetric survey, validated aerodynamics, or an aviation map.
-The tracker and inertial inputs are idealized simulation observations. All effects
-and evaluated results are synthetic. No live tile servers are needed.
+base elevations, inelastic wall/roof contact, and high-speed (`>= 6.0 m/s`) crash
+detection. The same 3D building footprints drive urban-canyon/overpass GNSS sky
+occlusion (`sensors.py`), 2.45 GHz NLOS RF shadowing (`rf_channel.py`), and
+Defender Radar/EO-IR LOS occlusion (`tracker.py`). This is not full triangle-level
+collision, electromagnetic ray-tracing, a photogrammetric survey, validated
+aerodynamics, or an aviation map. All effects and evaluated results are synthetic.
+No live tile servers are needed.

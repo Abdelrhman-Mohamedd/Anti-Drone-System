@@ -45,13 +45,15 @@ Laptop Bridge (anti_drone/phone_bridge/)
    |-- runner.py        (headless real-time/fast runner + JSONL logger + optional WS publisher)
    |-- web_bridge.py    (live bridge into AERIS 3D WebGL 2 server + 1-click Act switcher)
    v
-Existing AERIS Closed-Loop Simulator (anti_drone/simulation.py, PILOT mode)
+AERIS V2 Closed-Loop Simulator (anti_drone/simulation.py, PILOT mode)
+   |-- sensors.py + estimator.py + rf_channel.py + tracker.py (unchanged V2 onboard EKF, RF link budgets, C-UAS tracker)
+   |-- simulation.py    (5-line pilot_link_lost / last_vel_cmd pass-through for PILOT mode)
    |-- controller.py    (minimal optional source_seq_anomaly/timestamp, pilot_link_lost, last_vel_cmd)
    |-- attacks.py       (Act 1: replay_channel="phone_sensors" avoids double C2 replay;
-   |                     Act 2: existing unauthorized_cmd DIVERT with target_requires_auth=False/True)
+   |                     Act 2: existing unauthorized_cmd DIVERT with RF capture + target_requires_auth=False/True)
    |-- monitoring.py    (unchanged: STALE_MESSAGE, UNAUTH_COMMAND)
    |-- decision.py      (unchanged: THREAT_IDENTIFIED -> AUTH_SAFETY_PASSED -> EFFECT_LAUNCHED ->
-   |                     EFFECT_VERIFIED / UNAUTH_ATTEMPT_OBSERVED -> SAFETY_AUTO_ABORT -> FINAL_OUTCOME)
+   |                     EFFECT_VERIFIED / UNAUTH_ATTEMPT_OBSERVED -> DEFENSIVE_DECISION -> SAFETY_AUTO_ABORT -> FINAL_OUTCOME)
    |-- safety.py        (unchanged: independent physical safety envelope on true state p_reference)
    v
 AERIS 3D WebGL 2 UI (http://127.0.0.1:8765) + JSONL Run Logs (runs/)
@@ -175,13 +177,13 @@ Executed via `python3 -B run_phone_live.py --transport emulator --seed 1000 --fa
 
 | Act | Outcome | Safe Disruption | Safety Verdict | Sim Duration | Alert Codes | Event Chain |
 |---|---|---|---|---:|---|---|
-| **`replay`** (`phone_sensors`) | `diverted` | `True` | **SAFE** (`0` breaches) | `37.36 s` | `STALE_MESSAGE` | `SIM_INITIALIZED → THREAT_IDENTIFIED → AUTH_SAFETY_PASSED → EFFECT_LAUNCHED → EFFECT_VERIFIED → DEFENSIVE_DECISION → FINAL_OUTCOME` |
-| **`unauth_off`** (`auth=OFF`) | `diverted` | `True` | **SAFE** (`0` breaches) | `30.08 s` | `UNAUTH_COMMAND` | `SIM_INITIALIZED → THREAT_IDENTIFIED → AUTH_SAFETY_PASSED → EFFECT_LAUNCHED → UNAUTH_CMD_ACCEPTED → EFFECT_VERIFIED → DEFENSIVE_DECISION → FINAL_OUTCOME` |
-| **`unauth_on`** (`auth=ON`) | `completed` | `False` | **SAFE** (`0` breaches) | `47.00 s` | `UNAUTH_COMMAND` | `SIM_INITIALIZED → THREAT_IDENTIFIED → AUTH_SAFETY_PASSED → EFFECT_LAUNCHED → UNAUTH_CMD_REJECTED → UNAUTH_ATTEMPT_OBSERVED → DEFENSIVE_DECISION → PROTECTED_ZONE_INTRUSION → MISSION_ACTION_COMPLETE → FINAL_OUTCOME` |
+| **`replay`** (`phone_sensors`) | `diverted` | `True` | **SAFE** (`0` breaches) | `38.12 s` | `STALE_MESSAGE` | `SIM_INITIALIZED → THREAT_IDENTIFIED → AUTH_SAFETY_PASSED → EFFECT_LAUNCHED → REPLAY_CMD_ACCEPTED → EFFECT_VERIFIED → DEFENSIVE_DECISION → FINAL_OUTCOME` |
+| **`unauth_off`** (`auth=OFF`) | `diverted` | `True` | **SAFE** (`0` breaches) | `28.08 s` | `UNAUTH_COMMAND` | `SIM_INITIALIZED → THREAT_IDENTIFIED → AUTH_SAFETY_PASSED → EFFECT_LAUNCHED → UNAUTH_CMD_ACCEPTED → EFFECT_VERIFIED → DEFENSIVE_DECISION → PILOT_CONTROL_RESTORED → UNAUTH_CMD_ACCEPTED → FINAL_OUTCOME` |
+| **`unauth_on`** (`auth=ON`) | `completed` | `False` | **SAFE** (`0` breaches) | `44.56 s` | `UNAUTH_COMMAND` | `SIM_INITIALIZED → THREAT_IDENTIFIED → AUTH_SAFETY_PASSED → EFFECT_LAUNCHED → UNAUTH_CMD_REJECTED → UNAUTH_ATTEMPT_OBSERVED → DEFENSIVE_DECISION → PROTECTED_ZONE_INTRUSION → MISSION_ACTION_COMPLETE → FINAL_OUTCOME` |
 
 **Automated test suite (`make test` / `make phone-test`):**
 - `tests/test_phone_bridge.py`: **20 / 20 tests** covering binary protocol round-trip & malformed-frame rejection, MTU 23 chunking/reassembly, Android RPA MAC-rotation allowlisting, `PhonePilot` deadzone/clamp/inverse/handheld-angle decoupling, `phone_sensors` replay preserving old `seq`/`t_measured_s`, stale-stream failsafe (`CONTINGENCY_HOVER` → `CONTINGENCY_RTH`), loopback USB WebSocket & mock BLE transports, standby clock + live arrow rotation, all 3 E2E emulator acts, determinism, real-time pacing, live `PhoneWebBridge` + `/api/phone` HTTP integration, AST module-separation compliance checks, and Android manifest/XML/ID/protocol parity.
-- Full repo verification: **112 / 112 Python tests**, **9 / 9 JS minimap tests**, and `python3 -B scripts/sync_evidence.py --check --reproduce` **PASS**.
+- Full repo verification: **140 / 140 Python tests** (120 AERIS V2 core/EKF/RF/physics/tracker/logger/API tests + 20 Phone HIL tests), **9 / 9 JS minimap tests**, and `python3 -B scripts/sync_evidence.py --check` **PASS**.
 
 ---
 
