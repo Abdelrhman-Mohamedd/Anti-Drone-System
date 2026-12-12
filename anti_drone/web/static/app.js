@@ -2278,16 +2278,27 @@
     const w = canvas.width, h = canvas.height, cx = w / 2, cy = h / 2, r = w * 0.42;
     ctx.clearRect(0, 0, w, h);
 
-    // Subtle instrument grid + 5 deg deadzone + 30 deg limit
-    ctx.strokeStyle = "#243040";
-    ctx.lineWidth = 1;
+    // Crisp daylight studio instrument grid + 5 deg deadzone + 15/30 deg rings
+    ctx.fillStyle = "#eef2f6";
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.moveTo(cx - r, cy); ctx.lineTo(cx + r, cy);
-    ctx.moveTo(cx, cy - r); ctx.lineTo(cx, cy + r);
+    ctx.fill();
+
+    ctx.strokeStyle = "#cbd5e1";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
     ctx.stroke();
 
-    ctx.strokeStyle = "#334155";
+    ctx.strokeStyle = "#dce2ea";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 0.5, 0, Math.PI * 2);
+    ctx.moveTo(cx - r * 0.92, cy); ctx.lineTo(cx + r * 0.92, cy);
+    ctx.moveTo(cx, cy - r * 0.92); ctx.lineTo(cx, cy + r * 0.92);
+    ctx.stroke();
+
+    ctx.strokeStyle = "#94a3b8";
     ctx.setLineDash([3, 3]);
     ctx.beginPath();
     ctx.arc(cx, cy, r * (5 / 30), 0, Math.PI * 2);
@@ -2295,18 +2306,17 @@
     ctx.setLineDash([]);
 
     const clamp30 = (v) => Math.max(-30, Math.min(30, Number(v) || 0));
-    // Roll -> +X right; Pitch -> -Y up (forward = up on screen)
-    const hx = cx + (clamp30(rawPR[1]) / 30) * r;
-    const hy = cy - (clamp30(rawPR[0]) / 30) * r;
-    const ux = cx + (clamp30(uavPR[1]) / 30) * r;
-    const uy = cy - (clamp30(uavPR[0]) / 30) * r;
+    const hx = cx + (clamp30(rawPR[1]) / 30) * (r * 0.8);
+    const hy = cy - (clamp30(rawPR[0]) / 30) * (r * 0.8);
+    const ux = cx + (clamp30(uavPR[1]) / 30) * (r * 0.8);
+    const uy = cy - (clamp30(uavPR[0]) / 30) * (r * 0.8);
 
     const diverged = Math.hypot(hx - ux, hy - uy) > 8;
-    const uavColor = tone === "danger" ? "#ef4444" : (diverged || tone === "attack" ? "#f59e0b" : "#38bdf8");
+    const uavColor = tone === "danger" ? "#dc2626" : (diverged || tone === "attack" ? "#d97706" : "#0284c7");
 
     if (diverged) {
       ctx.strokeStyle = uavColor;
-      ctx.lineWidth = 1.6;
+      ctx.lineWidth = 1.8;
       ctx.setLineDash([4, 3]);
       ctx.beginPath();
       ctx.moveTo(hx, hy);
@@ -2315,18 +2325,24 @@
       ctx.setLineDash([]);
     }
 
-    // UAV perceived ring
+    ctx.fillStyle = uavColor + "22";
+    ctx.beginPath();
+    ctx.arc(ux, uy, 8.5, 0, Math.PI * 2);
+    ctx.fill();
+
     ctx.strokeStyle = uavColor;
     ctx.lineWidth = 2.4;
     ctx.beginPath();
-    ctx.arc(ux, uy, 8, 0, Math.PI * 2);
+    ctx.arc(ux, uy, 8.5, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Hand RAW solid emerald dot
-    ctx.fillStyle = "#10b981";
+    ctx.fillStyle = "#059669";
     ctx.beginPath();
-    ctx.arc(hx, hy, 5, 0, Math.PI * 2);
+    ctx.arc(hx, hy, 5.2, 0, Math.PI * 2);
     ctx.fill();
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
   }
 
   function renderPhoneHil(state) {

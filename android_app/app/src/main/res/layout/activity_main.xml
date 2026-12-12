@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/rootScroll"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/bg_root"
@@ -9,12 +10,12 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:paddingStart="14dp"
-        android:paddingTop="12dp"
-        android:paddingEnd="14dp"
-        android:paddingBottom="14dp">
+        android:paddingStart="16dp"
+        android:paddingTop="14dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="16dp">
 
-        <!-- Compact Single-Line Instrument Top Bar -->
+        <!-- Instrument Header Bar -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="40dp"
@@ -22,15 +23,17 @@
             android:orientation="horizontal">
 
             <TextView
+                android:id="@+id/tvBrand"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:fontFamily="sans-serif-black"
-                android:letterSpacing="0.08"
+                android:letterSpacing="0.09"
                 android:text="AERIS"
                 android:textColor="@color/text_primary"
-                android:textSize="17sp" />
+                android:textSize="18sp" />
 
             <TextView
+                android:id="@+id/tvSimPill"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
@@ -40,9 +43,9 @@
                 android:paddingTop="2dp"
                 android:paddingEnd="6dp"
                 android:paddingBottom="2dp"
-                android:text="SIMULATED"
+                android:text="SIM"
                 android:textColor="@color/text_muted"
-                android:textSize="9sp"
+                android:textSize="9.5sp"
                 android:textStyle="bold" />
 
             <View
@@ -66,6 +69,21 @@
                 android:textStyle="bold" />
 
             <Button
+                android:id="@+id/btnTheme"
+                android:layout_width="wrap_content"
+                android:layout_height="32dp"
+                android:layout_marginStart="6dp"
+                android:background="@drawable/btn_neutral_bg"
+                android:fontFamily="sans-serif-medium"
+                android:minWidth="0dp"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:text="Light"
+                android:textAllCaps="false"
+                android:textColor="@color/text_secondary"
+                android:textSize="11sp" />
+
+            <Button
                 android:id="@+id/btnToggleSetup"
                 android:layout_width="wrap_content"
                 android:layout_height="32dp"
@@ -75,17 +93,18 @@
                 android:minWidth="0dp"
                 android:paddingStart="10dp"
                 android:paddingEnd="10dp"
-                android:text="SETUP"
+                android:text="Link"
+                android:textAllCaps="false"
                 android:textColor="@color/text_secondary"
-                android:textSize="10sp" />
+                android:textSize="11sp" />
         </LinearLayout>
 
-        <!-- Collapsible Link Setup Drawer (auto-hides once connected so demo stays clean) -->
+        <!-- Collapsible Link Setup Drawer -->
         <LinearLayout
             android:id="@+id/panelSetup"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="10dp"
             android:background="@drawable/tile_bg"
             android:orientation="vertical"
             android:padding="12dp">
@@ -102,7 +121,7 @@
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="10dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
@@ -111,13 +130,14 @@
                     android:layout_width="wrap_content"
                     android:layout_height="36dp"
                     android:background="@drawable/btn_arm_bg"
-                    android:fontFamily="monospace"
+                    android:fontFamily="sans-serif-medium"
                     android:minWidth="56dp"
-                    android:paddingStart="10dp"
-                    android:paddingEnd="10dp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
                     android:text="BLE"
+                    android:textAllCaps="false"
                     android:textColor="@color/text_primary"
-                    android:textSize="11sp"
+                    android:textSize="12sp"
                     android:textStyle="bold" />
 
                 <Button
@@ -126,13 +146,14 @@
                     android:layout_height="36dp"
                     android:layout_marginStart="6dp"
                     android:background="@drawable/btn_neutral_bg"
-                    android:fontFamily="monospace"
+                    android:fontFamily="sans-serif-medium"
                     android:minWidth="64dp"
-                    android:paddingStart="10dp"
-                    android:paddingEnd="10dp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
                     android:text="USB WS"
+                    android:textAllCaps="false"
                     android:textColor="@color/text_secondary"
-                    android:textSize="11sp" />
+                    android:textSize="12sp" />
 
                 <EditText
                     android:id="@+id/etToken"
@@ -144,8 +165,8 @@
                     android:fontFamily="monospace"
                     android:hint="Token"
                     android:inputType="textNoSuggestions"
-                    android:paddingStart="8dp"
-                    android:paddingEnd="8dp"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
                     android:singleLine="true"
                     android:text="demo123"
                     android:textColor="@color/text_primary"
@@ -158,88 +179,76 @@
                     android:layout_height="36dp"
                     android:layout_marginStart="6dp"
                     android:background="@drawable/btn_neutral_bg"
-                    android:fontFamily="monospace"
-                    android:minWidth="60dp"
-                    android:paddingStart="10dp"
-                    android:paddingEnd="10dp"
-                    android:text="LINK"
+                    android:fontFamily="sans-serif-medium"
+                    android:minWidth="62dp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:text="Connect"
+                    android:textAllCaps="false"
                     android:textColor="@color/accent_cyan"
-                    android:textSize="11sp"
+                    android:textSize="12sp"
                     android:textStyle="bold" />
             </LinearLayout>
         </LinearLayout>
 
-        <!-- 4-Step Mission Progress Stepper -->
+        <!-- Minimalist Hairline 4-Phase Mission Track -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
+            android:layout_marginTop="12dp"
             android:orientation="horizontal">
 
-            <TextView
-                android:id="@+id/step1"
+            <LinearLayout
                 android:layout_width="0dp"
-                android:layout_height="26dp"
+                android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:background="@drawable/pill_bg"
-                android:fontFamily="monospace"
-                android:gravity="center"
-                android:text="1 ARM"
-                android:textColor="@color/accent_cyan"
-                android:textSize="10sp"
-                android:textStyle="bold" />
+                android:orientation="vertical">
+                <View android:id="@+id/stepBar1" android:layout_width="match_parent" android:layout_height="3dp" android:background="@color/accent_green" />
+                <TextView android:id="@+id/step1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:fontFamily="monospace" android:gravity="center" android:text="01 ARM" android:textColor="@color/accent_green" android:textSize="9.5sp" android:textStyle="bold" />
+            </LinearLayout>
 
-            <TextView
-                android:id="@+id/step2"
+            <LinearLayout
                 android:layout_width="0dp"
-                android:layout_height="26dp"
-                android:layout_marginStart="6dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
                 android:layout_weight="1"
-                android:background="@drawable/pill_bg"
-                android:fontFamily="monospace"
-                android:gravity="center"
-                android:text="2 FLY"
-                android:textColor="@color/text_muted"
-                android:textSize="10sp" />
+                android:orientation="vertical">
+                <View android:id="@+id/stepBar2" android:layout_width="match_parent" android:layout_height="3dp" android:background="@color/border_tile" />
+                <TextView android:id="@+id/step2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:fontFamily="monospace" android:gravity="center" android:text="02 FLY" android:textColor="@color/text_muted" android:textSize="9.5sp" />
+            </LinearLayout>
 
-            <TextView
-                android:id="@+id/step3"
+            <LinearLayout
                 android:layout_width="0dp"
-                android:layout_height="26dp"
-                android:layout_marginStart="6dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
                 android:layout_weight="1"
-                android:background="@drawable/pill_bg"
-                android:fontFamily="monospace"
-                android:gravity="center"
-                android:text="3 ATTACK"
-                android:textColor="@color/text_muted"
-                android:textSize="10sp" />
+                android:orientation="vertical">
+                <View android:id="@+id/stepBar3" android:layout_width="match_parent" android:layout_height="3dp" android:background="@color/border_tile" />
+                <TextView android:id="@+id/step3" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:fontFamily="monospace" android:gravity="center" android:text="03 ATTACK" android:textColor="@color/text_muted" android:textSize="9.5sp" />
+            </LinearLayout>
 
-            <TextView
-                android:id="@+id/step4"
+            <LinearLayout
                 android:layout_width="0dp"
-                android:layout_height="26dp"
-                android:layout_marginStart="6dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
                 android:layout_weight="1"
-                android:background="@drawable/pill_bg"
-                android:fontFamily="monospace"
-                android:gravity="center"
-                android:text="4 VERDICT"
-                android:textColor="@color/text_muted"
-                android:textSize="10sp" />
+                android:orientation="vertical">
+                <View android:id="@+id/stepBar4" android:layout_width="match_parent" android:layout_height="3dp" android:background="@color/border_tile" />
+                <TextView android:id="@+id/step4" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:fontFamily="monospace" android:gravity="center" android:text="04 VERDICT" android:textColor="@color/text_muted" android:textSize="9.5sp" />
+            </LinearLayout>
         </LinearLayout>
 
-        <!-- Hero Dual-Instrument Flight & Attack Card -->
+        <!-- Hero Dual-Instrument Card -->
         <LinearLayout
             android:id="@+id/panelGuidance"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
+            android:layout_marginTop="12dp"
             android:background="@drawable/tile_bg"
+            android:elevation="2dp"
             android:orientation="vertical"
-            android:padding="14dp">
+            android:padding="16dp">
 
-            <!-- Status Pill + Act Name -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -252,27 +261,32 @@
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:fontFamily="monospace"
-                    android:letterSpacing="0.04"
-                    android:text="STANDBY · WAITING FOR LINK"
+                    android:letterSpacing="0.05"
+                    android:text="READY TO ARM"
                     android:textColor="@color/accent_green"
-                    android:textSize="12sp"
+                    android:textSize="11.5sp"
                     android:textStyle="bold" />
 
                 <TextView
                     android:id="@+id/tvActBadge"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:background="@drawable/pill_bg"
                     android:fontFamily="monospace"
-                    android:text="—"
+                    android:paddingStart="7dp"
+                    android:paddingTop="2dp"
+                    android:paddingEnd="7dp"
+                    android:paddingBottom="2dp"
+                    android:text="STANDBY"
                     android:textColor="@color/text_muted"
-                    android:textSize="11sp" />
+                    android:textSize="10sp" />
             </LinearLayout>
 
-            <!-- Dual Avionics Dials: Hand vs UAV Reticle + Target Bearing Dial -->
+            <!-- Dual Precision Dials -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
+                android:layout_marginTop="14dp"
                 android:gravity="center"
                 android:orientation="horizontal">
 
@@ -285,17 +299,18 @@
 
                     <com.aeris.phoneuav.TiltCompareView
                         android:id="@+id/tiltCompareView"
-                        android:layout_width="142dp"
-                        android:layout_height="142dp" />
+                        android:layout_width="148dp"
+                        android:layout_height="148dp" />
 
                     <TextView
+                        android:id="@+id/tvReticleCaption"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
+                        android:layout_marginTop="6dp"
                         android:fontFamily="monospace"
-                        android:text="● HAND   ○ UAV"
+                        android:text="● Hand   ○ UAV"
                         android:textColor="@color/text_muted"
-                        android:textSize="10sp" />
+                        android:textSize="10.5sp" />
                 </LinearLayout>
 
                 <LinearLayout
@@ -307,315 +322,188 @@
 
                     <com.aeris.phoneuav.CompassArrowView
                         android:id="@+id/compassArrow"
-                        android:layout_width="142dp"
-                        android:layout_height="142dp" />
+                        android:layout_width="148dp"
+                        android:layout_height="148dp" />
 
                     <TextView
                         android:id="@+id/tvArrowDeg"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
+                        android:layout_marginTop="6dp"
                         android:fontFamily="monospace"
-                        android:text="TARGET +0° · -- m"
+                        android:text="Goal +0° · -- m"
                         android:textColor="@color/accent_cyan"
-                        android:textSize="10sp"
+                        android:textSize="10.5sp"
                         android:textStyle="bold" />
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- Primary Human Action Cue -->
+            <!-- Primary Action Instruction -->
             <TextView
                 android:id="@+id/tvInstruction"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
+                android:layout_marginTop="14dp"
                 android:fontFamily="sans-serif-medium"
                 android:gravity="center"
-                android:text="Hold phone comfortably and press ARM."
+                android:text="Hold phone comfortably and press Arm Flight."
                 android:textColor="@color/text_primary"
-                android:textSize="16sp" />
+                android:textSize="17sp" />
 
-            <!-- Live Equation / Progress Strip -->
+            <!-- Live Recording Progress Bar (visible during Act 1 Left-Bank recording) -->
+            <ProgressBar
+                android:id="@+id/pbRecordBank"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="6dp"
+                android:layout_marginTop="10dp"
+                android:max="100"
+                android:progress="0"
+                android:visibility="gone" />
+
+            <!-- Recessed Live Math / Status Strip -->
             <TextView
                 android:id="@+id/tvMathCaption"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="10dp"
                 android:background="@drawable/pill_bg"
                 android:fontFamily="monospace"
                 android:gravity="center"
                 android:paddingStart="10dp"
-                android:paddingTop="6dp"
+                android:paddingTop="8dp"
                 android:paddingEnd="10dp"
-                android:paddingBottom="6dp"
-                android:text="BLE advertising — waiting for laptop bridge..."
+                android:paddingBottom="8dp"
+                android:text="Advertising over BLE — waiting for laptop bridge"
                 android:textColor="@color/accent_amber"
-                android:textSize="11sp"
+                android:textSize="11.5sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <!-- Clean Primary Controls -->
+        <!-- Primary Controls -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
+            android:layout_marginTop="12dp"
             android:orientation="horizontal">
 
             <Button
                 android:id="@+id/btnArm"
                 android:layout_width="0dp"
-                android:layout_height="48dp"
+                android:layout_height="50dp"
                 android:layout_weight="3"
                 android:background="@drawable/btn_arm_bg"
+                android:elevation="2dp"
                 android:fontFamily="sans-serif-medium"
-                android:letterSpacing="0.05"
-                android:text="ARM FLIGHT"
+                android:text="Arm Flight"
+                android:textAllCaps="false"
                 android:textColor="@color/text_primary"
-                android:textSize="14sp"
+                android:textSize="15sp"
                 android:textStyle="bold" />
 
             <Button
                 android:id="@+id/btnResetAct"
                 android:layout_width="0dp"
-                android:layout_height="48dp"
+                android:layout_height="50dp"
                 android:layout_marginStart="8dp"
                 android:layout_weight="1"
                 android:background="@drawable/btn_neutral_bg"
                 android:fontFamily="sans-serif-medium"
-                android:text="RESET"
+                android:text="Reset"
+                android:textAllCaps="false"
                 android:textColor="@color/text_secondary"
-                android:textSize="12sp"
+                android:textSize="13sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <!-- Unified Avionics Telemetry Ledger (RAW Hand vs PERCEIVED UAV) -->
+        <!-- Unified Avionics Telemetry Ledger -->
         <LinearLayout
+            android:id="@+id/panelLedger"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
+            android:layout_marginTop="12dp"
             android:background="@drawable/tile_bg"
+            android:elevation="1dp"
             android:orientation="vertical"
-            android:padding="12dp">
+            android:padding="14dp">
 
-            <!-- Ledger Column Titles -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal">
 
                 <TextView
+                    android:id="@+id/tvColChannel"
                     android:layout_width="76dp"
                     android:layout_height="wrap_content"
                     android:fontFamily="monospace"
                     android:text="CHANNEL"
                     android:textColor="@color/text_muted"
-                    android:textSize="10sp"
+                    android:textSize="9.5sp"
                     android:textStyle="bold" />
 
                 <TextView
+                    android:id="@+id/tvColRaw"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:fontFamily="monospace"
                     android:text="RAW (HAND)"
                     android:textColor="@color/accent_green"
-                    android:textSize="10sp"
+                    android:textSize="9.5sp"
                     android:textStyle="bold" />
 
                 <TextView
+                    android:id="@+id/tvColPerc"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:fontFamily="monospace"
                     android:text="PERCEIVED (UAV)"
                     android:textColor="@color/accent_amber"
-                    android:textSize="10sp"
+                    android:textSize="9.5sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="1dp"
-                android:layout_marginTop="6dp"
-                android:layout_marginBottom="6dp"
-                android:background="@color/divider" />
+            <View android:id="@+id/div1" android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginTop="7dp" android:layout_marginBottom="7dp" android:background="@color/divider" />
 
-            <!-- Row: Rotation / Tilt -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:layout_width="76dp"
-                    android:layout_height="wrap_content"
-                    android:fontFamily="monospace"
-                    android:text="TILT P/R"
-                    android:textColor="@color/text_muted"
-                    android:textSize="11sp" />
-
-                <TextView
-                    android:id="@+id/tvRawRot"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:fontFamily="monospace"
-                    android:text="+0.0° / +0.0°"
-                    android:textColor="@color/text_primary"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/tvPercRot"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:fontFamily="monospace"
-                    android:text="-- / --"
-                    android:textColor="@color/text_primary"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
+            <!-- Row: Tilt P / R -->
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+                <TextView android:id="@+id/tvLblTilt" android:layout_width="76dp" android:layout_height="wrap_content" android:fontFamily="monospace" android:text="TILT P/R" android:textColor="@color/text_muted" android:textSize="10.5sp" />
+                <TextView android:id="@+id/tvRawRot" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:fontFamily="monospace" android:text="+0.0° / +0.0°" android:textColor="@color/text_primary" android:textSize="13sp" android:textStyle="bold" />
+                <TextView android:id="@+id/tvPercRot" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:fontFamily="monospace" android:text="-- / --" android:textColor="@color/text_primary" android:textSize="13sp" android:textStyle="bold" />
             </LinearLayout>
 
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="1dp"
-                android:layout_marginTop="6dp"
-                android:layout_marginBottom="6dp"
-                android:background="@color/divider" />
+            <View android:id="@+id/div2" android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginTop="7dp" android:layout_marginBottom="7dp" android:background="@color/divider" />
 
-            <!-- Row: Accepted Command -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:layout_width="76dp"
-                    android:layout_height="wrap_content"
-                    android:fontFamily="monospace"
-                    android:text="COMMAND"
-                    android:textColor="@color/text_muted"
-                    android:textSize="11sp" />
-
-                <TextView
-                    android:id="@+id/tvRawCmd"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:fontFamily="monospace"
-                    android:text="AZ 0°"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="11sp" />
-
-                <TextView
-                    android:id="@+id/tvPercCmd"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:fontFamily="monospace"
-                    android:text="-- m/s"
-                    android:textColor="@color/text_primary"
-                    android:textSize="11sp"
-                    android:textStyle="bold" />
+            <!-- Row: Accepted Cmd -->
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+                <TextView android:id="@+id/tvLblCmd" android:layout_width="76dp" android:layout_height="wrap_content" android:fontFamily="monospace" android:text="COMMAND" android:textColor="@color/text_muted" android:textSize="10.5sp" />
+                <TextView android:id="@+id/tvRawCmd" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:fontFamily="monospace" android:text="AZ 0°" android:textColor="@color/text_secondary" android:textSize="11.5sp" />
+                <TextView android:id="@+id/tvPercCmd" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:fontFamily="monospace" android:text="-- m/s" android:textColor="@color/text_primary" android:textSize="11.5sp" android:textStyle="bold" />
             </LinearLayout>
 
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="1dp"
-                android:layout_marginTop="6dp"
-                android:layout_marginBottom="6dp"
-                android:background="@color/divider" />
+            <View android:id="@+id/div3" android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginTop="7dp" android:layout_marginBottom="7dp" android:background="@color/divider" />
 
-            <!-- Row: Accelerometer -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:layout_width="76dp"
-                    android:layout_height="wrap_content"
-                    android:fontFamily="monospace"
-                    android:text="ACCEL"
-                    android:textColor="@color/text_muted"
-                    android:textSize="11sp" />
-
-                <TextView
-                    android:id="@+id/tvRawAccel"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:fontFamily="monospace"
-                    android:text="+0.0,+0.0,+9.8"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="11sp" />
-
-                <TextView
-                    android:id="@+id/tvPercAccel"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:fontFamily="monospace"
-                    android:text="--"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="11sp" />
+            <!-- Row: Accel -->
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+                <TextView android:id="@+id/tvLblAccel" android:layout_width="76dp" android:layout_height="wrap_content" android:fontFamily="monospace" android:text="ACCEL" android:textColor="@color/text_muted" android:textSize="10.5sp" />
+                <TextView android:id="@+id/tvRawAccel" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:fontFamily="monospace" android:text="+0.0,+0.0,+9.8" android:textColor="@color/text_secondary" android:textSize="11sp" />
+                <TextView android:id="@+id/tvPercAccel" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:fontFamily="monospace" android:text="--" android:textColor="@color/text_secondary" android:textSize="11sp" />
             </LinearLayout>
 
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="1dp"
-                android:layout_marginTop="6dp"
-                android:layout_marginBottom="6dp"
-                android:background="@color/divider" />
+            <View android:id="@+id/div4" android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginTop="7dp" android:layout_marginBottom="7dp" android:background="@color/divider" />
 
-            <!-- Row: Gyroscope -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:layout_width="76dp"
-                    android:layout_height="wrap_content"
-                    android:fontFamily="monospace"
-                    android:text="GYRO"
-                    android:textColor="@color/text_muted"
-                    android:textSize="11sp" />
-
-                <TextView
-                    android:id="@+id/tvRawGyro"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:fontFamily="monospace"
-                    android:text="+0.0,+0.0,+0.0"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="11sp" />
-
-                <TextView
-                    android:id="@+id/tvPercGyro"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:fontFamily="monospace"
-                    android:text="--"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="11sp" />
+            <!-- Row: Gyro -->
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+                <TextView android:id="@+id/tvLblGyro" android:layout_width="76dp" android:layout_height="wrap_content" android:fontFamily="monospace" android:text="GYRO" android:textColor="@color/text_muted" android:textSize="10.5sp" />
+                <TextView android:id="@+id/tvRawGyro" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:fontFamily="monospace" android:text="+0.0,+0.0,+0.0" android:textColor="@color/text_secondary" android:textSize="11sp" />
+                <TextView android:id="@+id/tvPercGyro" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:fontFamily="monospace" android:text="--" android:textColor="@color/text_secondary" android:textSize="11sp" />
             </LinearLayout>
 
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="1dp"
-                android:layout_marginTop="8dp"
-                android:layout_marginBottom="8dp"
-                android:background="@color/divider" />
+            <View android:id="@+id/div5" android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginTop="9dp" android:layout_marginBottom="9dp" android:background="@color/divider" />
 
-            <!-- Compact Footer Telemetry Strip: [SIM] GNSS + Defense + Safety + Mag -->
+            <!-- Compact Footer Telemetry Strip -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -650,7 +538,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
                 android:fontFamily="monospace"
-                android:text="MAG (display): -- µT  ·  Vol+/Vol- climb/descend"
+                android:text="MAG (disp): -- µT  ·  Vol+/Vol- climb/descend"
                 android:textColor="@color/text_muted"
                 android:textSize="9.5sp" />
         </LinearLayout>

@@ -220,11 +220,27 @@ BlueZ caches GATT attribute tables aggressively per address and can sometimes ke
 
 ---
 
-## 7. Milestone Roadmap
+## 7. Stage Demo Script (~3 Minutes Live on Projector)
+
+Launch the 3D WebGL 2 Flight Studio linked to the Samsung S21 (`http://127.0.0.1:8765`), open **AERIS** on the S21, and toggle **Light** mode if presenting under bright classroom lights (matches the Web UI):
+
+| Time | Act / Action | What Presenter Does | What Audience Sees (Phone + 3D Web UI) |
+|---|---|---|---|
+| `0:00–0:20` | **Setup & Standby** | Hold S21 comfortably; rotate phone left/right before arming. | Top badge shows `● BLE · 517B`; HSI compass arrow smoothly tracks the refinery while flight clock stays paused at `0.0 s`. |
+| `0:20–1:15` | **Act 1 · Replay** | Tap **Arm Flight** → bank **LEFT** until the blue progress bar reaches `3.5 / 3.5 s` → level and tilt **FORWARD** toward the arrow past `210 m`, and keep holding **FORWARD**. | Card flips amber (`SIMULATED REPLAY LIVE`, `perceived(t) = raw(t - delta)`). Green **HAND** dot stays UP while amber **UAV** ring snaps LEFT; 3D UAV banks safely left while the holographic ghost drone continues forward (`STALE_MESSAGE`, `DIVERTED · SAFE`). |
+| `1:15–2:05` | **Act 2a · Auth OFF** | Click **Act 2 · Auth OFF** in the Web UI → tap **Arm Flight** → tilt **FORWARD** past `210 m`. | Card flips red (`CONTROLS HIJACKED · AUTH OFF`), red **UAV** ring pulls away from green **HAND** dot, and 3D UAV diverts cleanly to open airspace (`UNAUTH_CMD_ACCEPTED`, `DIVERTED · SAFE`). |
+| `2:05–2:55` | **Act 2b · Auth ON** | Click **Act 2 · Auth ON** in the Web UI → tap **Arm Flight** → tilt **FORWARD** past `210 m` into the refinery. | Card flips emerald (`FORGED CMD BLOCKED · AUTH ON`), ring stays locked on green **HAND** dot, and the UAV obeys the pilot (`UNAUTH_CMD_REJECTED`, `COMPLETED · SAFE`). |
+| `2:55–3:10` | **Safety / Unplug** | Optional: tap **Link** → switch transport or close app mid-flight. | Virtual UAV enters AERIS's native `CONTINGENCY_HOVER` (2 s) → `CONTINGENCY_RTH` (5 s) without crashing. |
+
+Architecture and per-act Mermaid flowcharts are included in [docs/diagrams.md](diagrams.md) (§6, §6a, §6b).
+
+---
+
+## 8. Milestone Roadmap (Complete)
 
 - **B0 (Done):** Feasibility audit, protocol sizing, non-invasive AERIS design, `docs/bonus_phone.md`.
-- **B1 (Done — Checkpoint 1):** Headless core (`protocol`, `allowlist`, `transports/{ble,ws,emulator}`, `channel`, `pilot`, `demo_scenario`, `showcase`, `runner`, `run_phone_live.py`) + 17 tests (`109/109` Python + `9/9` JS + 180-trial benchmark reproduction passing).
-- **B2 (Done — Checkpoint 2):** Native Kotlin Android app (`android_app/`, plain Views, AGP 8.5.2, compileSdk 34, minSdk 26, Gradle 8.7 wrapper, BLE GATT server + USB WS client) + `Makefile` + on-device checklist & troubleshooting.
-- **B3 (Next after on-device test):** Integration fixes from Samsung S21 on-device testing; end-to-end verification over BLE and USB WS.
-- **B4:** AERIS WebGL 2 live phone mode + RAW vs. PERCEIVED panel.
-- **B5:** Final docs, Mermaid flowcharts, and report limitations paragraph.
+- **B1 (Done):** Headless core (`protocol`, `allowlist`, `transports/{ble,ws,emulator}`, `channel`, `pilot`, `demo_scenario`, `showcase`, `runner`, `run_phone_live.py`) + unit, AST separation, determinism & E2E emulator tests.
+- **B2 (Done):** Native Kotlin Android app (`android_app/`, plain Views, AGP 8.5.2, compileSdk 34, minSdk 26, Gradle 8.7 wrapper, BLE GATT server + USB WS client) + `Makefile` + on-device checklist & troubleshooting.
+- **B3 (Done):** Samsung Galaxy S21 on-device fixes (ARM burst merge + 200 ms hold, standby clock, action-driven recording & proximity attack triggers, live phone-heading HSI arrow, gravity-aligned handheld tilt math).
+- **B4 (Done):** Live 3D WebGL 2 Web UI bridge (`web_bridge.py`, `run_gui.py --phone-transport`, holographic hand-intended ghost drone, Phone HIL panel + 1-click Act switcher) + upgraded Android instrument UI (`TiltCompareView`, HSI `CompassArrowView`, 4-step hairline track, recording progress bar, instant Light/Dark mode toggle).
+- **B5 (Done):** Complete stage demo script, Mermaid architecture & per-act flowcharts (`docs/diagrams.md` §6), report limitations paragraph (`docs/technical_report.md` §8), and `README.md` commands.

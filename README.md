@@ -133,6 +133,26 @@ Node.js is needed only for the optional frontend test command, not to run AERIS.
 - [Requirements mapping](docs/REQUIREMENTS.md), [architecture and attack flowcharts](docs/diagrams.md).
 - [New York geography and attribution](docs/GEOGRAPHY.md), [demo outline](docs/presentation_and_demo.md).
 - [Technical validation](docs/VALIDATION.md). Team identities/contributions and presentation delivery remain team-owned.
+- [Bonus Phone-as-UAV BLE/USB HIL guide](docs/bonus_phone.md): Samsung Android companion app (Dark/Light instrument UI), live 3D Web UI link, compliance tests, stage script, and troubleshooting.
+
+### Bonus: Phone-as-UAV Hardware-in-the-Loop Demo (`[SIMULATED]`)
+
+```bash
+# Build and install the Android companion app onto a USB-debugging phone:
+make app && make app-install
+
+# Launch the 3D WebGL 2 Flight Studio linked live to the phone over BLE (allowlisted by Service UUID + Name + Token):
+uv run --with bleak python run_gui.py --port 8765 \
+  --phone-transport ble --phone-act replay --phone-allow-name "Mustafa's S21" --phone-token demo123
+
+# Or run the wired USB WebSocket backup (zero extra Python deps):
+make usb-reverse
+python3 run_gui.py --port 8765 \
+  --phone-transport ws --phone-act replay --phone-allow-name "Mustafa's S21" --phone-token demo123
+
+# Or rehearse without a phone using the deterministic software emulator:
+python3 run_gui.py --port 8765 --phone-transport emulator --phone-act replay
+```
 
 The 3D scene is an educational asset, not a surveyed aviation map. Collision checks
 use footprint prisms and elevated-span heights derived from the mesh; they are not

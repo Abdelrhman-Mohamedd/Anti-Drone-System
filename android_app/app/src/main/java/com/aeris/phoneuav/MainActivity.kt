@@ -3,33 +3,104 @@ package com.aeris.phoneuav
 import android.Manifest
 import android.app.Activity
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.View
+import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.TextView
 import java.util.Locale
 import kotlin.math.abs
 
 /**
- * AERIS Phone-as-UAV flight instrument & cyberattack showcase console.
+ * AERIS Phone-as-UAV precision flight-instrument & cyberattack showcase console.
  *
- * Plain Android Views (no Compose), obsidian avionics layout:
+ * Plain Android Views (no Compose) with instant Dark / Light mode toggle:
  * - FLAG_KEEP_SCREEN_ON for stage demos.
- * - Live TiltCompareView (RAW Hand dot vs. UAV Perceived ring) + CompassArrowView.
- * - 4-step progress stepper (ARM -> FLY -> ATTACK -> VERDICT).
- * - Collapsible Setup drawer (auto-hides once link is established).
- * - Unified RAW vs. PERCEIVED telemetry ledger + [SIMULATED] GNSS readout.
+ * - Calibrated Cockpit Obsidian (Dark) & Daylight Telemetry Paper (Light) themes
+ *   switched instantaneously without reconnecting BLE or losing ARM state.
+ * - Precision TiltCompareView + HSI CompassArrowView + 4-step hairline track +
+ *   live left-bank recording progress bar + unified RAW vs. PERCEIVED ledger.
  */
 class MainActivity : Activity() {
 
     private enum class Mode { BLE, USB_WS }
+
+    private data class Palette(
+        val bgRoot: Int,
+        val bgCard: Int,
+        val bgRecessed: Int,
+        val border: Int,
+        val divider: Int,
+        val textPrimary: Int,
+        val textSecondary: Int,
+        val textMuted: Int,
+        val accentSky: Int,
+        val accentGreen: Int,
+        val accentAmber: Int,
+        val accentRed: Int,
+        val bgAttack: Int,
+        val bgDanger: Int,
+        val bgOk: Int,
+        val armFill: Int,
+        val armText: Int,
+        val btnNeutralFill: Int
+    )
+
+    private val darkPalette = Palette(
+        bgRoot = Color.parseColor("#0B0D10"),
+        bgCard = Color.parseColor("#13171E"),
+        bgRecessed = Color.parseColor("#0D1016"),
+        border = Color.parseColor("#222934"),
+        divider = Color.parseColor("#1D2430"),
+        textPrimary = Color.parseColor("#F4F6F9"),
+        textSecondary = Color.parseColor("#CBD5E1"),
+        textMuted = Color.parseColor("#7B8797"),
+        accentSky = Color.parseColor("#38BDF8"),
+        accentGreen = Color.parseColor("#10B981"),
+        accentAmber = Color.parseColor("#F59E0B"),
+        accentRed = Color.parseColor("#EF4444"),
+        bgAttack = Color.parseColor("#23170A"),
+        bgDanger = Color.parseColor("#250F13"),
+        bgOk = Color.parseColor("#0D2118"),
+        armFill = Color.parseColor("#0F3B2B"),
+        armText = Color.parseColor("#ECFDF5"),
+        btnNeutralFill = Color.parseColor("#181E27")
+    )
+
+    private val lightPalette = Palette(
+        bgRoot = Color.parseColor("#F2F4F7"),
+        bgCard = Color.parseColor("#FFFFFF"),
+        bgRecessed = Color.parseColor("#EBEEF3"),
+        border = Color.parseColor("#DCE1E9"),
+        divider = Color.parseColor("#E6EAF0"),
+        textPrimary = Color.parseColor("#0F172A"),
+        textSecondary = Color.parseColor("#334155"),
+        textMuted = Color.parseColor("#64748B"),
+        accentSky = Color.parseColor("#0284C7"),
+        accentGreen = Color.parseColor("#059669"),
+        accentAmber = Color.parseColor("#D97706"),
+        accentRed = Color.parseColor("#DC2626"),
+        bgAttack = Color.parseColor("#FFFBEB"),
+        bgDanger = Color.parseColor("#FEF2F2"),
+        bgOk = Color.parseColor("#ECFDF5"),
+        armFill = Color.parseColor("#059669"),
+        armText = Color.parseColor("#FFFFFF"),
+        btnNeutralFill = Color.parseColor("#FFFFFF")
+    )
+
+    private var isLightMode = false
+    private val pal: Palette get() = if (isLightMode) lightPalette else darkPalette
 
     private var activeMode = Mode.BLE
     private var armedUi = false
@@ -42,6 +113,7 @@ class MainActivity : Activity() {
     private var lastRawSample: SensorSample? = null
     private var lastDisplay: DisplayFrameData? = null
     private var currentMtu = 23
+    private var isConnected = false
     private var txCount = 0
     private var rxDisplayCount = 0
     private var helloAckText = "WAIT"
@@ -50,7 +122,11 @@ class MainActivity : Activity() {
     private lateinit var bleTransport: BleGattServerTransport
     private lateinit var usbTransport: UsbWsTransport
 
+    private lateinit var rootScroll: ScrollView
+    private lateinit var tvBrand: TextView
+    private lateinit var tvSimPill: TextView
     private lateinit var tvConnBadge: TextView
+    private lateinit var btnTheme: Button
     private lateinit var btnToggleSetup: Button
     private lateinit var panelSetup: LinearLayout
     private lateinit var tvBleIdentity: TextView
@@ -58,6 +134,10 @@ class MainActivity : Activity() {
     private lateinit var btnModeUsb: Button
     private lateinit var etToken: EditText
     private lateinit var btnReconnect: Button
+    private lateinit var stepBar1: View
+    private lateinit var stepBar2: View
+    private lateinit var stepBar3: View
+    private lateinit var stepBar4: View
     private lateinit var step1: TextView
     private lateinit var step2: TextView
     private lateinit var step3: TextView
@@ -66,12 +146,23 @@ class MainActivity : Activity() {
     private lateinit var tvAttackBanner: TextView
     private lateinit var tvActBadge: TextView
     private lateinit var tiltCompareView: TiltCompareView
+    private lateinit var tvReticleCaption: TextView
     private lateinit var compassArrow: CompassArrowView
     private lateinit var tvArrowDeg: TextView
     private lateinit var tvInstruction: TextView
+    private lateinit var pbRecordBank: ProgressBar
     private lateinit var tvMathCaption: TextView
     private lateinit var btnArm: Button
     private lateinit var btnResetAct: Button
+    private lateinit var panelLedger: LinearLayout
+    private lateinit var tvColChannel: TextView
+    private lateinit var tvColRaw: TextView
+    private lateinit var tvColPerc: TextView
+    private lateinit var tvLblTilt: TextView
+    private lateinit var tvLblCmd: TextView
+    private lateinit var tvLblAccel: TextView
+    private lateinit var tvLblGyro: TextView
+    private lateinit var dividers: List<View>
     private lateinit var tvRawRot: TextView
     private lateinit var tvPercRot: TextView
     private lateinit var tvRawCmd: TextView
@@ -89,12 +180,14 @@ class MainActivity : Activity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         setContentView(R.layout.activity_main)
 
+        isLightMode = getSharedPreferences("aeris_ui", MODE_PRIVATE).getBoolean("light_mode", false)
         bindViews()
 
         bleTransport = BleGattServerTransport(
             context = this,
             onStatus = { connected, text, mtu ->
                 currentMtu = mtu
+                isConnected = connected
                 runOnUiThread { updateConnectionUi(connected, text) }
             },
             onIncoming = { frame -> handleIncoming(frame) }
@@ -102,6 +195,7 @@ class MainActivity : Activity() {
 
         usbTransport = UsbWsTransport(
             onStatus = { connected, text ->
+                isConnected = connected
                 runOnUiThread { updateConnectionUi(connected, text) }
             },
             onIncoming = { frame -> handleIncoming(frame) }
@@ -120,6 +214,11 @@ class MainActivity : Activity() {
             }
         }
 
+        btnTheme.setOnClickListener {
+            isLightMode = !isLightMode
+            getSharedPreferences("aeris_ui", MODE_PRIVATE).edit().putBoolean("light_mode", isLightMode).apply()
+            applyFullTheme()
+        }
         btnToggleSetup.setOnClickListener {
             setupUserToggled = true
             panelSetup.visibility = if (panelSetup.visibility == View.VISIBLE) View.GONE else View.VISIBLE
@@ -136,9 +235,8 @@ class MainActivity : Activity() {
             sensorStreamer.triggerButton(Protocol.BTN_RESET_ACT)
         }
 
-        updateModeButtons()
+        applyFullTheme()
         updateIdentityLine()
-        updateStepper(activeStep = 1, attackHighlight = false, danger = false)
         ensurePermissionsAndStart()
     }
 
@@ -186,7 +284,11 @@ class MainActivity : Activity() {
     }
 
     private fun bindViews() {
+        rootScroll = findViewById(R.id.rootScroll)
+        tvBrand = findViewById(R.id.tvBrand)
+        tvSimPill = findViewById(R.id.tvSimPill)
         tvConnBadge = findViewById(R.id.tvConnBadge)
+        btnTheme = findViewById(R.id.btnTheme)
         btnToggleSetup = findViewById(R.id.btnToggleSetup)
         panelSetup = findViewById(R.id.panelSetup)
         tvBleIdentity = findViewById(R.id.tvBleIdentity)
@@ -194,6 +296,10 @@ class MainActivity : Activity() {
         btnModeUsb = findViewById(R.id.btnModeUsb)
         etToken = findViewById(R.id.etToken)
         btnReconnect = findViewById(R.id.btnReconnect)
+        stepBar1 = findViewById(R.id.stepBar1)
+        stepBar2 = findViewById(R.id.stepBar2)
+        stepBar3 = findViewById(R.id.stepBar3)
+        stepBar4 = findViewById(R.id.stepBar4)
         step1 = findViewById(R.id.step1)
         step2 = findViewById(R.id.step2)
         step3 = findViewById(R.id.step3)
@@ -202,12 +308,29 @@ class MainActivity : Activity() {
         tvAttackBanner = findViewById(R.id.tvAttackBanner)
         tvActBadge = findViewById(R.id.tvActBadge)
         tiltCompareView = findViewById(R.id.tiltCompareView)
+        tvReticleCaption = findViewById(R.id.tvReticleCaption)
         compassArrow = findViewById(R.id.compassArrow)
         tvArrowDeg = findViewById(R.id.tvArrowDeg)
         tvInstruction = findViewById(R.id.tvInstruction)
+        pbRecordBank = findViewById(R.id.pbRecordBank)
         tvMathCaption = findViewById(R.id.tvMathCaption)
         btnArm = findViewById(R.id.btnArm)
         btnResetAct = findViewById(R.id.btnResetAct)
+        panelLedger = findViewById(R.id.panelLedger)
+        tvColChannel = findViewById(R.id.tvColChannel)
+        tvColRaw = findViewById(R.id.tvColRaw)
+        tvColPerc = findViewById(R.id.tvColPerc)
+        tvLblTilt = findViewById(R.id.tvLblTilt)
+        tvLblCmd = findViewById(R.id.tvLblCmd)
+        tvLblAccel = findViewById(R.id.tvLblAccel)
+        tvLblGyro = findViewById(R.id.tvLblGyro)
+        dividers = listOf(
+            findViewById(R.id.div1),
+            findViewById(R.id.div2),
+            findViewById(R.id.div3),
+            findViewById(R.id.div4),
+            findViewById(R.id.div5)
+        )
         tvRawRot = findViewById(R.id.tvRawRot)
         tvPercRot = findViewById(R.id.tvPercRot)
         tvRawCmd = findViewById(R.id.tvRawCmd)
@@ -219,6 +342,95 @@ class MainActivity : Activity() {
         tvSimGnss = findViewById(R.id.tvSimGnss)
         tvDefenseStatus = findViewById(R.id.tvDefenseStatus)
         tvRawMag = findViewById(R.id.tvRawMag)
+    }
+
+    private fun dp(value: Float): Float = value * resources.displayMetrics.density
+
+    private fun makeBox(fill: Int, stroke: Int, radiusDp: Float = 12f, strokeDp: Float = 1f): GradientDrawable {
+        return GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(radiusDp)
+            setColor(fill)
+            setStroke(dp(strokeDp).toInt().coerceAtLeast(1), stroke)
+        }
+    }
+
+    private fun applyFullTheme() {
+        val p = pal
+        rootScroll.setBackgroundColor(p.bgRoot)
+        window.statusBarColor = p.bgRoot
+        window.navigationBarColor = p.bgRoot
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            window.insetsController?.setSystemBarsAppearance(if (isLightMode) mask else 0, mask)
+        }
+
+        tvBrand.setTextColor(p.textPrimary)
+        tvSimPill.background = makeBox(p.bgRecessed, p.border, 6f)
+        tvSimPill.setTextColor(p.textMuted)
+        tvConnBadge.background = makeBox(p.bgCard, p.border, 8f)
+        tvConnBadge.setTextColor(if (isConnected) p.accentGreen else p.accentAmber)
+
+        btnTheme.text = if (isLightMode) "Dark" else "Light"
+        btnTheme.background = makeBox(p.btnNeutralFill, p.border, 8f)
+        btnTheme.setTextColor(p.textSecondary)
+        btnToggleSetup.background = makeBox(p.btnNeutralFill, p.border, 8f)
+        btnToggleSetup.setTextColor(p.textSecondary)
+
+        panelSetup.background = makeBox(p.bgCard, p.border, 14f)
+        tvBleIdentity.setTextColor(p.textMuted)
+        etToken.background = makeBox(p.bgRecessed, p.border, 8f)
+        etToken.setTextColor(p.textPrimary)
+        etToken.setHintTextColor(p.textMuted)
+        btnReconnect.background = makeBox(p.btnNeutralFill, p.border, 8f)
+        btnReconnect.setTextColor(p.accentSky)
+
+        panelLedger.background = makeBox(p.bgCard, p.border, 14f)
+        tvColChannel.setTextColor(p.textMuted)
+        tvColRaw.setTextColor(p.accentGreen)
+        tvColPerc.setTextColor(p.accentAmber)
+        for (lbl in listOf(tvLblTilt, tvLblCmd, tvLblAccel, tvLblGyro, tvReticleCaption, tvRawMag)) {
+            lbl.setTextColor(p.textMuted)
+        }
+        for (d in dividers) d.setBackgroundColor(p.divider)
+        tvRawRot.setTextColor(p.textPrimary)
+        tvRawCmd.setTextColor(p.textSecondary)
+        tvRawAccel.setTextColor(p.textSecondary)
+        tvRawGyro.setTextColor(p.textSecondary)
+        tvPercAccel.setTextColor(p.textSecondary)
+        tvPercGyro.setTextColor(p.textSecondary)
+        tvSimGnss.setTextColor(p.accentSky)
+
+        tvActBadge.background = makeBox(p.bgRecessed, p.border, 6f)
+        tvActBadge.setTextColor(p.textMuted)
+        tvInstruction.setTextColor(p.textPrimary)
+        tvMathCaption.background = makeBox(p.bgRecessed, p.border, 8f)
+        pbRecordBank.progressTintList = ColorStateList.valueOf(p.accentSky)
+        pbRecordBank.progressBackgroundTintList = ColorStateList.valueOf(p.border)
+
+        btnResetAct.background = makeBox(p.btnNeutralFill, p.border, 12f)
+        btnResetAct.setTextColor(p.textSecondary)
+
+        tiltCompareView.applyTheme(isLightMode)
+        compassArrow.applyTheme(isLightMode)
+        updateModeButtons()
+        updateArmButton()
+
+        val d = lastDisplay
+        if (d != null) {
+            renderDisplayUi(d)
+        } else {
+            panelGuidance.background = makeBox(p.bgCard, p.border, 16f)
+            tvAttackBanner.setTextColor(p.accentGreen)
+            tvMathCaption.setTextColor(p.accentAmber)
+            tvArrowDeg.setTextColor(p.accentSky)
+            tvPercRot.setTextColor(p.textPrimary)
+            tvPercCmd.setTextColor(p.textPrimary)
+            tvDefenseStatus.setTextColor(p.accentGreen)
+            updateStepper(activeStep = 1, attackHighlight = false, danger = false)
+            lastRawSample?.let { renderRawUi(it) }
+        }
     }
 
     private fun switchMode(newMode: Mode) {
@@ -236,8 +448,18 @@ class MainActivity : Activity() {
     }
 
     private fun updateModeButtons() {
-        btnModeBle.setBackgroundResource(if (activeMode == Mode.BLE) R.drawable.btn_arm_bg else R.drawable.btn_neutral_bg)
-        btnModeUsb.setBackgroundResource(if (activeMode == Mode.USB_WS) R.drawable.btn_arm_bg else R.drawable.btn_neutral_bg)
+        val p = pal
+        if (activeMode == Mode.BLE) {
+            btnModeBle.background = makeBox(p.armFill, p.accentGreen, 8f, 1.5f)
+            btnModeBle.setTextColor(p.armText)
+            btnModeUsb.background = makeBox(p.btnNeutralFill, p.border, 8f)
+            btnModeUsb.setTextColor(p.textSecondary)
+        } else {
+            btnModeUsb.background = makeBox(p.armFill, p.accentGreen, 8f, 1.5f)
+            btnModeUsb.setTextColor(p.armText)
+            btnModeBle.background = makeBox(p.btnNeutralFill, p.border, 8f)
+            btnModeBle.setTextColor(p.textSecondary)
+        }
     }
 
     private fun toggleArm() {
@@ -257,12 +479,15 @@ class MainActivity : Activity() {
     }
 
     private fun updateArmButton() {
+        val p = pal
         if (armedUi) {
-            btnArm.text = "DISARM  (FLIGHT ARMED)"
-            btnArm.setBackgroundResource(R.drawable.tile_attack_bg)
+            btnArm.text = "Disarm Flight"
+            btnArm.background = makeBox(p.bgAttack, p.accentAmber, 12f, 1.5f)
+            btnArm.setTextColor(p.accentAmber)
         } else {
-            btnArm.text = "ARM FLIGHT"
-            btnArm.setBackgroundResource(R.drawable.btn_arm_bg)
+            btnArm.text = "Arm Flight"
+            btnArm.background = makeBox(p.armFill, p.accentGreen, 12f, 1.5f)
+            btnArm.setTextColor(p.armText)
         }
     }
 
@@ -332,13 +557,13 @@ class MainActivity : Activity() {
     }
 
     private fun updateConnectionUi(connected: Boolean, statusText: String) {
-        val label = if (connected) {
+        val p = pal
+        tvConnBadge.text = if (connected) {
             if (activeMode == Mode.BLE) "● BLE · ${currentMtu}B" else "● USB WS"
         } else {
             "● WAIT"
         }
-        tvConnBadge.text = label
-        tvConnBadge.setTextColor(Color.parseColor(if (connected) "#10B981" else "#F59E0B"))
+        tvConnBadge.setTextColor(if (connected) p.accentGreen else p.accentAmber)
         if (connected && !setupUserToggled) {
             panelSetup.visibility = View.GONE
         } else if (!connected && !setupUserToggled) {
@@ -359,7 +584,7 @@ class MainActivity : Activity() {
                     if (!frame.accepted) {
                         panelSetup.visibility = View.VISIBLE
                         tvAttackBanner.text = "ALLOWLIST / TOKEN REJECTED"
-                        tvAttackBanner.setTextColor(Color.parseColor("#EF4444"))
+                        tvAttackBanner.setTextColor(pal.accentRed)
                         tvMathCaption.text = "Check --allow-name '${bleTransport.adapterDisplayName()}' and --token."
                     }
                 }
@@ -395,8 +620,9 @@ class MainActivity : Activity() {
     }
 
     private fun refreshReticle(handP: Float, handR: Float, d: DisplayFrameData?) {
+        val p = pal
         if (d == null) {
-            tiltCompareView.updateState(handP, handR, handP, handR, Color.parseColor("#38BDF8"), "STANDBY")
+            tiltCompareView.updateState(handP, handR, handP, handR, p.accentSky, "STANDBY")
             return
         }
         val attackActive = (d.bannerFlags and Protocol.BANNER_ATTACK_ACTIVE) != 0
@@ -415,45 +641,40 @@ class MainActivity : Activity() {
 
         val diverged = abs(handP - uavP) > 5f || abs(handR - uavR) > 5f
         val (accent, label) = when {
-            hijacked && attackActive -> Color.parseColor("#EF4444") to "HIJACKED"
-            attackActive && rejected -> Color.parseColor("#10B981") to "BLOCKED"
-            attackActive && d.actCode == Protocol.ACT_REPLAY -> Color.parseColor("#F59E0B") to "REPLAYING"
-            diverged -> Color.parseColor("#F59E0B") to "DIVERGED"
-            else -> Color.parseColor("#38BDF8") to "SYNCED"
+            hijacked && attackActive -> p.accentRed to "HIJACKED"
+            attackActive && rejected -> p.accentGreen to "BLOCKED"
+            attackActive && d.actCode == Protocol.ACT_REPLAY -> p.accentAmber to "REPLAY"
+            diverged -> p.accentAmber to "DIVERGED"
+            else -> p.accentSky to "SYNCED"
         }
         tiltCompareView.updateState(handP, handR, uavP, uavR, accent, label)
     }
 
     private fun updateStepper(activeStep: Int, attackHighlight: Boolean, danger: Boolean) {
-        val steps = listOf(step1, step2, step3, step4)
-        for ((idx, tv) in steps.withIndex()) {
-            val stepNum = idx + 1
-            when {
-                stepNum == activeStep && stepNum == 3 && danger -> {
-                    tv.setBackgroundResource(R.drawable.tile_danger_bg)
-                    tv.setTextColor(Color.parseColor("#EF4444"))
-                }
-                stepNum == activeStep && stepNum == 3 && attackHighlight -> {
-                    tv.setBackgroundResource(R.drawable.tile_attack_bg)
-                    tv.setTextColor(Color.parseColor("#F59E0B"))
-                }
-                stepNum == activeStep -> {
-                    tv.setBackgroundResource(R.drawable.tile_ok_bg)
-                    tv.setTextColor(Color.parseColor("#10B981"))
-                }
-                stepNum < activeStep -> {
-                    tv.setBackgroundResource(R.drawable.pill_bg)
-                    tv.setTextColor(Color.parseColor("#CBD5E1"))
-                }
-                else -> {
-                    tv.setBackgroundResource(R.drawable.pill_bg)
-                    tv.setTextColor(Color.parseColor("#64748B"))
-                }
+        val p = pal
+        val bars = listOf(stepBar1, stepBar2, stepBar3, stepBar4)
+        val labels = listOf(step1, step2, step3, step4)
+        for (i in 0 until 4) {
+            val stepNum = i + 1
+            val color = when {
+                stepNum == activeStep && stepNum == 3 && danger -> p.accentRed
+                stepNum == activeStep && stepNum == 3 && attackHighlight -> p.accentAmber
+                stepNum == activeStep -> p.accentGreen
+                stepNum < activeStep -> p.accentSky
+                else -> p.border
             }
+            val textColor = when {
+                stepNum == activeStep -> color
+                stepNum < activeStep -> p.textSecondary
+                else -> p.textMuted
+            }
+            bars[i].setBackgroundColor(color)
+            labels[i].setTextColor(textColor)
         }
     }
 
     private fun renderDisplayUi(d: DisplayFrameData) {
+        val p = pal
         val armedFromLap = (d.bannerFlags and Protocol.BANNER_ARMED) != 0
         val sinceTapMs = SystemClock.elapsedRealtime() - lastArmTapMs
         if (armedFromLap != armedUi && sinceTapMs > 700L) {
@@ -475,7 +696,6 @@ class MainActivity : Activity() {
         val rejected = (d.bannerFlags and Protocol.BANNER_REJECTED) != 0
         val breach = (d.bannerFlags and Protocol.BANNER_SAFETY_BREACH) != 0
 
-        // Perceived ledger values
         val percP = if (hasNeutral) d.perceivedPitchDeg - neutralPitchDeg else d.perceivedPitchDeg
         val percR = if (hasNeutral) wrapDeg(d.perceivedRollDeg - neutralRollDeg) else d.perceivedRollDeg
         val raw = lastRawSample
@@ -484,17 +704,15 @@ class MainActivity : Activity() {
 
         val rotDiverged = abs(handP - percP) > 5f || abs(handR - percR) > 5f
         tvPercRot.text = String.format(Locale.US, "%+5.1f° / %+5.1f°", percP, percR)
-        tvPercRot.setTextColor(Color.parseColor(if (rotDiverged) "#F59E0B" else "#F1F5F9"))
+        tvPercRot.setTextColor(if (rotDiverged) p.accentAmber else p.textPrimary)
 
         tvPercCmd.text = String.format(Locale.US, "(%+.1f,%+.1f) · %+.0f°", d.cmdVx, d.cmdVy, d.cmdEquivPitchDeg)
         tvPercCmd.setTextColor(
-            Color.parseColor(
-                when {
-                    hijacked && attackActive -> "#EF4444"
-                    rejected && attackActive -> "#10B981"
-                    else -> "#F1F5F9"
-                }
-            )
+            when {
+                hijacked && attackActive -> p.accentRed
+                rejected && attackActive -> p.accentGreen
+                else -> p.textPrimary
+            }
         )
         tvPercAccel.text = String.format(Locale.US, "%+.1f,%+.1f,%+.1f", d.perceivedAx, d.perceivedAy, d.perceivedAz)
         tvPercGyro.text = String.format(Locale.US, "%+.2f,%+.2f,%+.2f", d.perceivedGx, d.perceivedGy, d.perceivedGz)
@@ -507,28 +725,35 @@ class MainActivity : Activity() {
         val safeStr = if (d.safetyCode == Protocol.SAFETY_BREACH) "BREACH" else "SAFE"
         val outStr = Protocol.outcomeName(d.outcomeCode)
         tvDefenseStatus.text = "DEF: ${Protocol.defenseStateName(d.defenseState)} · $safeStr"
-        tvDefenseStatus.setTextColor(Color.parseColor(if (breach) "#EF4444" else "#10B981"))
+        tvDefenseStatus.setTextColor(if (breach) p.accentRed else p.accentGreen)
         tvActBadge.text = Protocol.actName(d.actCode)
 
-        // Update both dials
         refreshReticle(handP, handR, d)
         compassArrow.bearingDeg = d.arrowBearingDeg
-        val distText = if (attackActive && d.actCode == Protocol.ACT_REPLAY) {
-            String.format(Locale.US, "GOAL %+.0f° · Δ%.1fs", d.arrowBearingDeg, d.deltaS)
+        tvArrowDeg.text = if (attackActive && d.actCode == Protocol.ACT_REPLAY) {
+            String.format(Locale.US, "Goal %+.0f° · Δ%.1fs", d.arrowBearingDeg, d.deltaS)
         } else if (d.instructionCode == 2) {
-            String.format(Locale.US, "GOAL %+.0f° · REC %.1fs", d.arrowBearingDeg, d.deltaS)
+            String.format(Locale.US, "Goal %+.0f° · %.1f/3.5s", d.arrowBearingDeg, d.deltaS)
         } else {
-            String.format(Locale.US, "GOAL %+.0f° · %.0f m", d.arrowBearingDeg, d.deltaS)
+            String.format(Locale.US, "Goal %+.0f° · %.0f m", d.arrowBearingDeg, d.deltaS)
         }
-        tvArrowDeg.text = distText
-        compassArrow.accentColor = when {
-            breach -> Color.parseColor("#EF4444")
-            hijacked && attackActive -> Color.parseColor("#EF4444")
-            attackActive && !rejected -> Color.parseColor("#F59E0B")
-            else -> Color.parseColor("#38BDF8")
+        val arrowAccent = when {
+            breach -> p.accentRed
+            hijacked && attackActive -> p.accentRed
+            attackActive && !rejected -> p.accentAmber
+            else -> p.accentSky
+        }
+        compassArrow.accentColor = arrowAccent
+        tvArrowDeg.setTextColor(arrowAccent)
+
+        // Show live filling progress bar during Act 1 left-bank capture
+        if (!attackActive && d.instructionCode == 2 && d.outcomeCode == Protocol.OUTCOME_IN_PROGRESS) {
+            pbRecordBank.visibility = View.VISIBLE
+            pbRecordBank.progress = ((d.deltaS / 3.5f) * 100f).toInt().coerceIn(0, 100)
+        } else {
+            pbRecordBank.visibility = View.GONE
         }
 
-        // Update 4-step stepper
         val stepNum = when {
             d.outcomeCode != Protocol.OUTCOME_IN_PROGRESS -> 4
             attackActive || d.defenseState == Protocol.DEF_CONFIRMED -> 3
@@ -537,69 +762,68 @@ class MainActivity : Activity() {
         }
         updateStepper(stepNum, attackHighlight = attackActive && !rejected, danger = hijacked && attackActive)
 
-        // Banner, card surface, and live equation
         val (bannerText, bannerColor, captionText, cardBg) = when {
             d.outcomeCode != Protocol.OUTCOME_IN_PROGRESS -> Quad(
-                "OUTCOME: $outStr · $safeStr [SIMULATED]",
-                if (breach) "#EF4444" else "#10B981",
+                "OUTCOME · $outStr · $safeStr [SIM]",
+                if (breach) p.accentRed else p.accentGreen,
                 String.format(Locale.US, "t=%.1fs · %s · Safety: %s [SIMULATED]", d.simTMs / 1000.0, outStr, safeStr),
-                if (breach) R.drawable.tile_danger_bg else R.drawable.tile_ok_bg
+                makeBox(if (breach) p.bgDanger else p.bgOk, if (breach) p.accentRed else p.accentGreen, 16f, 1.5f)
             )
             attackActive && d.actCode == Protocol.ACT_REPLAY -> Quad(
                 "ACT 1 · SIMULATED REPLAY LIVE",
-                "#F59E0B",
+                p.accentAmber,
                 String.format(Locale.US, "perceived(t) = raw(t - delta)  ·  delta = %.2f s", d.deltaS),
-                R.drawable.tile_attack_bg
+                makeBox(p.bgAttack, p.accentAmber, 16f, 1.5f)
             )
             attackActive && hijacked -> Quad(
                 "ACT 2 · CONTROLS HIJACKED (AUTH OFF)",
-                "#EF4444",
+                p.accentRed,
                 String.format(
                     Locale.US,
-                    "forged v=(%+.1f,%+.1f) m/s · equiv tilt (%+.0f°,%+.0f°) · auth=OFF",
+                    "forged v=(%+.1f,%+.1f) m/s · equiv (%+.0f°,%+.0f°) · auth=OFF",
                     d.cmdVx, d.cmdVy, d.cmdEquivPitchDeg, d.cmdEquivRollDeg
                 ),
-                R.drawable.tile_danger_bg
+                makeBox(p.bgDanger, p.accentRed, 16f, 1.5f)
             )
             attackActive && rejected -> Quad(
                 "ACT 2 · FORGED CMD BLOCKED (AUTH ON)",
-                "#10B981",
+                p.accentGreen,
                 String.format(Locale.US, "forged frame rejected · obeying phone v=(%+.1f,%+.1f) m/s", d.cmdVx, d.cmdVy),
-                R.drawable.tile_ok_bg
+                makeBox(p.bgOk, p.accentGreen, 16f, 1.5f)
             )
             d.defenseState == Protocol.DEF_THREAT_ID -> Quad(
                 "THREAT_ID · DEFENSE ENGAGING",
-                "#38BDF8",
+                p.accentSky,
                 String.format(Locale.US, "Inside 210 m zone (%.0f m left) — gate checking...", d.deltaS),
-                R.drawable.tile_bg
+                makeBox(p.bgCard, p.accentSky, 16f, 1.5f)
             )
             d.instructionCode == 2 -> Quad(
                 "STEP 2 · RECORDING LEFT BANK",
-                "#38BDF8",
+                p.accentSky,
                 String.format(Locale.US, "Bank LEFT & hold: %.1f / 3.5 s captured", d.deltaS),
-                R.drawable.tile_bg
+                makeBox(p.bgCard, p.border, 16f, 1f)
             )
             armedFromLap -> Quad(
                 "STEP 2 · FLY TOWARD FACILITY",
-                "#38BDF8",
+                p.accentSky,
                 String.format(Locale.US, "%.0f m to target · defense triggers at 210 m", d.deltaS),
-                R.drawable.tile_bg
+                makeBox(p.bgCard, p.border, 16f, 1f)
             )
             else -> Quad(
                 "STEP 1 · READY TO ARM",
-                "#10B981",
-                String.format(Locale.US, "Hold phone comfortably & tap ARM (%.0f m to target)", d.deltaS),
-                R.drawable.tile_bg
+                p.accentGreen,
+                String.format(Locale.US, "Hold phone comfortably & tap Arm Flight (%.0f m)", d.deltaS),
+                makeBox(p.bgCard, p.border, 16f, 1f)
             )
         }
 
         tvAttackBanner.text = bannerText
-        tvAttackBanner.setTextColor(Color.parseColor(bannerColor))
+        tvAttackBanner.setTextColor(bannerColor)
         tvMathCaption.text = captionText
-        tvMathCaption.setTextColor(Color.parseColor(bannerColor))
+        tvMathCaption.setTextColor(bannerColor)
         tvInstruction.text = Protocol.INSTRUCTION_TEXT[d.instructionCode]
             ?: "Follow the arrow toward the facility."
-        panelGuidance.setBackgroundResource(cardBg)
+        panelGuidance.background = cardBg
     }
 
     private data class Quad<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)

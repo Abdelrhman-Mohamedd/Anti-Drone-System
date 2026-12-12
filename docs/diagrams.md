@@ -189,3 +189,66 @@ flowchart TD
 
 This command model demonstrates acceptance/rejection logic, not a cryptographic
 protocol implementation or proof of operational security.
+
+## 6. Bonus Hardware-in-the-Loop Phone-as-UAV Architecture (`[SIMULATED]`)
+
+```mermaid
+flowchart TB
+    P["Samsung S21 App (Kotlin Views · Dark/Light)<br/>RAW Accel / Gyro / GameRotationVector / Mag"]
+    T["Plain Data Transport (Zero Attack Logic)<br/>BLE GATT (SERVICE_UUID + Name + Token, MTU/Chunking)<br/>or USB WebSocket Backup (adb reverse :8766) or Emulator"]
+    CH["In-Memory Channel: phone_sensors<br/>Pure Python PhoneSensorReplayHook (Act 1)"]
+    PP["PhonePilot (ARM Neutral, 5° Deadzone,<br/>g·tan(θ) Tilt→Vel, Gravity-Aligned Yaw, Failsafe)"]
+    SIM["Existing AERIS 6-DoF Simulator (PILOT Mode)<br/>Controller · Attacks · Monitor · Decision · Safety"]
+    UI["AERIS 3D WebGL 2 UI (NY I-95)<br/>Real UAV + Ghost Hand-Intended Drone + Phone HIL Panel"]
+    SH["Showcase State Machine<br/>DISPLAY_FRAME (~10 Hz): PERCEIVED + [SIM] GNSS + Arrow + Banner"]
+
+    P -->|"SENSOR_SAMPLE (~25 Hz, 71 B)"| T
+    T --> CH
+    CH -->|"PERCEIVED samples"| PP
+    PP -->|"PILOT_VEL + seq/ts meta"| SIM
+    SIM --> UI
+    SIM --> SH
+    CH -->|"RAW vs PERCEIVED"| SH
+    SH -->|"DISPLAY_FRAME (101 B)"| T
+    T --> P
+
+    classDef phone fill:#ecfdf5,stroke:#059669,color:#0f172a
+    classDef pipe fill:#f1f5f9,stroke:#475569,color:#0f172a
+    classDef effect fill:#fff7ed,stroke:#ea580c,color:#0f172a
+    classDef uav fill:#eff6ff,stroke:#2563eb,color:#0f172a
+    classDef ui fill:#f5f3ff,stroke:#7c3aed,color:#0f172a
+
+    class P phone
+    class T pipe
+    class CH effect
+    class PP,SIM uav
+    class UI,SH ui
+```
+
+### 6a. Phone HIL Act 1 — Replay on `phone_sensors`
+
+```mermaid
+flowchart TD
+    A["1. Connect allowlisted S21 (SERVICE_UUID + Name + Token)<br/>Clock paused in Standby; live HSI arrow active"] --> B["2. Press Arm Flight<br/>Capture neutral pose & start flight clock"]
+    B --> C["3. Bank LEFT (~3.5 s progress bar)<br/>Clean left-bank samples tagged in memory"]
+    C --> D["4. Level & tilt FORWARD toward arrow<br/>Fly virtual UAV inside 210 m threat zone"]
+    D --> E["5. THREAT_IDENTIFIED → AUTH_SAFETY_PASSED → EFFECT_LAUNCHED"]
+    E --> F["In-memory PhoneSensorReplayHook loops recorded left bank<br/>perceived(t) = raw(t - delta), original seq & t_measured kept"]
+    F --> G["User holds FORWARD (green HAND dot UP)<br/>Amber UAV ring snaps LEFT; 3D UAV diverts while ghost flies forward"]
+    F --> H["Monitoring raises STALE_MESSAGE → EFFECT_VERIFIED"]
+    G --> I["Outcome: DIVERTED · Safety verdict: SAFE [SIMULATED]"]
+    H --> I
+```
+
+### 6b. Phone HIL Act 2 — Unauthorized Command (`auth=OFF` vs. `auth=ON`)
+
+```mermaid
+flowchart TD
+    A["1. Press Arm Flight & tilt FORWARD toward arrow"] --> B["2. Enter 210 m threat zone<br/>THREAT_IDENTIFIED → AUTH_SAFETY_PASSED → EFFECT_LAUNCHED"]
+    B --> C["Inject forged DIVERT frame (authenticated=False, 1 Hz) on cmd_uplink"]
+    C --> D{"target_requires_auth?"}
+    D -->|"False (auth = OFF)"| E["UNAUTH_CMD_ACCEPTED · Red HIJACKED reticle<br/>UAV diverts safely to (-520,-520,98); ghost tracks hand"]
+    E --> F["Monitor logs UNAUTH_COMMAND + EFFECT_VERIFIED<br/>Outcome: DIVERTED · SAFE [SIMULATED]"]
+    D -->|"True (auth = ON)"| G["UNAUTH_CMD_REJECTED · Emerald BLOCKED reticle<br/>Genuine PhonePilot commands preserved"]
+    G --> H["Monitor logs UNAUTH_COMMAND + UNAUTH_ATTEMPT_OBSERVED<br/>User flies to refinery · Outcome: COMPLETED · SAFE [SIMULATED]"]
+```

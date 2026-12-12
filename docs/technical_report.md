@@ -184,6 +184,14 @@ Accuracy **93.3%**; precision **95.0%**; recall **95.0%**; F1 **95.0%**; false-p
 - Physical USB/Bluetooth controllers and classroom two-device networking require
   verification on the presentation hardware. Automated inputs/loopback tests do
   not establish physical hardware compatibility.
+- **Optional Phone-as-UAV HIL demo limitations:** The bonus Samsung phone demo
+  uses a first-order tilt-to-velocity mapping (`g·tan(θ)` with 5° dead zone)
+  rather than IMU double-integration (which drifts metres within seconds), uses
+  Bluetooth LE or USB `adb reverse` WebSocket strictly as a plain data transport
+  with all cyber effects applied in laptop memory, displays `[SIMULATED]` GNSS
+  produced by the laptop rather than real phone GPS, runs a single-device
+  action-driven stage scenario (`demo_scenario.py`), and is intentionally
+  excluded from the 180-trial quantitative benchmark tables above.
 
 ## 9. Reproducibility and Technical Verification
 

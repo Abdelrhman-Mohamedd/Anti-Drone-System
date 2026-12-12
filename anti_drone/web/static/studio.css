@@ -1525,11 +1525,11 @@ canvas.mini-chart:last-child { margin-bottom: 0; }
 .phone-act-btn.active { background: var(--ink); color: #fff; border-color: var(--ink); }
 .phone-hil-body { display: grid; grid-template-columns: 148px 1fr; gap: 16px; align-items: center; margin-top: 10px; }
 .phone-hil-reticle-wrap { display: flex; flex-direction: column; align-items: center; gap: 6px; }
-#phone-hil-reticle { background: #0d1117; border-radius: 10px; border: 1px solid var(--border); display: block; }
+#phone-hil-reticle { background: #f4f6f9; border-radius: 12px; border: 1px solid var(--border); display: block; }
 .phone-hil-legend { display: flex; gap: 10px; font-size: 11px; color: var(--muted); }
 .phone-hil-legend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
-.phone-hil-legend .dot-hand { background: #10b981; }
-.phone-hil-legend .dot-uav { background: #f59e0b; }
+.phone-hil-legend .dot-hand { background: #059669; }
+.phone-hil-legend .dot-uav { background: #d97706; }
 .phone-hil-banner { font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ok); }
 .phone-hil-banner[data-tone="attack"] { color: #d97706; }
 .phone-hil-banner[data-tone="danger"] { color: var(--danger); }
