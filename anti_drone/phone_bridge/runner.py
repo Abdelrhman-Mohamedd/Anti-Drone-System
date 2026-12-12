@@ -446,7 +446,7 @@ class PhoneLiveRunner:
                                 print("[SIMULATED] ARMED — neutral pose captured; flight clock started!", flush=True)
                     if not self._ever_armed:
                         now_mono = time.monotonic()
-                        if now_mono - self._last_standby_display_mono >= self.display_period_s:
+                        if (not self.realtime) or (now_mono - self._last_standby_display_mono >= self.display_period_s):
                             self._last_standby_display_mono = now_mono
                             snap0 = self.engine.bus.latest()
                             if snap0 is not None:
@@ -483,7 +483,8 @@ class PhoneLiveRunner:
                                 f"mtu={ts.mtu} rx={ts.rx_frames} arrow={self._live_phone_heading_deg():.0f}° — tap ARM on phone",
                                 flush=True,
                             )
-                        time.sleep(0.02)
+                        if self.realtime:
+                            time.sleep(0.02)
                         next_deadline = time.monotonic()
                         continue
 
