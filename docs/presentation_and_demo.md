@@ -43,3 +43,7 @@ tables and `results/summary.json`, not numbers copied from an older environment.
 With `--lan`, the paired device operates only GPS/DoS/replay using a temporary
 token. Physical controller and two-device LAN behavior must be tested on the
 actual presentation equipment; automated loopback input is not that verification.
+
+For the optional **Phone-as-UAV hardware-in-the-loop bonus demo** (Samsung S21
+over plain BLE or USB `adb reverse` WebSocket linked live into the 3D WebGL 2
+Flight Studio), see [bonus_phone.md](bonus_phone.md) and [diagrams.md](diagrams.md) §6.
