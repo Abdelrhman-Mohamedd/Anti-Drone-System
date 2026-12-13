@@ -173,16 +173,15 @@ Node.js is needed only for the optional frontend test command, not to run AERIS.
 # Build and install the Android companion app onto a USB-debugging phone:
 make app && make app-install
 
-# Launch the 3D WebGL 2 Flight Studio linked live to the phone over BLE (allowlisted by Service UUID + Name + Token):
+# Recommended: one-command auto-connect (works wired via USB OR wireless via BLE automatically):
+make phone-live
+
+# Or override device name / act explicitly:
+make phone-live PHONE_NAME="Mustafa's S21" ACT=replay
+
+# Or force BLE-only / USB-WS-only / phone-less emulator explicitly:
 uv run --with bleak python run_gui.py --port 8765 \
-  --phone-transport ble --phone-act replay --phone-allow-name "Mustafa's S21" --phone-token demo123
-
-# Or run the wired USB WebSocket backup (zero extra Python deps):
-make usb-reverse
-python3 run_gui.py --port 8765 \
-  --phone-transport ws --phone-act replay --phone-allow-name "Mustafa's S21" --phone-token demo123
-
-# Or rehearse without a phone using the deterministic software emulator:
+  --phone-transport auto --phone-act replay --phone-allow-name "Mustafa's S21" --phone-token demo123
 python3 run_gui.py --port 8765 --phone-transport emulator --phone-act replay
 ```
 

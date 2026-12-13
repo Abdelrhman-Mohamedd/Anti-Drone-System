@@ -45,9 +45,9 @@ def main() -> None:
     )
     parser.add_argument(
         "--phone-transport",
-        choices=("ble", "ws", "emulator"),
+        choices=("auto", "ble", "ws", "emulator"),
         default=None,
-        help="Optional Phone-as-UAV HIL transport linked live to the 3D Web UI",
+        help="Optional Phone-as-UAV HIL transport linked live to the 3D Web UI (auto = USB WS + BLE)",
     )
     parser.add_argument(
         "--phone-act",

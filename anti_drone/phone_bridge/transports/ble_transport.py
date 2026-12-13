@@ -148,6 +148,17 @@ class BlePhoneTransport(PhoneTransport):
 
     async def _ble_session_loop(self) -> None:
         bleak = self._load_bleak()
+        last_diag_msg = ""
+        last_diag_mono = 0.0
+
+        def _log_diag(msg: str) -> None:
+            nonlocal last_diag_msg, last_diag_mono
+            now = time.monotonic()
+            if msg != last_diag_msg or (now - last_diag_mono) >= 15.0:
+                print(f"[Phone BLE] {msg}", flush=True)
+                last_diag_msg = msg
+                last_diag_mono = now
+
         while not self._stop_event.is_set():
             try:
                 discovered_map = await bleak.BleakScanner.discover(
@@ -155,24 +166,40 @@ class BlePhoneTransport(PhoneTransport):
                     return_adv=True,
                 )
                 candidates: List[DiscoveredBleDevice] = []
+                service_hits: List[str] = []
+                target_uuid = SERVICE_UUID.lower()
                 for dev, adv in discovered_map.values():
                     uuids = tuple(getattr(adv, "service_uuids", ()) or ())
+                    # Prefer fresh scan-response local_name over potentially cached dev.name
+                    local_name = str(getattr(adv, "local_name", None) or "")
+                    dev_name = str(getattr(dev, "name", None) or "")
+                    best_name = local_name or dev_name
+                    addr = str(getattr(dev, "address", ""))
                     candidates.append(
                         DiscoveredBleDevice(
-                            address=str(getattr(dev, "address", "")),
-                            name=str(getattr(dev, "name", None) or getattr(adv, "local_name", "") or ""),
+                            address=addr,
+                            name=best_name,
                             rssi=getattr(adv, "rssi", None),
                             service_uuids=uuids,
                             handle=dev,
                         )
                     )
+                    if target_uuid in {u.lower() for u in uuids}:
+                        service_hits.append(f"{best_name!r} ({addr})")
                 chosen = select_allowlisted_device(candidates, self.allowlist)
                 if chosen is None:
+                    if service_hits:
+                        _log_diag(
+                            f"Saw AERIS phone advertising {service_hits}, but it did not match allowlist "
+                            f"{sorted(self.allowlist.allowed_names)}. Pass --phone-allow-name with the exact name."
+                        )
                     await asyncio.sleep(self.reconnect_pause_s)
                     continue
 
+                _log_diag(f"Connecting to allowlisted phone {chosen.name!r} ({chosen.address})...")
                 await self._connect_and_stream(bleak, chosen)
-            except Exception:
+            except Exception as exc:
+                _log_diag(f"Scan/connect error ({type(exc).__name__}: {exc}); retrying...")
                 with self._lock:
                     self._stats.connected = False
                 await asyncio.sleep(self.reconnect_pause_s)

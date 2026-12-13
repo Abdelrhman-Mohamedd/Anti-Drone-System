@@ -9,8 +9,12 @@ WRAPPER_URL := https://raw.githubusercontent.com/gradle/gradle/v8.7.0/gradle/wra
 APK_DEBUG := $(APP_DIR)/app/build/outputs/apk/debug/app-debug.apk
 ADB ?= adb
 WS_PORT ?= 8766
+PORT ?= 8765
+PHONE_NAME ?= Mustafa's S21
+PHONE_TOKEN ?= demo123
+ACT ?= replay
 
-.PHONY: test phone-test app-wrapper app app-install usb-reverse usb-reverse-clear
+.PHONY: test phone-test phone-live app-wrapper app app-install usb-reverse usb-reverse-clear
 
 test:
 	$(PYTHON) -B -m unittest discover -s tests
@@ -61,3 +65,17 @@ usb-reverse:
 
 usb-reverse-clear:
 	$(ADB) reverse --remove tcp:$(WS_PORT) || true
+
+# One-command live 3D Web UI + automatic USB WS & BLE phone connection
+phone-live:
+	@if command -v uv >/dev/null 2>&1; then \
+		uv run --with bleak python run_gui.py --port $(PORT) \
+			--phone-transport auto --phone-act $(ACT) \
+			--phone-allow-name "$(PHONE_NAME)" --phone-token "$(PHONE_TOKEN)" \
+			--phone-ws-port $(WS_PORT); \
+	else \
+		$(PYTHON) run_gui.py --port $(PORT) \
+			--phone-transport auto --phone-act $(ACT) \
+			--phone-allow-name "$(PHONE_NAME)" --phone-token "$(PHONE_TOKEN)" \
+			--phone-ws-port $(WS_PORT); \
+	fi

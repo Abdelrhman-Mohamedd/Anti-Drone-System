@@ -790,6 +790,7 @@ class TestComplianceAndModuleSeparation(unittest.TestCase):
 
         # 2. Real radio/network transport modules must contain no drop/delay/replay/jam/spoof/tamper logic
         real_transports = [
+            transports_dir / "auto_transport.py",
             transports_dir / "base.py",
             transports_dir / "ble_transport.py",
             transports_dir / "ws_transport.py",
@@ -914,6 +915,61 @@ class TestWebUiPhoneHilIntegration(unittest.TestCase):
             server.shutdown()
             ctrl.shutdown()
             server.server_close()
+
+    def test_auto_transport_loopback_ws_and_smart_apostrophe(self) -> None:
+        from anti_drone.phone_bridge.transports.auto_transport import AutoPhoneTransport
+
+        # Smart apostrophe normalization (Samsung One UI curly quote vs ASCII)
+        al = DeviceAllowlist.from_config(names=["Mustafa's S21"], shared_token="tok99")
+        self.assertTrue(al.matches_ble_device(name="Mustafa\u2019s S21"))
+        ok, _ = al.verify_hello(device_name="Mustafa\u2019s S21", token="tok99")
+        self.assertTrue(ok)
+
+        tr = AutoPhoneTransport(
+            allowlist=al,
+            ws_host="127.0.0.1",
+            ws_port=0,
+            enable_ble=False,
+            enable_adb_reverse=False,
+        )
+        tr.start()
+        try:
+            port = tr._ws.bound_port
+            sock = socket.create_connection(("127.0.0.1", port), timeout=2.0)
+            try:
+                client_handshake(sock, "127.0.0.1", port)
+                sock.sendall(encode_ws_frame(encode_hello(HelloFrame("Mustafa\u2019s S21", "tok99")), OPCODE_BINARY, mask=True))
+                op, payload = read_ws_frame(sock)
+                self.assertEqual(op, OPCODE_BINARY)
+                ack = decode_frame(payload)
+                self.assertIsInstance(ack, HelloAckFrame)
+                assert isinstance(ack, HelloAckFrame)
+                self.assertTrue(ack.accepted)
+
+                sample = SensorFrame(
+                    seq=1,
+                    t_ms=100,
+                    accel_xyz=(0.0, 0.0, 9.81),
+                    gyro_xyz=(0.0, 0.0, 0.0),
+                    quat_wxyz=(1.0, 0.0, 0.0, 0.0),
+                    mag_xyz=(20.0, 0.0, -40.0),
+                    battery_pct=90,
+                    button_flags=0,
+                )
+                sock.sendall(encode_ws_frame(encode_sensor(sample), OPCODE_BINARY, mask=True))
+                got = None
+                for _ in range(30):
+                    got = tr.poll_sensor(0.1)
+                    if got is not None:
+                        break
+                    time.sleep(0.02)
+                self.assertIsNotNone(got)
+                self.assertTrue(tr.stats().connected)
+                self.assertEqual(tr.stats().transport_name, "ws")
+            finally:
+                sock.close()
+        finally:
+            tr.stop()
 
 
 if __name__ == "__main__":

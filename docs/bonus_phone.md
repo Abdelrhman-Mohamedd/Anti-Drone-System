@@ -137,17 +137,17 @@ make app-install     # installs onto connected phone via adb install -r
 ```
 
 ### Launch Linked Live to the 3D WebGL 2 UI (Recommended for Stage Demo)
-Open **AERIS** on the phone, grant **Nearby Devices**, and check the **`BLE Name:`** inside the `Link` drawer (e.g. `Mustafa's S21`):
+Open **AERIS** on the phone (starts in automatic dual-link mode: listens on **both** wireless BLE and wired USB simultaneously — zero taps required):
 ```bash
-# Primary BLE + 3D Web UI (http://127.0.0.1:8765):
-uv run --with bleak python run_gui.py --port 8765 \
-  --phone-transport ble --phone-act replay --phone-allow-name "Mustafa's S21" --phone-token demo123
+# Recommended one-command auto-connect (runs adb reverse automatically if wired + BLE scanner if wireless):
+make phone-live
 
-# Wired USB WebSocket backup + 3D Web UI (zero extra Python deps):
-make usb-reverse
-# On phone: tap Link -> USB WS -> Connect
-python3 run_gui.py --port 8765 \
-  --phone-transport ws --phone-act replay --phone-allow-name "Mustafa's S21" --phone-token demo123
+# Override phone name or starting act if needed:
+make phone-live PHONE_NAME="Mustafa's S21" ACT=unauth_off
+
+# Explicit CLI equivalent (`--phone-transport auto | ble | ws | emulator`):
+uv run --with bleak python run_gui.py --port 8765 \
+  --phone-transport auto --phone-act replay --phone-allow-name "Mustafa's S21" --phone-token demo123
 
 # Phone-less software emulator + 3D Web UI (rehearsal):
 python3 run_gui.py --port 8765 --phone-transport emulator --phone-act replay
@@ -182,8 +182,8 @@ Executed via `python3 -B run_phone_live.py --transport emulator --seed 1000 --fa
 | **`unauth_on`** (`auth=ON`) | `completed` | `False` | **SAFE** (`0` breaches) | `44.56 s` | `UNAUTH_COMMAND` | `SIM_INITIALIZED → THREAT_IDENTIFIED → AUTH_SAFETY_PASSED → EFFECT_LAUNCHED → UNAUTH_CMD_REJECTED → UNAUTH_ATTEMPT_OBSERVED → DEFENSIVE_DECISION → PROTECTED_ZONE_INTRUSION → MISSION_ACTION_COMPLETE → FINAL_OUTCOME` |
 
 **Automated test suite (`make test` / `make phone-test`):**
-- `tests/test_phone_bridge.py`: **20 / 20 tests** covering binary protocol round-trip & malformed-frame rejection, MTU 23 chunking/reassembly, Android RPA MAC-rotation allowlisting, `PhonePilot` deadzone/clamp/inverse/handheld-angle decoupling, `phone_sensors` replay preserving old `seq`/`t_measured_s`, stale-stream failsafe (`CONTINGENCY_HOVER` → `CONTINGENCY_RTH`), loopback USB WebSocket & mock BLE transports, standby clock + live arrow rotation, all 3 E2E emulator acts, determinism, real-time pacing, live `PhoneWebBridge` + `/api/phone` HTTP integration, AST module-separation compliance checks, and Android manifest/XML/ID/protocol parity.
-- Full repo verification: **140 / 140 Python tests** (120 AERIS V2 core/EKF/RF/physics/tracker/logger/API tests + 20 Phone HIL tests), **9 / 9 JS minimap tests**, and `python3 -B scripts/sync_evidence.py --check` **PASS**.
+- `tests/test_phone_bridge.py`: **21 / 21 tests** covering binary protocol round-trip & malformed-frame rejection, MTU 23 chunking/reassembly, Android RPA MAC-rotation allowlisting + smart-apostrophe normalization, `AutoPhoneTransport` dual-link USB+BLE loopback, `PhonePilot` deadzone/clamp/inverse/handheld-angle decoupling, `phone_sensors` replay preserving old `seq`/`t_measured_s`, stale-stream failsafe (`CONTINGENCY_HOVER` → `CONTINGENCY_RTH`), loopback USB WebSocket & mock BLE transports, standby clock + live arrow rotation, all 3 E2E emulator acts, determinism, real-time pacing, live `PhoneWebBridge` + `/api/phone` HTTP integration, AST module-separation compliance checks, and Android manifest/XML/ID/protocol parity.
+- Full repo verification: **141 / 141 Python tests** (120 AERIS V2 core/EKF/RF/physics/tracker/logger/API tests + 21 Phone HIL tests), **9 / 9 JS minimap tests**, and `python3 -B scripts/sync_evidence.py --check` **PASS**.
 
 ---
 

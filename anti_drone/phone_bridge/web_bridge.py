@@ -32,6 +32,7 @@ from .protocol import (
 )
 from .showcase import ShowcaseController, ShowcaseState, act_to_code
 from .transports import (
+    AutoPhoneTransport,
     BlePhoneTransport,
     EmulatorPhoneTransport,
     PhoneTransport,
@@ -59,6 +60,13 @@ def create_phone_transport(
         )
     if transport_name == "ble":
         return BlePhoneTransport(allowlist=allowlist, act_code=act_code)
+    if transport_name == "auto":
+        return AutoPhoneTransport(
+            allowlist=allowlist,
+            act_code=act_code,
+            ws_host="127.0.0.1",
+            ws_port=ws_port,
+        )
     raise ValueError(f"Unknown phone transport: {transport_name!r}")
 
 

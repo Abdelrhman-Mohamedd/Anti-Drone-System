@@ -23,7 +23,12 @@ def _norm_addr(address: str) -> str:
 
 
 def _norm_name(name: str) -> str:
-    return name.strip().lower()
+    return (
+        name.strip()
+        .replace("\u2019", "'")
+        .replace("\u2018", "'")
+        .lower()
+    )
 
 
 @dataclass(frozen=True)

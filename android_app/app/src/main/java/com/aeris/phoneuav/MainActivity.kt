@@ -34,7 +34,7 @@ import kotlin.math.abs
  */
 class MainActivity : Activity() {
 
-    private enum class Mode { BLE, USB_WS }
+    private enum class Mode { AUTO, BLE, USB_WS }
 
     private data class Palette(
         val bgRoot: Int,
@@ -102,7 +102,7 @@ class MainActivity : Activity() {
     private var isLightMode = false
     private val pal: Palette get() = if (isLightMode) lightPalette else darkPalette
 
-    private var activeMode = Mode.BLE
+    private var activeMode = Mode.AUTO
     private var armedUi = false
     private var lastArmTapMs = 0L
     private var setupUserToggled = false
@@ -113,7 +113,11 @@ class MainActivity : Activity() {
     private var lastRawSample: SensorSample? = null
     private var lastDisplay: DisplayFrameData? = null
     private var currentMtu = 23
+    private var bleConnected = false
+    private var usbConnected = false
     private var isConnected = false
+    private var lastBleStatus = "BLE Waiting..."
+    private var lastUsbStatus = "USB WS Waiting..."
     private var txCount = 0
     private var rxDisplayCount = 0
     private var helloAckText = "WAIT"
@@ -187,16 +191,18 @@ class MainActivity : Activity() {
             context = this,
             onStatus = { connected, text, mtu ->
                 currentMtu = mtu
-                isConnected = connected
-                runOnUiThread { updateConnectionUi(connected, text) }
+                bleConnected = connected
+                lastBleStatus = text
+                runOnUiThread { refreshConnectionUi() }
             },
             onIncoming = { frame -> handleIncoming(frame) }
         )
 
         usbTransport = UsbWsTransport(
             onStatus = { connected, text ->
-                isConnected = connected
-                runOnUiThread { updateConnectionUi(connected, text) }
+                usbConnected = connected
+                lastUsbStatus = text
+                runOnUiThread { refreshConnectionUi() }
             },
             onIncoming = { frame -> handleIncoming(frame) }
         )
@@ -204,10 +210,9 @@ class MainActivity : Activity() {
         sensorStreamer = SensorStreamer(this) { sample ->
             lastRawSample = sample
             txCount += 1
-            if (activeMode == Mode.BLE) {
-                bleTransport.sendSensorSample(sample)
-            } else {
-                usbTransport.sendSensorSample(sample)
+            when {
+                usbConnected -> usbTransport.sendSensorSample(sample)
+                bleConnected -> bleTransport.sendSensorSample(sample)
             }
             if (txCount % 2 == 0) {
                 renderRawUi(sample)
@@ -225,7 +230,11 @@ class MainActivity : Activity() {
         }
         btnModeBle.setOnClickListener { switchMode(Mode.BLE) }
         btnModeUsb.setOnClickListener { switchMode(Mode.USB_WS) }
-        btnReconnect.setOnClickListener { startActiveTransport() }
+        btnReconnect.setOnClickListener {
+            activeMode = Mode.AUTO
+            updateModeButtons()
+            ensurePermissionsAndStart()
+        }
         btnArm.setOnClickListener { toggleArm() }
         btnResetAct.setOnClickListener {
             armedUi = false
@@ -437,10 +446,12 @@ class MainActivity : Activity() {
         if (activeMode == newMode) return
         bleTransport.stop()
         usbTransport.stop()
+        bleConnected = false
+        usbConnected = false
         activeMode = newMode
         helloAckText = "WAIT"
         updateModeButtons()
-        if (activeMode == Mode.BLE) {
+        if (activeMode == Mode.BLE || activeMode == Mode.AUTO) {
             ensurePermissionsAndStart()
         } else {
             startActiveTransport()
@@ -449,16 +460,25 @@ class MainActivity : Activity() {
 
     private fun updateModeButtons() {
         val p = pal
-        if (activeMode == Mode.BLE) {
-            btnModeBle.background = makeBox(p.armFill, p.accentGreen, 8f, 1.5f)
-            btnModeBle.setTextColor(p.armText)
-            btnModeUsb.background = makeBox(p.btnNeutralFill, p.border, 8f)
-            btnModeUsb.setTextColor(p.textSecondary)
-        } else {
-            btnModeUsb.background = makeBox(p.armFill, p.accentGreen, 8f, 1.5f)
-            btnModeUsb.setTextColor(p.armText)
-            btnModeBle.background = makeBox(p.btnNeutralFill, p.border, 8f)
-            btnModeBle.setTextColor(p.textSecondary)
+        when (activeMode) {
+            Mode.AUTO -> {
+                btnModeBle.background = makeBox(p.bgOk, p.accentGreen, 8f, 1.2f)
+                btnModeBle.setTextColor(p.accentGreen)
+                btnModeUsb.background = makeBox(p.bgOk, p.accentGreen, 8f, 1.2f)
+                btnModeUsb.setTextColor(p.accentGreen)
+            }
+            Mode.BLE -> {
+                btnModeBle.background = makeBox(p.armFill, p.accentGreen, 8f, 1.5f)
+                btnModeBle.setTextColor(p.armText)
+                btnModeUsb.background = makeBox(p.btnNeutralFill, p.border, 8f)
+                btnModeUsb.setTextColor(p.textSecondary)
+            }
+            Mode.USB_WS -> {
+                btnModeUsb.background = makeBox(p.armFill, p.accentGreen, 8f, 1.5f)
+                btnModeUsb.setTextColor(p.armText)
+                btnModeBle.background = makeBox(p.btnNeutralFill, p.border, 8f)
+                btnModeBle.setTextColor(p.textSecondary)
+            }
         }
     }
 
@@ -509,9 +529,14 @@ class MainActivity : Activity() {
     }
 
     private fun ensurePermissionsAndStart() {
-        if (activeMode == Mode.BLE && !hasBlePermissions()) {
+        if ((activeMode == Mode.BLE || activeMode == Mode.AUTO) && !hasBlePermissions()) {
+            // In AUTO mode, start USB WS immediately even while waiting on BLE permissions.
+            if (activeMode == Mode.AUTO) {
+                val token = etToken.text.toString().trim()
+                usbTransport.start(bleTransport.adapterDisplayName(), token)
+            }
             requestPermissions(requiredBlePermissions(), REQ_BLE_PERMS)
-            updateConnectionUi(false, "Grant Nearby Devices (BLE) permissions...")
+            refreshConnectionUi("Grant Nearby Devices for wireless BLE (USB auto-connect active)...")
             return
         }
         startActiveTransport()
@@ -528,7 +553,7 @@ class MainActivity : Activity() {
                 updateIdentityLine()
                 startActiveTransport()
             } else {
-                updateConnectionUi(false, "BLE permission denied — allow Nearby Devices or switch to USB WS")
+                refreshConnectionUi("BLE permission denied — USB auto-connect still active")
             }
         }
     }
@@ -537,31 +562,62 @@ class MainActivity : Activity() {
         helloAckText = "WAIT"
         val token = etToken.text.toString().trim()
         val devName = bleTransport.adapterDisplayName()
-        if (activeMode == Mode.BLE) {
-            usbTransport.stop()
-            if (!hasBlePermissions()) {
-                ensurePermissionsAndStart()
-                return
+        when (activeMode) {
+            Mode.AUTO -> {
+                usbTransport.start(devName, token)
+                if (hasBlePermissions()) {
+                    bleTransport.start(devName, token)
+                }
             }
-            bleTransport.start(devName, token)
-        } else {
-            bleTransport.stop()
-            usbTransport.start(devName, token)
+            Mode.BLE -> {
+                usbTransport.stop()
+                usbConnected = false
+                if (!hasBlePermissions()) {
+                    ensurePermissionsAndStart()
+                    return
+                }
+                bleTransport.start(devName, token)
+            }
+            Mode.USB_WS -> {
+                bleTransport.stop()
+                bleConnected = false
+                usbTransport.start(devName, token)
+            }
         }
         updateIdentityLine()
     }
 
     private fun updateIdentityLine() {
         val name = bleTransport.adapterDisplayName()
-        tvBleIdentity.text = "BLE Name: $name  ·  MTU: $currentMtu  ·  Auth: $helloAckText"
+        val modeLabel = when {
+            usbConnected -> "USB"
+            bleConnected -> "BLE"
+            activeMode == Mode.AUTO -> "AUTO"
+            activeMode == Mode.BLE -> "BLE"
+            else -> "USB"
+        }
+        tvBleIdentity.text = "Name: $name  ·  Link: $modeLabel  ·  MTU: $currentMtu  ·  Auth: $helloAckText"
+    }
+
+    private fun refreshConnectionUi(overrideStatus: String? = null) {
+        val connected = usbConnected || bleConnected
+        isConnected = connected
+        val statusText = overrideStatus ?: when {
+            usbConnected -> lastUsbStatus
+            bleConnected -> lastBleStatus
+            activeMode == Mode.AUTO -> "Auto-connecting (USB cable or wireless BLE)..."
+            activeMode == Mode.BLE -> lastBleStatus
+            else -> lastUsbStatus
+        }
+        updateConnectionUi(connected, statusText)
     }
 
     private fun updateConnectionUi(connected: Boolean, statusText: String) {
         val p = pal
-        tvConnBadge.text = if (connected) {
-            if (activeMode == Mode.BLE) "● BLE · ${currentMtu}B" else "● USB WS"
-        } else {
-            "● WAIT"
+        tvConnBadge.text = when {
+            usbConnected -> "● USB WS"
+            bleConnected -> "● BLE · ${currentMtu}B"
+            else -> "● WAIT"
         }
         tvConnBadge.setTextColor(if (connected) p.accentGreen else p.accentAmber)
         if (connected && !setupUserToggled) {

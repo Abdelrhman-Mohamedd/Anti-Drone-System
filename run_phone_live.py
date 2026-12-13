@@ -20,6 +20,7 @@ from anti_drone.phone_bridge.demo_scenario import VALID_ACTS
 from anti_drone.phone_bridge.runner import PhoneLiveRunner, ViewerLivePublisher
 from anti_drone.phone_bridge.showcase import act_to_code
 from anti_drone.phone_bridge.transports import (
+    AutoPhoneTransport,
     BlePhoneTransport,
     EmulatorPhoneTransport,
     WebSocketPhoneTransport,
@@ -32,9 +33,9 @@ def main(argv: Optional[list[str]] = None) -> int:
     )
     parser.add_argument(
         "--transport",
-        choices=("emulator", "ws", "ble"),
+        choices=("emulator", "auto", "ws", "ble"),
         default="emulator",
-        help="Plain data transport between phone and laptop (default: emulator)",
+        help="Plain data transport between phone and laptop (default: emulator; auto = USB WS + BLE)",
     )
     parser.add_argument(
         "--act",
@@ -71,6 +72,13 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     if args.transport == "emulator":
         transport = EmulatorPhoneTransport(act=args.act)
+    elif args.transport == "auto":
+        transport = AutoPhoneTransport(
+            allowlist=allowlist,
+            act_code=act_code,
+            ws_host="127.0.0.1",
+            ws_port=args.ws_port,
+        )
     elif args.transport == "ws":
         transport = WebSocketPhoneTransport(
             host="127.0.0.1",
